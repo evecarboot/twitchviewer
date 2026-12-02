@@ -9,6 +9,19 @@
     return;
   }
 
+  /* Financial News is a separate page and separate state namespace. This small
+     mode hand-off lets ?mode=financial act as an explicit selector without
+     changing the default Classic installation or touching twitchviewer:v1. */
+  const requestedMode = new URLSearchParams(location.search).get('mode');
+  if (requestedMode === 'financial') {
+    try { localStorage.setItem('twitchviewer:mode', 'financial'); } catch { /* ignore */ }
+    location.replace('/financial');
+    return;
+  }
+  if (requestedMode === 'classic') {
+    try { localStorage.setItem('twitchviewer:mode', 'classic'); } catch { /* ignore */ }
+  }
+
   const STORAGE_KEY = 'twitchviewer:v1';
   const POLL_MS = 45_000;
   /** Followed categories refresh faster than the general online poll so new/ended

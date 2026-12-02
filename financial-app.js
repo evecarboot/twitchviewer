@@ -1,0 +1,1093 @@
+/* Financial News Viewer — standalone live-video wall. Classic TwitchViewer state is not used here. */
+(function () {
+  'use strict';
+  const KEY = 'twitchviewer:financial:v1',
+    MODEKEY = 'twitchviewer:mode',
+    FETCH = { credentials: 'same-origin' };
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    toolbar: $('toolbar'),
+    barBtn: $('toolbar-toggle'),
+    peek: $('peek-tab'),
+    meta: $('toolbar-meta'),
+    grid: $('grid'),
+    area: $('grid-area'),
+    empty: $('empty-state'),
+    libBtn: $('open-library'),
+    emptyLib: $('empty-open-library'),
+    addBtn: $('add-custom'),
+    layout: $('layout-select'),
+    quality: $('quality-select'),
+    preset: $('preset-select'),
+    applyPreset: $('apply-preset'),
+    savePreset: $('save-preset'),
+    muteAll: $('mute-all'),
+    refreshAll: $('refresh-all'),
+    fullscreen: $('wall-fullscreen'),
+    libModal: $('library-modal'),
+    libSearch: $('library-search'),
+    libCat: $('library-category'),
+    libList: $('library-list'),
+    libCount: $('library-count'),
+    restore: $('restore-defaults'),
+    cModal: $('custom-modal'),
+    cTitle: $('custom-title'),
+    cForm: $('custom-form'),
+    cName: $('custom-name'),
+    cUrl: $('custom-url'),
+    cType: $('custom-type'),
+    cCat: $('custom-category'),
+    cTrans: $('custom-transcode'),
+    cErr: $('custom-error'),
+    cats: $('financial-categories'),
+  };
+  const defaults = () => ({
+    channels: [],
+    customChannels: [],
+    favourites: [],
+    priority: [],
+    customPresets: [],
+    gridLayout: 'adaptive',
+    quality: 'auto',
+    toolbarCollapsed: false,
+    volumes: {},
+    muted: {},
+    customSeq: 1,
+  });
+  function parseJson(x) {
+    if (!x) return null;
+    try {
+      const o = JSON.parse(x);
+      return o && typeof o === 'object' && !Array.isArray(o) ? o : null;
+    } catch {
+      return null;
+    }
+  }
+  function norm(c) {
+    if (!c || typeof c !== 'object') return null;
+    const o = { ...c };
+    o.id = String(o.id || '').trim();
+    o.name = String(o.name || '').trim();
+    o.type = String(o.type || '').trim();
+    o.category = String(o.category || 'Custom').trim() || 'Custom';
+    if (!o.id || !o.name) return null;
+    if (o.type === 'hls' && !/^https?:\/\//i.test(o.url || '')) return null;
+    if (o.type === 'youtube-live' && !o.handle && !o.livePath && !o.videoId)
+      return null;
+    if (o.type === 'twitch' && !/^[A-Za-z0-9_]{2,32}$/.test(o.login || ''))
+      return null;
+    if (!['hls', 'youtube-live', 'twitch'].includes(o.type)) return null;
+    o.favorite = !!o.favorite;
+    o.custom = !!o.custom;
+    o.transcode = !!o.transcode;
+    return o;
+  }
+  function merge(x) {
+    const s = { ...defaults(), ...x };
+    s.channels = (Array.isArray(x.channels) ? x.channels : [])
+      .map(norm)
+      .filter(Boolean);
+    s.favourites = Array.isArray(x.favourites) ? x.favourites.map(String) : [];
+    s.priority = Array.isArray(x.priority) ? x.priority.map(String) : [];
+    s.customChannels = (Array.isArray(x.customChannels) ? x.customChannels : [])
+      .map(norm)
+      .filter(Boolean);
+    for (const c of s.channels.filter((c) => c.custom))
+      if (!s.customChannels.some((x) => x.id === c.id))
+        s.customChannels.push({ ...c });
+    s.customPresets = Array.isArray(x.customPresets)
+      ? x.customPresets.filter((p) => p && p.name && Array.isArray(p.channels))
+      : [];
+    s.volumes = x.volumes && typeof x.volumes === 'object' ? x.volumes : {};
+    s.muted = x.muted && typeof x.muted === 'object' ? x.muted : {};
+    return s;
+  }
+  function load() {
+    const p = parseJson(localStorage.getItem(KEY));
+    if (p) return merge(p);
+    const b = parseJson(localStorage.getItem(KEY + ':backup'));
+    return b ? merge(b) : defaults();
+  }
+  let state = load();
+  try {
+    localStorage.setItem(MODEKEY, 'financial');
+  } catch {}
+  function save() {
+    const raw = JSON.stringify(state);
+    try {
+      localStorage.setItem(KEY + ':backup', raw);
+      localStorage.setItem(KEY, raw);
+    } catch {}
+  }
+  let catalog = { channels: [], presets: [], categories: [] },
+    cells = new Map(),
+    editingId = null,
+    draggedId = null;
+  const byId = (id) => state.channels.find((c) => c.id === id),
+    catById = (id) => catalog.channels.find((c) => c.id === id);
+  function meta(t, bad) {
+    els.meta.textContent = t || '';
+    els.meta.style.color = bad ? '#ff8a8a' : '';
+  }
+  function btn(txt, title, cls) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = txt;
+    b.title = title;
+    b.className = cls || 'financial-cellbtn';
+    return b;
+  }
+  function ytId(input) {
+    try {
+      const u = new URL(input),
+        h = u.hostname.replace(/^www\./, '');
+      if (h === 'youtu.be') {
+        const x = u.pathname.split('/').filter(Boolean)[0];
+        return /^[A-Za-z0-9_-]{11}$/.test(x || '') ? x : null;
+      }
+      if (!/(^|\.)youtube\.com$/.test(h)) return null;
+      if (
+        u.pathname === '/watch' &&
+        /^[A-Za-z0-9_-]{11}$/.test(u.searchParams.get('v') || '')
+      )
+        return u.searchParams.get('v');
+      const p = u.pathname.split('/').filter(Boolean);
+      if (
+        ['live', 'embed', 'shorts'].includes(p[0]) &&
+        /^[A-Za-z0-9_-]{11}$/.test(p[1] || '')
+      )
+        return p[1];
+    } catch {}
+    return null;
+  }
+  function ytLive(input) {
+    try {
+      const u = new URL(input),
+        h = u.hostname.replace(/^www\./, '');
+      if (!/(^|\.)youtube\.com$/.test(h)) return null;
+      const p = u.pathname.split('/').filter(Boolean);
+      if (p[p.length - 1] !== 'live') return null;
+      if (p[0]?.startsWith('@')) return { handle: p[0].slice(1) };
+      if ((p[0] === 'user' || p[0] === 'c') && p[1])
+        return { livePath: `${p[0]}/${p[1]}/live` };
+    } catch {}
+    return null;
+  }
+  function parseInput(raw, forced) {
+    const s = String(raw || '').trim();
+    if (!s) return { error: 'Enter a live stream URL or Twitch channel name.' };
+    const tm = s.match(
+      /^https?:\/\/(?:www\.)?twitch\.tv\/([A-Za-z0-9_]{2,32})\/?(?:[?#].*)?$/i,
+    );
+    if (tm) return { type: 'twitch', login: tm[1] };
+    if (
+      /^[A-Za-z0-9_]{2,32}$/.test(s) &&
+      (forced === 'auto' || forced === 'twitch')
+    )
+      return { type: 'twitch', login: s };
+    if (!/^https?:\/\//i.test(s))
+      return { error: 'Use a valid http(s) URL or a Twitch channel name.' };
+    try {
+      new URL(s);
+    } catch {
+      return { error: 'The URL is not valid.' };
+    }
+    const yl = ytLive(s),
+      yi = ytId(s);
+    if ((forced === 'auto' || forced === 'youtube-live') && yl)
+      return { type: 'youtube-live', ...yl };
+    if ((forced === 'auto' || forced === 'youtube-live') && yi)
+      return { type: 'youtube-live', videoId: yi };
+    if (
+      (forced === 'auto' || forced === 'hls') &&
+      (/\.m3u8(?:[?#]|$)/i.test(s) || forced === 'hls')
+    )
+      return { type: 'hls', url: s };
+    return {
+      error:
+        'Could not detect a supported live stream type. Choose the type manually.',
+    };
+  }
+  async function transcodeHash(ch) {
+    if (ch.type !== 'hls' || !ch.transcode || ch.transcodeHash) return;
+    const r = await fetch(
+        '/api/transcode/hash?url=' + encodeURIComponent(ch.url),
+        FETCH,
+      ),
+      j = await r.json();
+    if (!r.ok || !j.hash)
+      throw new Error('Could not prepare FFmpeg transcode.');
+    ch.transcodeHash = j.hash;
+  }
+  function ytSrc(id, ch) {
+    const p = new URLSearchParams({
+      autoplay: '1',
+      mute: state.muted[ch.id] === false ? '0' : '1',
+      playsinline: '1',
+      enablejsapi: '1',
+      origin: location.origin,
+      rel: '0',
+    });
+    return `https://www.youtube.com/embed/${encodeURIComponent(id)}?${p}`;
+  }
+  function ytCmd(fr, fn, args) {
+    try {
+      fr.contentWindow.postMessage(
+        JSON.stringify({ event: 'command', func: fn, args: args || [] }),
+        '*',
+      );
+    } catch {}
+  }
+  function overlay(ch) {
+    const bar = document.createElement('div');
+    bar.className = 'financial-cellbar';
+    const drag = document.createElement('span');
+    drag.className = 'financial-drag';
+    drag.textContent = '⋮⋮';
+    drag.title = 'Drag to reorder';
+    const lab = document.createElement('span');
+    lab.className = 'financial-cell-label';
+    lab.textContent = ch.name;
+    const st = document.createElement('span');
+    st.className = 'financial-status';
+    st.dataset.statusFor = ch.id;
+    const vol = document.createElement('input');
+    vol.type = 'range';
+    vol.min = '0';
+    vol.max = '100';
+    vol.value = String(Math.round((state.volumes[ch.id] ?? 1) * 100));
+    vol.className = 'financial-volume';
+    vol.title = 'Volume';
+    const mute = btn(
+        state.muted[ch.id] === false ? 'Unmute' : 'Mute',
+        'Mute/unmute',
+      ),
+      ref = btn('↻', 'Refresh channel'),
+      pin = btn(state.priority.includes(ch.id) ? '◆' : '◇', 'Priority tile'),
+      full = btn('⛶', 'Fullscreen channel'),
+      rem = btn('×', 'Remove from grid');
+    [drag, lab, st, vol, mute, ref, pin, full, rem].forEach((x) =>
+      bar.appendChild(x),
+    );
+    vol.addEventListener('input', () => {
+      state.volumes[ch.id] = Number(vol.value) / 100;
+      save();
+      applyAudio(ch);
+    });
+    mute.addEventListener('click', () => {
+      state.muted[ch.id] = state.muted[ch.id] === false;
+      save();
+      applyAudio(ch);
+      paintMutes();
+    });
+    ref.addEventListener('click', () => refreshChannel(ch.id, true));
+    pin.addEventListener('click', () => {
+      const i = state.priority.indexOf(ch.id);
+      if (i >= 0) state.priority.splice(i, 1);
+      else state.priority.push(ch.id);
+      save();
+      renderGrid();
+    });
+    full.addEventListener('click', () => {
+      const cell = cells.get(ch.id)?.el;
+      if (!cell) return;
+      if (document.fullscreenElement === cell)
+        document.exitFullscreen().catch(() => {});
+      else cell.requestFullscreen?.().catch(() => {});
+    });
+    rem.addEventListener('click', () => {
+      if (confirm(`Remove ${ch.name} from the grid?`)) {
+        state.channels = state.channels.filter((c) => c.id !== ch.id);
+        save();
+        renderAll();
+      }
+    });
+    return bar;
+  }
+  function paintMutes() {
+    for (const [id, rt] of cells) {
+      const b = rt.el.querySelector('[title="Mute/unmute"]');
+      if (b) b.textContent = state.muted[id] === false ? 'Unmute' : 'Mute';
+    }
+  }
+  function applyAudio(ch) {
+    const rt = cells.get(ch.id);
+    if (!rt) return;
+    const muted = state.muted[ch.id] !== false,
+      vol = Math.max(0, Math.min(1, state.volumes[ch.id] ?? 1)),
+      v = rt.el.querySelector('video'),
+      f = rt.el.querySelector('iframe');
+    if (v) {
+      v.muted = muted;
+      v.volume = vol;
+      if (!muted) v.play().catch(() => {});
+    }
+    if (f) {
+      ytCmd(f, muted ? 'mute' : 'unMute');
+      ytCmd(f, 'setVolume', [Math.round(vol * 100)]);
+    }
+  }
+  function showStatus(ch, text, reconn) {
+    const rt = cells.get(ch.id);
+    if (!rt) return;
+    let el = rt.el.querySelector('.financial-offline');
+    if (!text) {
+      el?.remove();
+      const s = rt.el.querySelector(`[data-status-for="${ch.id}"]`);
+      if (s) s.textContent = 'live';
+      return;
+    }
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'financial-offline';
+      rt.el.appendChild(el);
+    }
+    el.textContent = text;
+    el.classList.toggle('reconnecting', !!reconn);
+    const s = rt.el.querySelector(`[data-status-for="${ch.id}"]`);
+    if (s) s.textContent = reconn ? 'reconnecting' : 'offline';
+  }
+  function destroyRt(rt) {
+    if (!rt) return;
+    (rt.timers || []).forEach(clearTimeout);
+    (rt.intervals || []).forEach(clearInterval);
+    try {
+      rt.hls?.destroy();
+    } catch {}
+    const v = rt.el?.querySelector('video');
+    if (v) {
+      try {
+        v.pause();
+        v.removeAttribute('src');
+        v.load();
+      } catch {}
+    }
+    rt.el?.remove();
+  }
+  function destroyCell(id) {
+    const rt = cells.get(id);
+    if (rt) {
+      destroyRt(rt);
+      cells.delete(id);
+    }
+  }
+  function destroyAll() {
+    [...cells.keys()].forEach(destroyCell);
+  }
+  function createCell(ch) {
+    destroyCell(ch.id);
+    const cell = document.createElement('div');
+    cell.className =
+      'cell financial-cell' +
+      (state.priority.includes(ch.id) ? ' priority-cell' : '');
+    cell.dataset.channelId = ch.id;
+    const rt = {
+      el: cell,
+      timers: [],
+      intervals: [],
+      generation: 0,
+      hls: null,
+      videoId: null,
+    };
+    cells.set(ch.id, rt);
+    cell.appendChild(overlay(ch));
+    const drag = cell.querySelector('.financial-drag');
+    drag.draggable = true;
+    drag.addEventListener('dragstart', (ev) => {
+      draggedId = ch.id;
+      ev.dataTransfer.effectAllowed = 'move';
+    });
+    cell.addEventListener('dragover', (ev) => {
+      ev.preventDefault();
+      ev.dataTransfer.dropEffect = 'move';
+    });
+    cell.addEventListener('drop', (ev) => {
+      ev.preventDefault();
+      if (!draggedId || draggedId === ch.id) return;
+      const a = state.channels.findIndex((c) => c.id === draggedId),
+        b = state.channels.findIndex((c) => c.id === ch.id);
+      if (a >= 0 && b >= 0) {
+        const [m] = state.channels.splice(a, 1);
+        state.channels.splice(b, 0, m);
+        save();
+        renderAll();
+      }
+      draggedId = null;
+    });
+    els.grid.appendChild(cell);
+    mount(ch, rt);
+  }
+  async function mount(ch, rt) {
+    const gen = ++rt.generation;
+    try {
+      await transcodeHash(ch);
+    } catch (e) {
+      showStatus(ch, e.message, true);
+      rt.timers.push(setTimeout(() => refreshChannel(ch.id, false), 30000));
+      return;
+    }
+    if (!cells.has(ch.id) || rt.generation !== gen) return;
+    if (ch.type === 'youtube-live') mountYTL(ch, rt);
+    else if (ch.type === 'twitch')
+      mountHls(
+        ch,
+        rt,
+        `${location.origin}/api/twitch-live/${encodeURIComponent(ch.login)}/playlist.m3u8?q=360p30`,
+        true,
+      );
+    else mountHls(ch, rt);
+  }
+  function mountYTFrame(ch, rt, id) {
+    rt.el.querySelector('iframe')?.remove();
+    showStatus(ch, null);
+    const f = document.createElement('iframe');
+    f.className = 'financial-iframe';
+    f.src = ytSrc(id, ch);
+    f.title = ch.name;
+    f.allow =
+      'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+    f.referrerPolicy = 'strict-origin-when-cross-origin';
+    f.allowFullscreen = true;
+    rt.el.insertBefore(f, rt.el.firstChild);
+    rt.timers.push(setTimeout(() => applyAudio(ch), 1800));
+  }
+  async function mountYTL(ch, rt, manual) {
+    const gen = rt.generation;
+    showStatus(
+      ch,
+      manual ? 'Refreshing live stream…' : 'Finding live stream…',
+      true,
+    );
+    let j;
+    try {
+      const q = new URLSearchParams();
+      if (ch.handle) q.set('handle', ch.handle);
+      if (ch.livePath) q.set('livePath', ch.livePath);
+      if (ch.videoId) q.set('videoId', ch.videoId);
+      if (manual) q.set('refresh', '1');
+      const r = await fetch('/api/youtube-live?' + q, FETCH);
+      j = { ok: r.ok, ...(await r.json().catch(() => ({}))) };
+    } catch {
+      j = { ok: false };
+    }
+    if (!cells.has(ch.id) || rt.generation !== gen) return;
+    if (j.ok && j.videoId) {
+      if (rt.videoId !== j.videoId) {
+        rt.videoId = j.videoId;
+        mountYTFrame(ch, rt, j.videoId);
+      } else showStatus(ch, null);
+    } else {
+      rt.videoId = null;
+      rt.el.querySelector('iframe')?.remove();
+      showStatus(ch, 'Offline — no embeddable live broadcast', true);
+    }
+    rt.timers.push(
+      setTimeout(
+        () => {
+          if (cells.has(ch.id)) mountYTL(ch, rt, false);
+        },
+        j.ok ? 120000 : 45000,
+      ),
+    );
+  }
+  function mountHls(ch, rt, override, isTwitch) {
+    const src =
+      override ||
+      (ch.transcode
+        ? `${location.origin}/api/transcode/${ch.transcodeHash}/playlist.m3u8?source=${encodeURIComponent(ch.url)}`
+        : ch.url);
+    rt.el.querySelector('video')?.remove();
+    showStatus(ch, null);
+    const v = document.createElement('video');
+    v.className = 'cell-video financial-video';
+    v.controls = true;
+    v.muted = state.muted[ch.id] !== false;
+    v.volume = state.volumes[ch.id] ?? 1;
+    v.playsInline = true;
+    v.autoplay = true;
+    rt.el.insertBefore(v, rt.el.firstChild);
+    const pb = window.TwitchPlayback?.create(
+      {
+        get paused() {
+          return v.paused;
+        },
+        get muted() {
+          return v.muted;
+        },
+        get ended() {
+          return v.ended;
+        },
+        play: () => v.play(),
+        pause: () => v.pause(),
+        setMuted: (x) => {
+          v.muted = x;
+        },
+      },
+      {
+        isAutoplayEnabled: () => true,
+        isVisible: () => true,
+        log: () => {},
+        debug: () => {},
+      },
+    );
+    if (pb) {
+      v.addEventListener('pause', () =>
+        pb.onPause(!!navigator.userActivation?.isActive),
+      );
+      v.addEventListener('play', () =>
+        pb.onPlay(!!navigator.userActivation?.isActive),
+      );
+      v.addEventListener('volumechange', () =>
+        pb.onVolumeChange(!!navigator.userActivation?.isActive),
+      );
+      v.addEventListener('ended', () => pb.onEnded());
+    }
+    let retries = 0;
+    const delays = [5000, 10000, 20000, 40000, 60000];
+    function recover(reason) {
+      if (!cells.has(ch.id) || rt.recovering) return;
+      rt.recovering = true;
+      showStatus(ch, `${reason} — reconnecting`, true);
+      rt.timers.push(
+        setTimeout(
+          () => {
+            if (cells.has(ch.id)) refreshChannel(ch.id, false);
+          },
+          delays[Math.min(retries++, delays.length - 1)],
+        ),
+      );
+    }
+    if (window.Hls && Hls.isSupported()) {
+      const hls = new Hls({
+        enableWorker: true,
+        capLevelToPlayerSize: true,
+        startLevel: state.quality === 'low' ? 0 : -1,
+        manifestLoadingMaxRetry: 8,
+        levelLoadingMaxRetry: 8,
+        fragLoadingMaxRetry: 12,
+        manifestLoadingRetryDelay: 1000,
+        levelLoadingRetryDelay: 1000,
+        fragLoadingRetryDelay: 1000,
+      });
+      rt.hls = hls;
+      hls.on(Hls.Events.ERROR, (_e, d) => {
+        if (!d?.fatal) return;
+        if (d.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          try {
+            hls.recoverMediaError();
+            return;
+          } catch {}
+        }
+        recover(
+          isTwitch
+            ? 'Twitch stream offline or unavailable'
+            : 'Stream offline or unavailable',
+        );
+      });
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        showStatus(ch, null);
+        retries = 0;
+        pb?.reconcile('manifest');
+      });
+      hls.loadSource(src);
+      hls.attachMedia(v);
+    } else if (v.canPlayType('application/vnd.apple.mpegurl')) v.src = src;
+    else {
+      showStatus(
+        ch,
+        'This browser cannot play HLS. Use Chrome or Edge.',
+        false,
+      );
+      return;
+    }
+    v.addEventListener('error', () => recover('Stream error'));
+    let last = 0,
+      stalled = 0;
+    rt.intervals.push(
+      setInterval(() => {
+        if (!v.isConnected) return;
+        if (!v.paused && v.currentTime === last) stalled++;
+        else stalled = 0;
+        last = v.currentTime;
+        if (stalled >= 3) {
+          stalled = 0;
+          refreshChannel(ch.id, false);
+        }
+      }, 10000),
+    );
+    v.play().catch(() => {});
+  }
+  function refreshChannel(id, manual) {
+    const ch = byId(id),
+      rt = cells.get(id);
+    if (!ch || !rt) return;
+    rt.timers.forEach(clearTimeout);
+    rt.timers = [];
+    try {
+      rt.hls?.destroy();
+      rt.hls = null;
+    } catch {}
+    rt.el.querySelector('video')?.remove();
+    rt.el.querySelector('iframe')?.remove();
+    rt.recovering = false;
+    mount(ch, rt);
+  }
+  function dims(n) {
+    const fixed = {
+      1: [1, 1],
+      2: [2, 1],
+      4: [2, 2],
+      6: [3, 2],
+      9: [3, 3],
+      12: [4, 3],
+      16: [4, 4],
+    }[state.gridLayout];
+    if (fixed) return fixed;
+    if (n <= 1) return [1, 1];
+    const r = els.area.getBoundingClientRect();
+    let best = [
+        Math.ceil(Math.sqrt(n)),
+        Math.ceil(n / Math.ceil(Math.sqrt(n))),
+      ],
+      score = -1e9;
+    for (let c = 1; c <= Math.ceil(Math.sqrt(n)) + 2; c++) {
+      const rows = Math.ceil(n / c),
+        ca = r.width / c / Math.max(1, r.height / rows),
+        sc = -Math.abs(Math.log(ca / (16 / 9))) - (c * rows - n) * 0.08;
+      if (sc > score) {
+        score = sc;
+        best = [c, rows];
+      }
+    }
+    return best;
+  }
+
+  function paintLayout() {
+    const n = Math.max(1, state.channels.length),
+      [c, r] = dims(n);
+    els.grid.style.gridTemplateColumns = `repeat(${c},minmax(0,1fr))`;
+    els.grid.style.gridTemplateRows = `repeat(${r},minmax(0,1fr))`;
+  }
+  function renderGrid() {
+    const list = state.channels;
+    destroyAll();
+    els.grid.innerHTML = '';
+    els.empty.hidden = list.length !== 0;
+    const [c, r] = dims(Math.max(1, list.length));
+    els.grid.style.gridTemplateColumns = `repeat(${c},minmax(0,1fr))`;
+    els.grid.style.gridTemplateRows = `repeat(${r},minmax(0,1fr))`;
+    list.forEach(createCell);
+    paintMutes();
+  }
+  function badge(c) {
+    if (!c.playback)
+      return c.availability === 'subscription' ? 'subscription' : 'unavailable';
+    return c.availability === 'verified'
+      ? 'verified live'
+      : c.availability === 'scheduled'
+        ? 'scheduled live'
+        : c.availability || 'unverified';
+  }
+  function libItem(c) {
+    const row = document.createElement('div');
+    row.className = 'financial-library-item';
+    const main = document.createElement('div');
+    main.className = 'financial-library-main';
+    const n = document.createElement('strong');
+    n.textContent = c.name;
+    const m = document.createElement('span');
+    m.className = 'financial-library-meta';
+    m.textContent = `${c.category} · ${badge(c)}${c.continuity ? ' · ' + c.continuity : ''}`;
+    main.append(n, m);
+    if (c.notes) {
+      const small = document.createElement('small');
+      small.textContent = c.notes;
+      main.appendChild(small);
+    }
+    const act = document.createElement('div');
+    act.className = 'financial-library-actions';
+    const ex = byId(c.id),
+      customDef = state.customChannels.find((x) => x.id === c.id),
+      fav = btn(
+        state.favourites.includes(c.id) || ex?.favorite ? '★' : '☆',
+        'Favourite',
+      );
+    fav.addEventListener('click', () => toggleFav(c.id));
+    act.appendChild(fav);
+    if (c.playback) {
+      const a = btn(
+        ex ? 'Remove' : 'Add',
+        ex ? 'Remove from grid' : 'Add to grid',
+        'ghost',
+      );
+      a.addEventListener('click', () => {
+        if (ex) removeChannel(c.id);
+        else if (customDef) {
+          state.channels.push({ ...customDef });
+          save();
+          renderAll();
+        } else addCatalog(c);
+      });
+      act.appendChild(a);
+    } else if (c.officialUrl) {
+      const a = document.createElement('a');
+      a.className = 'ghost';
+      a.href = c.officialUrl;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = 'Official page';
+      act.appendChild(a);
+    }
+    if (customDef) {
+      const e = btn('Edit', 'Edit custom channel', 'ghost');
+      e.addEventListener('click', () => openCustom(customDef));
+      const d = btn('Delete', 'Delete custom channel', 'ghost');
+      d.addEventListener('click', () => {
+        if (confirm('Delete this custom channel permanently?')) {
+          state.customChannels = state.customChannels.filter(
+            (x) => x.id !== c.id,
+          );
+          removeChannel(c.id);
+        }
+      });
+      act.append(e, d);
+    }
+    row.append(main, act);
+    return row;
+  }
+  function renderLibrary() {
+    const q = els.libSearch.value.trim().toLowerCase(),
+      cat = els.libCat.value || 'All';
+    const custom = state.customChannels.map((c) => ({
+      ...c,
+      playback: { type: c.type },
+      availability: 'custom',
+      continuity: 'Custom live stream',
+    }));
+    let rows = [...custom, ...catalog.channels];
+    if (cat === 'Favourites')
+      rows = rows.filter(
+        (c) => state.favourites.includes(c.id) || byId(c.id)?.favorite,
+      );
+    else if (cat !== 'All') rows = rows.filter((c) => c.category === cat);
+    if (q)
+      rows = rows.filter((c) =>
+        `${c.name} ${c.category} ${c.availability}`.toLowerCase().includes(q),
+      );
+    els.libList.innerHTML = '';
+    rows.forEach((c) => els.libList.appendChild(libItem(c)));
+    els.libCount.textContent = `${rows.length} channel${rows.length === 1 ? '' : 's'}`;
+  }
+  function catalogToChannel(c) {
+    const p = c.playback;
+    return norm({
+      id: c.id,
+      name: c.name,
+      category: c.category,
+      type: p.type,
+      url: p.url,
+      handle: p.handle,
+      livePath: p.livePath,
+      videoId: p.videoId,
+      officialUrl: c.officialUrl,
+      availability: c.availability,
+      favorite: state.favourites.includes(c.id),
+    });
+  }
+  function addCatalog(c) {
+    const ch = catalogToChannel(c);
+    if (ch && !byId(ch.id)) state.channels.push(ch);
+    save();
+    renderAll();
+  }
+  function removeChannel(id) {
+    state.channels = state.channels.filter((c) => c.id !== id);
+    save();
+    renderAll();
+  }
+  function toggleFav(id) {
+    const i = state.favourites.indexOf(id);
+    if (i >= 0) state.favourites.splice(i, 1);
+    else state.favourites.push(id);
+    const ch = byId(id);
+    if (ch) ch.favorite = i < 0;
+    save();
+    renderLibrary();
+  }
+  function openLibrary() {
+    els.libModal.hidden = false;
+    els.libModal.setAttribute('aria-hidden', 'false');
+    renderLibrary();
+  }
+  function closeLibrary() {
+    els.libModal.hidden = true;
+    els.libModal.setAttribute('aria-hidden', 'true');
+  }
+  function openCustom(ch) {
+    editingId = ch?.id || null;
+    els.cTitle.textContent = ch ? 'Edit live channel' : 'Add live channel';
+    els.cName.value = ch?.name || '';
+    els.cUrl.value = ch
+      ? ch.url ||
+        ch.login ||
+        (ch.handle
+          ? `https://www.youtube.com/@${ch.handle}/live`
+          : ch.livePath
+            ? `https://www.youtube.com/${ch.livePath}`
+            : ch.videoId
+              ? `https://youtu.be/${ch.videoId}`
+              : '')
+      : '';
+    els.cType.value = ch?.type || 'auto';
+    els.cCat.value = ch?.category || 'Custom';
+    els.cTrans.checked = !!ch?.transcode;
+    els.cErr.textContent = '';
+    els.cModal.hidden = false;
+    els.cModal.setAttribute('aria-hidden', 'false');
+    if (ch) closeLibrary();
+  }
+  function closeCustom() {
+    els.cModal.hidden = true;
+    els.cModal.setAttribute('aria-hidden', 'true');
+    editingId = null;
+  }
+  async function saveCustom(ev) {
+    ev.preventDefault();
+    els.cErr.textContent = '';
+    const p = parseInput(els.cUrl.value, els.cType.value);
+    if (p.error) {
+      els.cErr.textContent = p.error;
+      return;
+    }
+    const name = els.cName.value.trim();
+    if (!name) {
+      els.cErr.textContent = 'Enter a channel name.';
+      return;
+    }
+    const id =
+        editingId || `custom-${Date.now().toString(36)}-${state.customSeq++}`,
+      ch = norm({
+        ...p,
+        id,
+        name,
+        category: els.cCat.value.trim() || 'Custom',
+        custom: true,
+        favorite: byId(editingId)?.favorite || false,
+        transcode: p.type === 'hls' && els.cTrans.checked,
+      });
+    if (!ch) {
+      els.cErr.textContent = 'The stream details are invalid.';
+      return;
+    }
+    try {
+      await transcodeHash(ch);
+    } catch (e) {
+      els.cErr.textContent = e.message;
+      return;
+    }
+    const ci = state.customChannels.findIndex((c) => c.id === id);
+    if (ci >= 0) state.customChannels[ci] = { ...ch };
+    else state.customChannels.push({ ...ch });
+    const i = state.channels.findIndex((c) => c.id === id);
+    if (i >= 0) state.channels[i] = ch;
+    else if (!editingId) state.channels.push(ch);
+    save();
+    closeCustom();
+    renderAll();
+  }
+  function presetOptions() {
+    const cur = els.preset.value;
+    els.preset.innerHTML = '<option value="">Choose preset…</option>';
+    (catalog.presets || []).forEach((p) => {
+      const o = document.createElement('option');
+      o.value = 'builtin:' + p.id;
+      o.textContent = p.name;
+      els.preset.appendChild(o);
+    });
+    state.customPresets.forEach((p) => {
+      const o = document.createElement('option');
+      o.value = 'custom:' + p.name;
+      o.textContent = p.name + ' (mine)';
+      els.preset.appendChild(o);
+    });
+    els.preset.value = cur;
+  }
+  function applyPreset() {
+    const v = els.preset.value;
+    if (!v) return;
+    let arr = [];
+    if (v.startsWith('builtin:')) {
+      const p = (catalog.presets || []).find((x) => 'builtin:' + x.id === v);
+      arr = (p?.channels || [])
+        .map(catById)
+        .filter((c) => c?.playback)
+        .map(catalogToChannel)
+        .filter(Boolean);
+    } else {
+      const p = state.customPresets.find((x) => 'custom:' + x.name === v);
+      arr = (p?.channels || []).map(norm).filter(Boolean);
+    }
+    if (!arr.length) {
+      meta('Preset contains no playable channels.', true);
+      return;
+    }
+    for (const c of arr.filter((x) => x.custom))
+      if (!state.customChannels.some((x) => x.id === c.id))
+        state.customChannels.push({ ...c });
+    state.channels = arr;
+    save();
+    renderAll();
+    meta(`Applied preset: ${arr.length} live channels.`);
+  }
+  function saveCurrentPreset() {
+    if (!state.channels.length) {
+      meta('Add channels before saving a preset.', true);
+      return;
+    }
+    const name = prompt('Preset name:');
+    if (!name) return;
+    state.customPresets = state.customPresets.filter((p) => p.name !== name);
+    state.customPresets.push({
+      name,
+      channels: state.channels.map((c) => ({ ...c })),
+    });
+    save();
+    presetOptions();
+    meta(`Saved preset “${name}”.`);
+  }
+  function renderCats() {
+    const cats = ['All', 'Favourites', ...(catalog.categories || [])];
+    els.libCat.innerHTML = '';
+    [...new Set(cats)].forEach((c) => {
+      const o = document.createElement('option');
+      o.value = c;
+      o.textContent = c;
+      els.libCat.appendChild(o);
+    });
+    els.cats.innerHTML = '';
+    [...(catalog.categories || []), 'Custom'].forEach((c) => {
+      const o = document.createElement('option');
+      o.value = c;
+      els.cats.appendChild(o);
+    });
+  }
+  function chrome() {
+    els.layout.value = state.gridLayout;
+    if (els.quality) els.quality.value = state.quality;
+    els.toolbar.classList.toggle('collapsed', state.toolbarCollapsed);
+    els.peek.hidden = !state.toolbarCollapsed;
+    presetOptions();
+  }
+  function renderAll() {
+    chrome();
+    renderGrid();
+    if (!els.libModal.hidden) renderLibrary();
+  }
+  async function loadCatalog() {
+    try {
+      const r = await fetch('/financial-channels.json', FETCH);
+      catalog = await r.json();
+    } catch {
+      meta('Could not load the channel library.', true);
+    }
+    renderCats();
+    presetOptions();
+  }
+  function debounce(fn, ms) {
+    let t;
+    return (...a) => {
+      clearTimeout(t);
+      t = setTimeout(() => fn(...a), ms);
+    };
+  }
+  function bind() {
+    els.libBtn.addEventListener('click', openLibrary);
+    els.emptyLib.addEventListener('click', openLibrary);
+    els.addBtn.addEventListener('click', () => openCustom(null));
+    els.libSearch.addEventListener('input', renderLibrary);
+    els.libCat.addEventListener('change', renderLibrary);
+    document
+      .querySelectorAll('[data-close="library"]')
+      .forEach((x) => x.addEventListener('click', closeLibrary));
+    document
+      .querySelectorAll('[data-close="custom"]')
+      .forEach((x) => x.addEventListener('click', closeCustom));
+    els.cForm.addEventListener('submit', saveCustom);
+    els.layout.addEventListener('change', () => {
+      state.gridLayout = els.layout.value;
+      save();
+      paintLayout();
+    });
+    els.quality?.addEventListener('change', () => {
+      state.quality = els.quality.value;
+      save();
+      meta(
+        state.quality === 'low'
+          ? 'Low quality preference saved; it applies to newly mounted HLS streams.'
+          : 'Automatic quality preference saved.',
+      );
+    });
+    els.applyPreset.addEventListener('click', applyPreset);
+    els.savePreset.addEventListener('click', saveCurrentPreset);
+    els.muteAll.addEventListener('click', () => {
+      state.channels.forEach((c) => {
+        state.muted[c.id] = true;
+      });
+      save();
+      state.channels.forEach(applyAudio);
+      paintMutes();
+      meta('All channels muted.');
+    });
+    els.refreshAll.addEventListener('click', () => {
+      state.channels.forEach((c) => refreshChannel(c.id, true));
+      meta('Refreshing all live channels…');
+    });
+    els.fullscreen.addEventListener('click', () => {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else els.area.requestFullscreen?.().catch(() => {});
+    });
+    const toggle = (x) => {
+      state.toolbarCollapsed = x;
+      save();
+      chrome();
+      renderGrid();
+    };
+    els.barBtn.addEventListener('click', () => toggle(true));
+    els.peek.addEventListener('click', () => toggle(false));
+    els.restore.addEventListener('click', () => {
+      if (
+        confirm(
+          'Clear the current grid and favourites? Custom presets are kept.',
+        )
+      ) {
+        state.channels = [];
+        state.favourites = [];
+        state.priority = [];
+        save();
+        renderAll();
+      }
+    });
+    window.addEventListener('online', () => {
+      meta('Connection restored — refreshing streams.');
+      state.channels.forEach((c) => refreshChannel(c.id, false));
+    });
+    window.addEventListener('offline', () =>
+      meta(
+        'Internet connection offline — streams will reconnect automatically.',
+        true,
+      ),
+    );
+    window.addEventListener('resize', debounce(paintLayout, 250));
+    document.addEventListener('fullscreenchange', debounce(paintLayout, 150));
+  }
+  (async function () {
+    bind();
+    await loadCatalog();
+    renderAll();
+    meta(
+      state.channels.length
+        ? `${state.channels.length} live channel${state.channels.length === 1 ? '' : 's'} restored.`
+        : 'Choose live channels from the library. All streams start muted.',
+    );
+  })();
+})();

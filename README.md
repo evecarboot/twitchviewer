@@ -32,6 +32,56 @@ Open [https://127.0.0.1:3000](https://127.0.0.1:3000) or [https://localhost:3000
 
 On Windows you can double-click **`View Twitch Viewer.bat`** in the project folder: it runs `npm install` if needed, starts the server, and opens the browser.
 
+## Financial News Viewer
+
+The repository also includes **Financial News Viewer**, a separate live-video wall intended for a dedicated PC. It is **not** a financial terminal: there are no text news feeds, market data, charts, calendars, alerts, AI features, or on-demand/prerecorded substitutions. It only arranges legitimate live video streams.
+
+### Launching each mode
+
+- **Classic TwitchViewer** (unchanged default): double-click **`View Twitch Viewer.bat`**, or run `npm start` and open `https://127.0.0.1:3000/`.
+- **Financial News Viewer**: double-click **`View Financial News.bat`**, or run the same server and open `https://127.0.0.1:3000/financial`.
+- The financial launcher first probes the local server and reuses it if it is already running, avoiding a second Node process. Browsers may still open another tab if one is already open; exact foreground-tab reuse is browser-controlled.
+- Classic mode also has a small **Financial News** link in its toolbar. Financial mode has a **Classic Twitch** link back. Financial mode is intentionally a separate page and does not share Twitch credentials, Twitch channel state, or Classic layout state.
+
+### Optional Windows sign-in startup
+
+Run **`Install Financial News Startup.bat`** only if you explicitly want Financial News Viewer to open when you sign in to Windows. It creates a shortcut in the current user's Startup folder. Run **`Remove Financial News Startup.bat`** to remove it. Nothing is added to Windows startup automatically.
+
+### Financial channels
+
+The editable catalog is **`financial-channels.json`**. At the initial verification date (**2026-12-02**) it contains:
+
+- **47 researched broadcasters/institutional sources**
+- **24 verified playable live channels**
+- **9 additional scheduled/event channels** that are playable only while an official live broadcast is active
+- **11 subscription-restricted broadcasters** shown as unavailable with official links
+- **3 currently unavailable sources** shown with official links
+
+Verified continuously usable channels include Bloomberg Television, Yahoo Finance, Schwab Network, CNBC-TV18, NDTV Profit, Sky News, BBC News, GB News, Euronews English, DW News, France 24 English, ABC News Live, NBC News NOW, CBS News 24/7, LiveNOW from FOX, CBC News, CNA, NHK WORLD-JAPAN, ABC News Australia, Al Jazeera English, TRT World, WION, i24NEWS English, and United Nations UNTV. CNBC US/Europe/Asia, regional Bloomberg TV feeds, Fox Business, BNN Bloomberg, CNN, Fox News, and MS NOW are marked as subscription/provider restricted rather than presented as working integrations.
+
+Built-in presets are **London Markets**, **US Markets**, **Asian Markets**, and **Global News**. Presets include only channels whose playback was verified at catalog-verification time. You can save your own presets in the browser.
+
+### Financial usage
+
+- Use **Channel library** to search, filter, favourite, add, and remove built-in channels.
+- Use **Add Channel** for a custom YouTube `/live` channel URL, current YouTube live-video URL, HLS/M3U8 URL, or Twitch channel. Type detection is automatic but can be overridden. HLS channels can opt into the existing server-side FFmpeg transcode path.
+- Custom channels are stored in a persistent custom-channel library even when temporarily removed from the grid. They can be edited, renamed, favourited, re-added, reordered, or permanently deleted from the library UI.
+- Drag a tile's handle to reorder it. Use the diamond button for a larger priority tile, the volume slider/mute button for per-channel audio, the refresh button for a single stream, **Refresh all** for the wall, and the fullscreen buttons for a tile or the whole wall.
+- Layouts: adaptive, 1, 2, 4, 6, 9, 12, or 16 tiles. The wall starts muted so browser autoplay policy can permit playback.
+
+### Financial persistence and recovery
+
+Financial state is stored independently in browser **`localStorage`** under **`twitchviewer:financial:v1`**, with a backup copy used if the primary JSON is corrupted. Classic state remains in the original **`twitchviewer:v1`** key and is never migrated or rewritten by Financial News Viewer. Financial persistence covers selected channels, custom channels, enabled grid selection, favourites, ordering, layout, priority tiles, mute/volume preferences, quality preference, custom presets, and toolbar visibility across browser/server/Windows restarts.
+
+YouTube `/live` channels are resolved dynamically through **`/api/youtube-live`** because broadcasters rotate live video IDs. The resolver accepts only YouTube endpoints, caches results briefly, and requires the returned embed to be marked currently live and embeddable; ended live replays/VOD are rejected rather than silently substituted. Tiles periodically re-resolve and update when the live video ID changes. HLS tiles use bounded retry intervals, stalled-stream remounting, and online-event refresh. Offline or scheduled channels show a minimal offline/reconnecting tile rather than replacement content.
+
+### Financial verification status
+
+Automated browser coverage verifies library loading, built-in/custom channel CRUD, custom-channel persistence after removal from the grid, reload persistence, fixed layout, priority state, muted startup, toolbar persistence, graceful failure of an unavailable HLS URL, Node-server restart restoration, and Classic-mode separation. A separate real Chrome workload probe mounted **16 simultaneous financial tiles** from the verified library: **11 YouTube iframe tiles** and **5 direct-HLS video tiles**; all 5 HLS videos reached ready state and advanced playback time after 30 seconds, with no offline overlays and no uncaught page exceptions. Approximate process-tree resource use during that headless 16-stream probe was **904 MB working set** and **1.15 CPU cores** (about **3.6%** of the test machine's logical CPU capacity). Treat these as indicative only: browser version, GPU acceleration, codecs, stream bitrates, and headed/headless operation materially affect resource use. This was a short workload verification, not a long unattended soak test or a formal hardware benchmark.
+
+![Financial News Viewer showing 16 simultaneous live channels](docs/financial-news-viewer.png)
+
+
 ## Twitch setup
 
 1. Go to the [Twitch Developer Console](https://dev.twitch.tv/console/apps) and **Register Your Application**.
@@ -130,9 +180,11 @@ Never commit `.env` or share your client secret. `.gitignore` excludes `.env`, `
 
 | Path | Role |
 |------|------|
-| `server.js` | Express: `index.html`, `app.js`, `styles.css`, `/hls.min.js`, OAuth, Helix, transcode |
+| `server.js` | Express: Classic assets, Financial News assets, `/hls.min.js`, OAuth, Helix, YouTube-live resolver, transcode |
 | `index.html`, `styles.css`, `app.js` | Front end |
-| `View Twitch Viewer.bat` | Windows helper to install deps, run the server, open the browser |
+| `View Twitch Viewer.bat` | Windows helper for Classic TwitchViewer (unchanged) |
+| `View Financial News.bat` | Windows helper that reuses/starts the server and opens Financial News Viewer |
+| `financial.html`, `financial-app.js`, `financial-channels.json` | Financial News Viewer page, logic, and channel catalog |
 | `install-streamlink.bat` | Windows helper to pip-install Streamlink (user install) when `streamlink` is not on PATH |
 | `.sessions.sqlite` | Local SQLite session DB when not using the Windows default path (see **`SESSION_FILE_PATH`**) |
 | `.hls-transcode/` | Transcoded HLS output (gitignored) |

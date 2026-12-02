@@ -1,0 +1,103 @@
+/* Financial mode static/catalog/server regression tests. These avoid live
+   third-party network dependency; real browser behavior is covered separately. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const catalog = require('../financial-channels.json');
+const yt = require('../youtube-live.js');
+
+test('financial channel catalog is valid, non-duplicated, and presets only use playable channels', () => {
+  assert.ok(Array.isArray(catalog.channels));
+  assert.ok(catalog.channels.length >= 35, 'substantial researched library');
+  const ids = new Set();
+  for (const ch of catalog.channels) {
+    assert.ok(ch.id && !ids.has(ch.id), `unique id ${ch.id}`);
+    ids.add(ch.id);
+    assert.ok(ch.name, `${ch.id} has a display name`);
+    assert.ok(catalog.categories.includes(ch.category), `${ch.id} has a known category`);
+    assert.ok(['verified', 'scheduled', 'subscription', 'unavailable'].includes(ch.availability), `${ch.id} availability is explicit`);
+    if (ch.playback) {
+      assert.ok(['youtube-live', 'hls'].includes(ch.playback.type), `${ch.id} playback type`);
+      if (ch.playback.type === 'hls') assert.match(ch.playback.url, /^https:\/\//, `${ch.id} uses HTTPS HLS`);
+    }
+    if (ch.availability === 'verified') assert.ok(ch.playback, `${ch.id} verified entries must be playable`);
+    if (ch.officialUrl) assert.match(ch.officialUrl, /^https:\/\//, `${ch.id} official link is HTTPS`);
+  }
+  assert.ok(Array.isArray(catalog.presets));
+  assert.ok(catalog.presets.length >= 4);
+  for (const preset of catalog.presets) {
+    assert.ok(preset.channels.length >= 4, `${preset.name} is useful`);
+    for (const id of preset.channels) {
+      const ch = catalog.channels.find((x) => x.id === id);
+      assert.ok(ch, `${preset.name} references ${id}`);
+      assert.ok(ch.playback, `${preset.name} must not include unavailable ${id}`);
+      assert.equal(ch.availability, 'verified', `${preset.name} uses only verified playback for ${id}`);
+    }
+  }
+});
+
+test('youtube live resolver parsing never treats replays or VOD as live', () => {
+  assert.equal(yt.usableLiveInfo({
+    videoId: 'abcdefghijk', status: 'OK', playableInEmbed: true, isLive: true,
+  }), true);
+  assert.equal(yt.usableLiveInfo({
+    videoId: 'abcdefghijk', status: 'OK', playableInEmbed: true, isLive: false, isLiveContent: true,
+  }), false, 'ended live replays must not be substituted');
+  assert.equal(yt.usableLiveInfo({
+    videoId: 'abcdefghijk', status: 'OK', playableInEmbed: false, isLive: true,
+  }), false, 'non-embeddable streams are not usable');
+  assert.deepEqual(yt.liveCandidates({ handle: 'SkyNews' }).map((x) => x.kind), ['handle', 'user', 'c']);
+  assert.equal(yt.liveCandidates({ handle: 'bad handle!' }).length, 0);
+  assert.equal(yt.liveCandidates({ livePath: 'user/France24English/live' })[0].url, 'https://www.youtube.com/user/France24English/live');
+  assert.equal(yt.liveCandidates({ videoId: 'abcdefghijk' })[0].kind, 'video');
+});
+
+test('balanced JSON extraction handles escaped strings', () => {
+  const html = 'x ytInitialPlayerResponse = {"a":"brace } and quote \\\"","b":{"c":1}}; trailing';
+  const parsed = yt.extractInitialPlayerResponse(html);
+  assert.equal(parsed.b.c, 1);
+  assert.match(parsed.a, /brace/);
+});
+
+async function waitFor(fn, timeout = 15000) {
+  const start = Date.now();
+  for (;;) {
+    if (await fn()) return;
+    if (Date.now() - start > timeout) throw new Error('timeout');
+    await new Promise((r) => setTimeout(r, 120));
+  }
+}
+
+test('server serves financial mode assets and validates resolver input', async () => {
+  const port = 34891;
+  const child = spawn(process.execPath, ['server.js'], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(port), USE_HTTP: 'true', TWITCH_PLAYBACK: 'proxy' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  try {
+    await waitFor(() => out.includes('Twitch viewer ('));
+    for (const [route, needle] of [
+      ['/financial', 'Financial News Viewer'],
+      ['/financial-app.js', 'financial:v1'],
+      ['/financial-channels.json', 'Bloomberg Television'],
+    ]) {
+      const r = await fetch(`http://127.0.0.1:${port}${route}`);
+      assert.equal(r.status, 200, route);
+      assert.match(await r.text(), new RegExp(needle), route);
+    }
+    const bad = await fetch(`http://127.0.0.1:${port}/api/youtube-live`);
+    assert.equal(bad.status, 400);
+  } finally {
+    child.kill('SIGKILL');
+  }
+});

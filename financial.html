@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Financial News Viewer</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="financial-mode">
+    <div id="app">
+      <header class="toolbar" id="toolbar">
+        <div class="toolbar-row">
+          <strong class="financial-title">Financial News</strong>
+          <a class="ghost" href="/?mode=classic" id="classic-link"
+            >Classic Twitch</a
+          >
+          <button type="button" class="ghost primary" id="open-library">
+            Channel library
+          </button>
+          <button type="button" class="ghost" id="add-custom">
+            Add Channel
+          </button>
+          <label class="select-label"
+            >Layout
+            <select id="layout-select">
+              <option value="adaptive">Adaptive</option>
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="4">4</option>
+              <option value="6">6</option>
+              <option value="9">9</option>
+              <option value="12">12</option>
+              <option value="16">16</option>
+            </select>
+          </label>
+          <label class="select-label"
+            >Quality
+            <select id="quality-select">
+              <option value="auto">Auto</option>
+              <option value="low">Low</option>
+            </select>
+          </label>
+          <label class="select-label"
+            >Preset
+            <select id="preset-select"></select>
+          </label>
+          <button type="button" class="ghost" id="apply-preset">Apply</button>
+          <button type="button" class="ghost" id="save-preset">
+            Save current
+          </button>
+          <button type="button" class="ghost" id="mute-all">Mute all</button>
+          <button type="button" class="ghost" id="refresh-all">
+            Refresh all
+          </button>
+          <button type="button" class="ghost" id="wall-fullscreen">
+            Fullscreen
+          </button>
+          <button type="button" class="ghost" id="toolbar-toggle">
+            Hide bar
+          </button>
+        </div>
+        <div class="toolbar-meta" id="toolbar-meta"></div>
+      </header>
+      <button
+        type="button"
+        class="peek-tab"
+        id="peek-tab"
+        hidden
+        title="Show toolbar"
+      >
+        ⋮
+      </button>
+      <main class="main" id="main">
+        <div class="grid-area" id="grid-area">
+          <div
+            class="grid grid-full financial-grid"
+            id="grid"
+            aria-live="polite"
+          ></div>
+          <div class="financial-empty" id="empty-state">
+            <h1>No live channels selected</h1>
+            <p>Open the channel library or add a custom live stream.</p>
+            <button type="button" class="ghost primary" id="empty-open-library">
+              Open channel library
+            </button>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div id="library-modal" class="modal" hidden aria-hidden="true">
+      <div class="modal-backdrop" data-close="library"></div>
+      <div
+        class="modal-dialog financial-library-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="library-title"
+      >
+        <h2 id="library-title" class="modal-title">Live channel library</h2>
+        <p class="modal-hint">
+          Only live video streams are shown in the grid. Offline or scheduled
+          channels display an offline/reconnecting tile.
+        </p>
+        <div class="modal-toolbar">
+          <input
+            type="search"
+            id="library-search"
+            placeholder="Search channels…"
+            autocomplete="off"
+          />
+          <select id="library-category" aria-label="Category"></select>
+          <span class="follow-count" id="library-count"></span>
+        </div>
+        <div class="follow-list financial-library-list" id="library-list"></div>
+        <div class="modal-actions">
+          <button type="button" class="ghost" id="restore-defaults">
+            Restore default library
+          </button>
+          <span class="modal-actions-spacer"></span>
+          <button type="button" class="ghost primary" data-close="library">
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="custom-modal" class="modal" hidden aria-hidden="true">
+      <div class="modal-backdrop" data-close="custom"></div>
+      <div
+        class="modal-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="custom-title"
+      >
+        <h2 id="custom-title" class="modal-title">Add live channel</h2>
+        <form id="custom-form" class="financial-custom-form">
+          <label
+            >Name
+            <input
+              id="custom-name"
+              required
+              maxlength="80"
+              placeholder="Channel name"
+          /></label>
+          <label
+            >Live stream URL or Twitch channel
+            <input
+              id="custom-url"
+              required
+              placeholder="YouTube /live URL, watch URL, m3u8, or Twitch channel"
+            />
+          </label>
+          <label
+            >Type
+            <select id="custom-type">
+              <option value="auto">Auto-detect</option>
+              <option value="youtube-live">YouTube live</option>
+              <option value="hls">HLS / M3U8</option>
+              <option value="twitch">Twitch</option>
+            </select>
+          </label>
+          <label
+            >Category
+            <input
+              id="custom-category"
+              list="financial-categories"
+              placeholder="Custom"
+              maxlength="60"
+          /></label>
+          <datalist id="financial-categories"></datalist>
+          <label class="check"
+            ><input type="checkbox" id="custom-transcode" /> Use FFmpeg
+            transcode for HLS</label
+          >
+          <p class="modal-hint" id="custom-error" role="alert"></p>
+          <div class="modal-actions">
+            <button type="button" class="ghost" data-close="custom">
+              Cancel
+            </button>
+            <button type="submit" class="ghost primary">Save channel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script src="hls.min.js"></script>
+    <script src="playback-controller.js"></script>
+    <script src="playback-diagnostics.js"></script>
+    <script src="financial-app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,640 @@
+{
+  "version": 1,
+  "verifiedAt": "2026-12-02",
+  "categories": [
+    "Financial News",
+    "United Kingdom",
+    "Europe",
+    "North America",
+    "Asia-Pacific",
+    "International",
+    "Government and Central Banks"
+  ],
+  "channels": [
+    {
+      "id": "bloomberg-tv",
+      "name": "Bloomberg Television",
+      "category": "Financial News",
+      "playback": { "type": "youtube-live", "handle": "markets" },
+      "availability": "verified",
+      "continuity": "24/7-style global stream",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@markets/live",
+      "lastVerified": "2026-12-02",
+      "notes": "Official Bloomberg Television YouTube live stream. Regional Bloomberg TV feeds are separate subscription services."
+    },
+    {
+      "id": "yahoo-finance",
+      "name": "Yahoo Finance",
+      "category": "Financial News",
+      "playback": { "type": "youtube-live", "handle": "YahooFinance" },
+      "availability": "verified",
+      "continuity": "24/7 stream with live market programming on trading days",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@YahooFinance/live",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "schwab-network",
+      "name": "Schwab Network",
+      "category": "Financial News",
+      "playback": { "type": "youtube-live", "handle": "SchwabNetwork" },
+      "availability": "verified",
+      "continuity": "24/7-style market stream",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@SchwabNetwork/live",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "cnbc-tv18",
+      "name": "CNBC-TV18",
+      "category": "Financial News",
+      "playback": {
+        "type": "hls",
+        "url": "https://n18syndication.akamaized.net/bpk-tv/CNBC_TV18_NW18_MOB/output01/index.m3u8"
+      },
+      "availability": "verified",
+      "continuity": "Continuous business news",
+      "uk": true,
+      "officialUrl": "https://www.cnbctv18.com/live-tv/",
+      "lastVerified": "2026-12-02",
+      "notes": "Network18 syndication HLS endpoint returned HTTP 200 with CORS and multiple renditions."
+    },
+    {
+      "id": "ndtv-profit",
+      "name": "NDTV Profit",
+      "category": "Financial News",
+      "playback": {
+        "type": "hls",
+        "url": "https://ndtvprofit.akamaized.net/hls/live/2107404/ndtvprofit/master_1.m3u8"
+      },
+      "availability": "verified",
+      "continuity": "Continuous business news",
+      "uk": true,
+      "officialUrl": "https://www.ndtvprofit.com/live-tv",
+      "lastVerified": "2026-12-02",
+      "notes": "NDTV-branded Akamai HLS endpoint returned HTTP 200 with CORS and multiple renditions."
+    },
+    {
+      "id": "tradertv-live",
+      "name": "TraderTV Live",
+      "category": "Financial News",
+      "playback": { "type": "youtube-live", "handle": "TraderTVLive" },
+      "availability": "scheduled",
+      "continuity": "Trading weekdays; not continuously live",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@TraderTVLive/live",
+      "lastVerified": "2026-12-02",
+      "notes": "Official channel resolved to an embeddable broadcast but it was not live at verification time."
+    },
+    {
+      "id": "et-now",
+      "name": "ET Now",
+      "category": "Financial News",
+      "playback": { "type": "youtube-live", "handle": "etnow" },
+      "availability": "scheduled",
+      "continuity": "Primarily Indian market hours",
+      "uk": "uncertain",
+      "officialUrl": "https://www.youtube.com/@etnow/live",
+      "lastVerified": "2026-12-02",
+      "notes": "Official channel exists; no active embeddable live broadcast was present at verification time."
+    },
+    {
+      "id": "bloomberg-europe",
+      "name": "Bloomberg Television Europe",
+      "category": "Financial News",
+      "playback": null,
+      "availability": "subscription",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.bloomberg.com/live/europe",
+      "lastVerified": "2026-12-02",
+      "notes": "Unlimited Bloomberg.com streaming requires a subscription; no authorised free embeddable regional feed verified."
+    },
+    {
+      "id": "bloomberg-us",
+      "name": "Bloomberg Television US",
+      "category": "Financial News",
+      "playback": null,
+      "availability": "subscription",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.bloomberg.com/live/us",
+      "lastVerified": "2026-12-02",
+      "notes": "Limited free viewing only; unlimited streaming requires subscription."
+    },
+    {
+      "id": "bloomberg-asia",
+      "name": "Bloomberg Television Asia",
+      "category": "Financial News",
+      "playback": null,
+      "availability": "subscription",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.bloomberg.com/live/asia",
+      "lastVerified": "2026-12-02",
+      "notes": "No authorised free embeddable regional feed verified."
+    },
+    {
+      "id": "cnbc-us",
+      "name": "CNBC US",
+      "category": "Financial News",
+      "playback": null,
+      "availability": "subscription",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.cnbc.com/live-tv/",
+      "lastVerified": "2026-12-02",
+      "notes": "Live TV requires a TV provider, CNBC Pro, or CNBC+. The public @CNBC YouTube live stream is a documentary marathon, not the live news channel."
+    },
+    {
+      "id": "cnbc-europe",
+      "name": "CNBC Europe",
+      "category": "Financial News",
+      "playback": null,
+      "availability": "subscription",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.cnbc.com/europe/",
+      "lastVerified": "2026-12-02",
+      "notes": "No free authorised embeddable live television feed verified."
+    },
+    {
+      "id": "cnbc-asia",
+      "name": "CNBC Asia",
+      "category": "Financial News",
+      "playback": null,
+      "availability": "subscription",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.cnbc.com/asia/",
+      "lastVerified": "2026-12-02",
+      "notes": "No free authorised embeddable live television feed verified."
+    },
+    {
+      "id": "fox-business",
+      "name": "Fox Business",
+      "category": "Financial News",
+      "playback": null,
+      "availability": "subscription",
+      "continuity": "Continuous",
+      "uk": "uncertain",
+      "officialUrl": "https://www.foxbusiness.com/",
+      "lastVerified": "2026-12-02",
+      "notes": "Live access requires a participating pay-TV/live-TV provider."
+    },
+    {
+      "id": "bnn-bloomberg",
+      "name": "BNN Bloomberg",
+      "category": "Financial News",
+      "playback": null,
+      "availability": "subscription",
+      "continuity": "Continuous",
+      "uk": false,
+      "officialUrl": "https://www.bnnbloomberg.ca/",
+      "lastVerified": "2026-12-02",
+      "notes": "Canadian TV-provider authentication required; no free authorised embed verified."
+    },
+    {
+      "id": "sky-news",
+      "name": "Sky News",
+      "category": "United Kingdom",
+      "playback": { "type": "youtube-live", "handle": "SkyNews" },
+      "availability": "verified",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@SkyNews/live",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "bbc-news",
+      "name": "BBC News",
+      "category": "United Kingdom",
+      "playback": { "type": "youtube-live", "handle": "BBCNews" },
+      "availability": "verified",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@BBCNews/live",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "gb-news",
+      "name": "GB News",
+      "category": "United Kingdom",
+      "playback": { "type": "youtube-live", "handle": "GBNewsOnline" },
+      "availability": "verified",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@GBNewsOnline/live",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "euronews",
+      "name": "Euronews English",
+      "category": "Europe",
+      "playback": {
+        "type": "hls",
+        "url": "https://cdn-euronews.akamaized.net/live/eds/euronews-en/25002/index.m3u8"
+      },
+      "availability": "verified",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.euronews.com/live",
+      "lastVerified": "2026-12-02",
+      "notes": "Euronews-branded Akamai CDN endpoint returned HTTP 200, CORS *, H.264/AAC renditions to 720p."
+    },
+    {
+      "id": "dw-news",
+      "name": "DW News",
+      "category": "Europe",
+      "playback": { "type": "youtube-live", "handle": "DWNews" },
+      "availability": "verified",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@DWNews/live",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "france-24",
+      "name": "France 24 English",
+      "category": "Europe",
+      "playback": {
+        "type": "youtube-live",
+        "livePath": "user/France24English/live"
+      },
+      "availability": "verified",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/user/France24English/live",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "abc-news-live",
+      "name": "ABC News Live",
+      "category": "North America",
+      "playback": { "type": "youtube-live", "handle": "ABCNews" },
+      "availability": "verified",
+      "continuity": "Continuous streaming channel",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@ABCNews/live",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "nbc-news-now",
+      "name": "NBC News NOW",
+      "category": "North America",
+      "playback": { "type": "youtube-live", "handle": "NBCNews" },
+      "availability": "verified",
+      "continuity": "Continuous streaming channel",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@NBCNews/live",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "cbs-news",
+      "name": "CBS News 24/7",
+      "category": "North America",
+      "playback": { "type": "youtube-live", "handle": "CBSNews" },
+      "availability": "verified",
+      "continuity": "Continuous streaming channel",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@CBSNews/live",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "livenow-fox",
+      "name": "LiveNOW from FOX",
+      "category": "North America",
+      "playback": { "type": "youtube-live", "handle": "livenowfox" },
+      "availability": "verified",
+      "continuity": "Continuous breaking/news events",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@livenowfox/live",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "cbc-news",
+      "name": "CBC News",
+      "category": "North America",
+      "playback": { "type": "youtube-live", "handle": "CBCNews" },
+      "availability": "verified",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@CBCNews/live",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "cnn",
+      "name": "CNN",
+      "category": "North America",
+      "playback": null,
+      "availability": "subscription",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.cnn.com/",
+      "lastVerified": "2026-12-02",
+      "notes": "No free authorised embeddable live television feed verified."
+    },
+    {
+      "id": "fox-news",
+      "name": "Fox News",
+      "category": "North America",
+      "playback": null,
+      "availability": "subscription",
+      "continuity": "Continuous",
+      "uk": "uncertain",
+      "officialUrl": "https://www.foxnews.com/",
+      "lastVerified": "2026-12-02",
+      "notes": "Live television generally requires a TV provider."
+    },
+    {
+      "id": "ms-now",
+      "name": "MS NOW",
+      "category": "North America",
+      "playback": null,
+      "availability": "subscription",
+      "continuity": "Continuous",
+      "uk": "uncertain",
+      "officialUrl": "https://www.ms.now/",
+      "lastVerified": "2026-12-02",
+      "notes": "No free authorised embeddable live television feed verified."
+    },
+    {
+      "id": "cna",
+      "name": "CNA",
+      "category": "Asia-Pacific",
+      "playback": {
+        "type": "hls",
+        "url": "https://d2e1asnsl7br7b.cloudfront.net/7782e205e72f43aeb4a48ec97f66ebbe/index.m3u8"
+      },
+      "availability": "verified",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.channelnewsasia.com/watch",
+      "lastVerified": "2026-12-02",
+      "notes": "Public Mediacorp CDN endpoint returned HTTP 200 with CORS and multiple renditions."
+    },
+    {
+      "id": "nhk-world",
+      "name": "NHK WORLD-JAPAN",
+      "category": "Asia-Pacific",
+      "playback": {
+        "type": "hls",
+        "url": "https://media-tyo.hls.nhkworld.jp/hls/w/live/master.m3u8"
+      },
+      "availability": "verified",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www3.nhk.or.jp/nhkworld/en/live/",
+      "lastVerified": "2026-12-02",
+      "notes": "Official NHK domain; HTTP 200, CORS *, multiple H.264/AAC renditions."
+    },
+    {
+      "id": "abc-australia",
+      "name": "ABC News Australia",
+      "category": "Asia-Pacific",
+      "playback": { "type": "youtube-live", "handle": "abcnewsaustralia" },
+      "availability": "verified",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@abcnewsaustralia/live",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "cgtn",
+      "name": "CGTN",
+      "category": "Asia-Pacific",
+      "playback": null,
+      "availability": "unavailable",
+      "continuity": "Continuous",
+      "uk": "uncertain",
+      "officialUrl": "https://www.cgtn.com/",
+      "lastVerified": "2026-12-02",
+      "notes": "No current authorised embeddable YouTube live stream verified."
+    },
+    {
+      "id": "sky-news-australia",
+      "name": "Sky News Australia / News24",
+      "category": "Asia-Pacific",
+      "playback": null,
+      "availability": "unavailable",
+      "continuity": "Continuous",
+      "uk": "uncertain",
+      "officialUrl": "https://www.skynews.com.au/",
+      "lastVerified": "2026-12-02",
+      "notes": "No current free authorised embeddable live television feed verified."
+    },
+    {
+      "id": "al-jazeera",
+      "name": "Al Jazeera English",
+      "category": "International",
+      "playback": { "type": "youtube-live", "handle": "aljazeeraenglish" },
+      "availability": "verified",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@aljazeeraenglish/live",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "trt-world",
+      "name": "TRT World",
+      "category": "International",
+      "playback": {
+        "type": "hls",
+        "url": "https://tv-trtworld.medya.trt.com.tr/master.m3u8"
+      },
+      "availability": "verified",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.trtworld.com/live",
+      "lastVerified": "2026-12-02",
+      "notes": "TRT-domain HLS endpoint returned HTTP 200 with CORS and multiple renditions."
+    },
+    {
+      "id": "wion",
+      "name": "WION",
+      "category": "International",
+      "playback": { "type": "youtube-live", "handle": "WION" },
+      "availability": "verified",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@WION/live",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "i24news",
+      "name": "i24NEWS English",
+      "category": "International",
+      "playback": {
+        "type": "hls",
+        "url": "https://hlspackager.akamaized.net/live/DB/i24_ENGLISH/HLS/i24_ENGLISH.m3u8"
+      },
+      "availability": "verified",
+      "continuity": "Continuous",
+      "uk": true,
+      "officialUrl": "https://www.i24news.tv/en/tv/live%7Cen",
+      "lastVerified": "2026-12-02",
+      "notes": "i24NEWS HLS endpoint returned HTTP 200 with CORS and multiple renditions."
+    },
+    {
+      "id": "federal-reserve",
+      "name": "Federal Reserve",
+      "category": "Government and Central Banks",
+      "playback": { "type": "youtube-live", "handle": "federalreserve" },
+      "availability": "scheduled",
+      "continuity": "Major meetings, speeches and press conferences",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/federalreserve",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "ecb",
+      "name": "European Central Bank",
+      "category": "Government and Central Banks",
+      "playback": { "type": "youtube-live", "handle": "ecbeuro" },
+      "availability": "scheduled",
+      "continuity": "Press conferences and official events",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@ecbeuro",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "bank-of-england",
+      "name": "Bank of England",
+      "category": "Government and Central Banks",
+      "playback": {
+        "type": "youtube-live",
+        "livePath": "user/bankofenglanduk/live"
+      },
+      "availability": "scheduled",
+      "continuity": "Press conferences and official events",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/user/bankofenglanduk",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "bank-of-japan",
+      "name": "Bank of Japan",
+      "category": "Government and Central Banks",
+      "playback": null,
+      "availability": "unavailable",
+      "continuity": "Official events",
+      "uk": true,
+      "officialUrl": "https://www.boj.or.jp/en/",
+      "lastVerified": "2026-12-02",
+      "notes": "No consistently embeddable official English live video channel verified."
+    },
+    {
+      "id": "white-house",
+      "name": "White House",
+      "category": "Government and Central Banks",
+      "playback": { "type": "youtube-live", "handle": "whitehouse" },
+      "availability": "scheduled",
+      "continuity": "Briefings and official events",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@whitehouse/streams",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "uk-parliament",
+      "name": "UK Parliament",
+      "category": "Government and Central Banks",
+      "playback": { "type": "youtube-live", "livePath": "c/ukparliament/live" },
+      "availability": "scheduled",
+      "continuity": "When Parliament is sitting",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/c/ukparliament/live",
+      "lastVerified": "2026-12-02",
+      "notes": "parliamentlive.tv itself suspends embedding; the official YouTube channel is used when live."
+    },
+    {
+      "id": "european-parliament",
+      "name": "European Parliament",
+      "category": "Government and Central Banks",
+      "playback": { "type": "youtube-live", "handle": "europeanparliament" },
+      "availability": "scheduled",
+      "continuity": "Plenary and official events",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@europeanparliament",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "united-nations",
+      "name": "United Nations",
+      "category": "Government and Central Banks",
+      "playback": {
+        "type": "youtube-live",
+        "livePath": "user/unitednations/live"
+      },
+      "availability": "verified",
+      "continuity": "UNTV 24/7 channel with live meetings and curated gaps",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/unitednations/streams",
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "opec",
+      "name": "OPEC Secretariat",
+      "category": "Government and Central Banks",
+      "playback": {
+        "type": "youtube-live",
+        "livePath": "user/opecmultimedia/live"
+      },
+      "availability": "scheduled",
+      "continuity": "Official meetings and press conferences",
+      "uk": true,
+      "officialUrl": "https://www.opec.org/live-webcast.html",
+      "lastVerified": "2026-12-02"
+    }
+  ],
+  "presets": [
+    {
+      "id": "london-markets",
+      "name": "London Markets",
+      "channels": [
+        "bloomberg-tv",
+        "sky-news",
+        "bbc-news",
+        "euronews",
+        "al-jazeera",
+        "gb-news"
+      ]
+    },
+    {
+      "id": "us-markets",
+      "name": "US Markets",
+      "channels": [
+        "bloomberg-tv",
+        "yahoo-finance",
+        "schwab-network",
+        "abc-news-live",
+        "nbc-news-now",
+        "livenow-fox"
+      ]
+    },
+    {
+      "id": "asian-markets",
+      "name": "Asian Markets",
+      "channels": [
+        "bloomberg-tv",
+        "cnbc-tv18",
+        "ndtv-profit",
+        "cna",
+        "nhk-world",
+        "abc-australia"
+      ]
+    },
+    {
+      "id": "global-news",
+      "name": "Global News",
+      "channels": [
+        "bloomberg-tv",
+        "sky-news",
+        "al-jazeera",
+        "dw-news",
+        "france-24",
+        "cna"
+      ]
+    }
+  ]
+}

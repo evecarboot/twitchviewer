@@ -10,6 +10,7 @@ const session = require('express-session');
 const SQLiteStore = require('connect-sqlite3')(session);
 const selfsigned = require('selfsigned');
 require('dotenv').config();
+const { resolveYoutubeLive } = require('./youtube-live');
 
 const app = express();
 const root = __dirname;
@@ -2940,6 +2941,39 @@ app.get('/api/twitch-live/:login/:file', async (req, res) => {
   res.sendFile(filePath, (err) => {
     if (err) res.status(404).end();
   });
+});
+
+
+/* Financial News Viewer support: static channel catalogue plus dynamic YouTube
+   /live resolution. The resolver only accepts youtube.com endpoints and returns
+   no page HTML or cookies. */
+app.get('/financial', (_req, res) => {
+  res.sendFile(path.join(root, 'financial.html'));
+});
+
+app.get('/financial-app.js', (_req, res) => {
+  res.type('application/javascript');
+  res.sendFile(path.join(root, 'financial-app.js'));
+});
+
+app.get('/financial-channels.json', (_req, res) => {
+  res.type('application/json');
+  res.sendFile(path.join(root, 'financial-channels.json'));
+});
+
+app.get('/api/youtube-live', async (req, res) => {
+  try {
+    const input = {
+      handle: String(req.query.handle || ''),
+      livePath: String(req.query.livePath || ''),
+      videoId: String(req.query.videoId || ''),
+      refresh: req.query.refresh === '1' || req.query.refresh === 'true',
+    };
+    const result = await resolveYoutubeLive(input);
+    res.status(result.ok ? 200 : 404).json(result);
+  } catch (e) {
+    res.status(400).json({ ok: false, error: e.message || 'Invalid YouTube live request' });
+  }
 });
 
 /* Bare-embed diagnostic page — isolates official Twitch embeds from the full
