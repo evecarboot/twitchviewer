@@ -7,5 +7,4 @@ cert/
 .hls-transcode/
 points-device-id.txt
 points-token.json
-.env.example
 AGENTS.md

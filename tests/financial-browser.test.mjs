@@ -118,10 +118,11 @@ test('Financial News Viewer browser CRUD, persistence, and graceful failure', { 
   let cdp;
   try {
     await waitFor(() => server.output().includes('Twitch viewer ('), 20000, 'server startup');
-    browser = spawn(browserPath, [
+    const browserArgs = [
       '--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', '--mute-audio',
       `--user-data-dir=${profile}`, `--remote-debugging-port=${CDP_PORT}`, 'about:blank',
-    ], { stdio: 'ignore' });
+    ];
+    browser = spawn(browserPath, browserArgs, { stdio: 'ignore' });
     await waitFor(async () => (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).ok, 15000, 'Chrome CDP');
     const targets = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
     const page = targets.find((t) => t.type === 'page');
@@ -160,6 +161,20 @@ test('Financial News Viewer browser CRUD, persistence, and graceful failure', { 
     await cdp.eval('document.querySelector(".financial-cell [title=\\"Priority tile\\"]").click()');
     assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).priority.length'), 1);
 
+    // Favourite, quality, and custom-preset preferences persist.
+    await cdp.eval(`(() => {
+      const row=[...document.querySelectorAll('.financial-library-item')].find(x=>x.textContent.includes('Sky News'));
+      [...row.querySelectorAll('button')].find(b=>b.title==='Favourite')?.click();
+    })()`);
+    assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).favourites.includes("sky-news")'), true);
+    await cdp.eval(`(() => {
+      const q=document.getElementById('quality-select'); q.value='low'; q.dispatchEvent(new Event('change'));
+    })()`);
+    assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).quality'), 'low');
+    await cdp.eval('window.prompt=()=>"Acceptance preset"');
+    await cdp.eval('document.getElementById("save-preset").click()');
+    assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).customPresets[0].name'), 'Acceptance preset');
+
     // Add a custom HLS channel. The URL is deliberately unavailable; the tile
     // must still be created and then show a reconnecting/offline state.
     await cdp.eval('document.getElementById("add-custom").click()');
@@ -173,7 +188,27 @@ test('Financial News Viewer browser CRUD, persistence, and graceful failure', { 
     assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).customChannels.length'), 1);
     assert.equal(await cdp.eval('document.querySelector(".financial-cell video")?.muted'), true);
 
-    // Reload: selected built-in, custom definition, layout, and priority survive.
+    // Per-channel volume/mute state persists.
+    await cdp.eval(`(() => {
+      const cell=[...document.querySelectorAll('.financial-cell')].find(x=>x.textContent.includes('Test HLS'));
+      const vol=cell.querySelector('.financial-volume'); vol.value='35'; vol.dispatchEvent(new Event('input'));
+      cell.querySelector('[title="Mute/unmute"]').click();
+    })()`);
+    const customId = await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).customChannels[0].id');
+    assert.equal(await cdp.eval(`JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).volumes[${JSON.stringify(customId)}]`), 0.35);
+    assert.equal(await cdp.eval(`JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).muted[${JSON.stringify(customId)}]`), false);
+
+    // Drag-and-drop ordering persists.
+    await cdp.eval(`(() => {
+      const cells=[...document.querySelectorAll('.financial-cell')];
+      const dt=new DataTransfer();
+      cells[0].querySelector('.financial-drag').dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt}));
+      cells[1].dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dt}));
+    })()`);
+    assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).channels[0].name'), 'Test HLS');
+
+    // Reload: selected built-in, custom definition, layout, priority, favourites,
+    // quality, volume/mute, custom preset, and tile order survive.
     await navigate(cdp, url);
     await waitFor(() => cdp.eval('document.querySelectorAll(".financial-cell").length === 2'), 8000, 'restored cells');
     const persisted = await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1"))');
@@ -181,7 +216,32 @@ test('Financial News Viewer browser CRUD, persistence, and graceful failure', { 
     assert.equal(persisted.customChannels.length, 1);
     assert.equal(persisted.gridLayout, '4');
     assert.deepEqual(persisted.priority, ['sky-news']);
+    assert.deepEqual(persisted.favourites, ['sky-news']);
+    assert.equal(persisted.quality, 'low');
+    assert.equal(persisted.customPresets[0].name, 'Acceptance preset');
+    assert.equal(persisted.channels[0].name, 'Test HLS');
+    assert.equal(persisted.volumes[persisted.customChannels[0].id], 0.35);
+    assert.equal(persisted.muted[persisted.customChannels[0].id], false);
     assert.equal(await cdp.eval('document.getElementById("layout-select").value'), '4');
+    assert.equal(await cdp.eval('document.getElementById("quality-select").value'), 'low');
+
+    // Close the whole browser and reopen the same profile: persistent state must survive.
+    try { await cdp.send('Browser.close'); } catch { /* the connection may close first */ }
+    await new Promise((resolve) => {
+      browser.once('exit', resolve);
+      setTimeout(resolve, 5000);
+    });
+    try { browser.kill('SIGKILL'); } catch { /* already closed */ }
+    browser = spawn(browserPath, browserArgs, { stdio: 'ignore' });
+    await waitFor(async () => (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).ok, 15000, 'Chrome CDP restart');
+    const restartedTargets = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
+    cdp = new CDP(restartedTargets.find((t) => t.type === 'page').webSocketDebuggerUrl);
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await navigate(cdp, url);
+    await waitFor(() => cdp.eval('document.querySelectorAll(".financial-cell").length === 2'), 8000, 'cells after browser restart');
+    assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).channels.length'), 2);
+    assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).quality'), 'low');
 
     // Terminate and restart the Node server: browser-local persistent state must
     // still restore the complete wall without any server-side database.
@@ -192,6 +252,12 @@ test('Financial News Viewer browser CRUD, persistence, and graceful failure', { 
     await navigate(cdp, url);
     await waitFor(() => cdp.eval('document.querySelectorAll(".financial-cell").length === 2'), 8000, 'cells after server restart');
     assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).channels.length'), 2);
+
+    // Corrupted primary JSON falls back to the backup copy.
+    await cdp.eval('localStorage.setItem("twitchviewer:financial:v1", "{corrupted-json")');
+    await navigate(cdp, url);
+    await waitFor(() => cdp.eval('document.querySelectorAll(".financial-cell").length === 2'), 8000, 'cells after corruption recovery');
+    assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1:backup")).channels.length'), 2);
 
     // Edit the custom channel through the library UI.
     await cdp.eval('document.getElementById("open-library").click()');

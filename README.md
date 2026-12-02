@@ -43,6 +43,31 @@ The repository also includes **Financial News Viewer**, a separate live-video wa
 - The financial launcher first probes the local server and reuses it if it is already running, avoiding a second Node process. Browsers may still open another tab if one is already open; exact foreground-tab reuse is browser-controlled.
 - Classic mode also has a small **Financial News** link in its toolbar. Financial mode has a **Classic Twitch** link back. Financial mode is intentionally a separate page and does not share Twitch credentials, Twitch channel state, or Classic layout state.
 
+### Install on a separate Windows PC
+
+Financial News Viewer does **not** need Twitch credentials, Streamlink, ffmpeg, or a database. The only required dependency is **Node.js 18+**; **`View Financial News.bat`** can attempt to install Node.js with `winget` on a new PC and runs `npm install` automatically. Git is needed only for the clone/update commands below.
+
+Copy-and-paste installation in **Command Prompt**:
+
+```bat
+cd /d %USERPROFILE%\Documents
+git clone https://github.com/evecarboot/twitchviewer.git
+cd twitchviewer
+"View Financial News.bat"
+```
+
+If the repository is private, Git will ask you to sign in to GitHub. To update an existing copy instead of cloning again:
+
+```bat
+cd /d %USERPROFILE%\Documents\twitchviewer
+git pull
+"View Financial News.bat"
+```
+
+The first launch uses the server's self-signed local HTTPS certificate; use **Advanced → Continue** if the browser warns. For a dedicated financial-only PC you may instead copy `.env.example` to `.env` and uncomment `USE_HTTP=true`; do that only if you do not need Twitch sign-in on that PC. Financial playback itself does not require Twitch login or API credentials.
+
+The launcher reuses an already-running server on port 3000, restores the browser-persisted wall, and otherwise starts one foreground Node process. Close the launcher command window to stop that server. Browsers control whether an already-open tab is focused or a new tab is opened.
+
 ### Optional Windows sign-in startup
 
 Run **`Install Financial News Startup.bat`** only if you explicitly want Financial News Viewer to open when you sign in to Windows. It creates a shortcut in the current user's Startup folder. Run **`Remove Financial News Startup.bat`** to remove it. Nothing is added to Windows startup automatically.
@@ -77,7 +102,11 @@ YouTube `/live` channels are resolved dynamically through **`/api/youtube-live`*
 
 ### Financial verification status
 
-Automated browser coverage verifies library loading, built-in/custom channel CRUD, custom-channel persistence after removal from the grid, reload persistence, fixed layout, priority state, muted startup, toolbar persistence, graceful failure of an unavailable HLS URL, Node-server restart restoration, and Classic-mode separation. A separate real Chrome workload probe mounted **16 simultaneous financial tiles** from the verified library: **11 YouTube iframe tiles** and **5 direct-HLS video tiles**; all 5 HLS videos reached ready state and advanced playback time after 30 seconds, with no offline overlays and no uncaught page exceptions. Approximate process-tree resource use during that headless 16-stream probe was **904 MB working set** and **1.15 CPU cores** (about **3.6%** of the test machine's logical CPU capacity). Treat these as indicative only: browser version, GPU acceleration, codecs, stream bitrates, and headed/headless operation materially affect resource use. This was a short workload verification, not a long unattended soak test or a formal hardware benchmark.
+Automated browser coverage verifies library loading, built-in/custom channel CRUD, custom-channel persistence after removal from the grid, reload persistence, whole-browser close/reopen persistence, corrupted-primary-storage recovery from the backup copy, fixed layout, priority state, favourites, custom presets, drag ordering, per-channel volume/mute state, quality preference, muted startup, toolbar persistence, graceful failure of an unavailable HLS URL, Node-server restart restoration, and Classic-mode separation.
+
+A final real-Chrome workload probe mounted **16 simultaneous financial tiles** from the verified library in a 1920×1080 headless window: **11 YouTube iframe tiles** and **5 direct-HLS video tiles**. These were genuine live broadcast endpoints, not simulated video files. After the 30-second measurement window, **5/5 HLS videos** and **8/11 YouTube embedded players** were observably advancing (**13/16 tiles total**); 3 YouTube players remained paused at zero in that headless automation run. There were no offline overlays and no uncaught page exceptions. YouTube concurrent-autoplay behavior varied between repeat headless runs and is controlled by YouTube/Chrome rather than fully observable or controllable by the application.
+
+Measured process-tree use in that final 16-tile run was **1,639 MB RAM working set** and **0.74 CPU cores average** (about **2.3%** of the test machine's 32 logical CPUs). System-wide receive bandwidth averaged **2.48 MB/s** (**19.8 Mbit/s**) during the workload after a near-zero baseline, with a noisy instantaneous peak counter of 48.68 MB/s; this is approximate because Windows does not provide a simple per-browser network counter in this test. GPU utilization attributed to the headless browser process tree measured **0%**, but headless Chrome commonly uses software rendering, so this is **not** a meaningful hardware-accelerated GPU estimate. Treat all figures as short-workload measurements on this development machine, not a long unattended soak test or formal hardware benchmark. The financial browser regression also passed in Microsoft Edge in a separate compatibility run. A physical Windows restart/sign-in was not performed during development; startup shortcut creation, launcher reuse, cold launcher startup, browser close/reopen, and Node-server restart were tested locally.
 
 ![Financial News Viewer showing 16 simultaneous live channels](docs/financial-news-viewer.png)
 
