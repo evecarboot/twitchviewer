@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -14,7 +15,11 @@ const yt = require('../youtube-live.js');
 
 test('financial channel catalog is valid, non-duplicated, and presets only use playable channels', () => {
   assert.ok(Array.isArray(catalog.channels));
-  assert.ok(catalog.channels.length >= 35, 'substantial researched library');
+  assert.ok(catalog.channels.length >= 70, 'substantial researched global library');
+  for (const category of ['Weather', 'Science and Space', 'Travel and Aviation', 'Consumer and Entertainment', 'Technology and Events']) {
+    assert.ok(catalog.categories.includes(category), `${category} category exists`);
+    assert.ok(catalog.channels.some((ch) => ch.category === category && ch.playback), `${category} has playable channels`);
+  }
   const ids = new Set();
   for (const ch of catalog.channels) {
     assert.ok(ch.id && !ids.has(ch.id), `unique id ${ch.id}`);
@@ -65,6 +70,24 @@ test('balanced JSON extraction handles escaped strings', () => {
   assert.match(parsed.a, /brace/);
 });
 
+
+test('high-density layouts, kiosk launcher, and unattended-wall wiring are present', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'financial.html'), 'utf8');
+  const app = fs.readFileSync(path.join(ROOT, 'financial-app.js'), 'utf8');
+  for (const value of ['9', '16', '25', '36', '49', '64', 'custom']) {
+    assert.match(html, new RegExp(`value="${value}"`), `layout ${value} exists`);
+  }
+  assert.ok(app.includes("has('kiosk')"), 'kiosk launches collapse the toolbar');
+  assert.ok(app.includes('gridUnits'), 'priority tiles are included in dense-grid sizing');
+  assert.ok(app.includes('probePrimary'), 'fallback tiles probe preferred YouTube sources in the background');
+  const kiosk = fs.readFileSync(path.join(ROOT, 'View Global Video Wall Kiosk.bat'), 'utf8');
+  const launcher = fs.readFileSync(path.join(ROOT, 'View Financial News.bat'), 'utf8');
+  assert.match(kiosk, /WALL_KIOSK=1/);
+  assert.match(launcher, /--kiosk/);
+  assert.match(launcher, /GlobalVideoWallBrowser/);
+  assert.match(launcher, /financial\?kiosk=1/);
+});
+
 async function waitFor(fn, timeout = 15000) {
   const start = Date.now();
   for (;;) {
@@ -87,7 +110,7 @@ test('server serves financial mode assets and validates resolver input', async (
   try {
     await waitFor(() => out.includes('Twitch viewer ('));
     for (const [route, needle] of [
-      ['/financial', 'Financial News Viewer'],
+      ['/financial', 'Global Video Wall'],
       ['/financial-app.js', 'financial:v1'],
       ['/financial-channels.json', 'Bloomberg Television'],
     ]) {

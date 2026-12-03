@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SERVER_PORT = 34881;
-const CDP_PORT = 9333;
+const CDP_PORT = 19333 + Math.floor(Math.random() * 1000);
 const chromeCandidates = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
@@ -111,7 +111,7 @@ async function navigate(cdp, url) {
   await loaded;
 }
 
-test('Financial News Viewer browser CRUD, persistence, and graceful failure', { skip: !browserPath, timeout: 60000 }, async () => {
+test('Financial News Viewer browser CRUD, persistence, and graceful failure', { skip: !browserPath, timeout: 90000 }, async () => {
   let server = spawnServer(SERVER_PORT);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tv-financial-chrome-'));
   let browser;
@@ -133,7 +133,8 @@ test('Financial News Viewer browser CRUD, persistence, and graceful failure', { 
 
     const url = `http://127.0.0.1:${SERVER_PORT}/financial`;
     await navigate(cdp, url);
-    assert.equal(await cdp.eval('document.title'), 'Financial News Viewer');
+    assert.equal(await cdp.eval('document.title'), 'Global Video Wall');
+    await waitFor(() => cdp.eval('document.getElementById("toolbar-meta")?.textContent.length > 0'), 5000, 'application initialisation');
     assert.equal(await cdp.eval('!document.getElementById("empty-state").hidden'), true);
 
     await cdp.eval('document.getElementById("open-library").click()');
@@ -157,9 +158,39 @@ test('Financial News Viewer browser CRUD, persistence, and graceful failure', { 
     })()`);
     assert.match(await cdp.eval('document.getElementById("grid").style.gridTemplateColumns'), /^repeat\(2,\s*minmax\(/);
 
+    // High-density and custom layouts are exposed and persist without scrolling.
+    for (const value of ['9', '16', '25', '36', '49', '64', 'custom'])
+      assert.equal(await cdp.eval(`[...document.getElementById('layout-select').options].some(o=>o.value===${JSON.stringify(value)})`), true, `layout option ${value}`);
+    await cdp.eval(`(() => {
+      const s=document.getElementById('layout-select'); s.value='custom'; s.dispatchEvent(new Event('change'));
+      const c=document.getElementById('custom-cols'); c.value='7'; c.dispatchEvent(new Event('change'));
+      const r=document.getElementById('custom-rows'); r.value='5'; r.dispatchEvent(new Event('change'));
+    })()`);
+    assert.match(await cdp.eval('document.getElementById("grid").style.gridTemplateColumns'), /^repeat\(7,\s*minmax\(/);
+    assert.match(await cdp.eval('document.getElementById("grid").style.gridTemplateRows'), /^repeat\(5,\s*minmax\(/);
+    assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).gridLayout'), 'custom');
+    assert.equal(await cdp.eval('document.getElementById("grid").scrollHeight <= document.getElementById("grid").clientHeight + 2'), true, 'grid must not scroll');
+
+    // Restore the smaller persisted layout used by the rest of the regression.
+    await cdp.eval(`(() => {
+      const s=document.getElementById('layout-select'); s.value='4'; s.dispatchEvent(new Event('change'));
+    })()`);
+
     // Priority flag persists.
     await cdp.eval('document.querySelector(".financial-cell [title=\\"Priority tile\\"]").click()');
     assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).priority.length'), 1);
+
+    // Pinned tiles are protected from accidental removal until they are unpinned.
+    await cdp.eval('document.querySelector(".financial-cell [title=\\"Remove from grid\\"]").click()');
+    assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).channels.length'), 1, 'pinned tile remains visible');
+
+    // Optional fallback selection is per-tile, user-controlled, and persisted.
+    assert.equal(await cdp.eval('document.querySelectorAll(".financial-fallback").length'), 1);
+    await cdp.eval(`(() => {
+      const f=document.querySelector('.financial-fallback');
+      f.value='bbc-news'; f.dispatchEvent(new Event('change'));
+    })()`);
+    assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).channels[0].fallbackId'), 'bbc-news');
 
     // Favourite, quality, and custom-preset preferences persist.
     await cdp.eval(`(() => {
@@ -190,13 +221,26 @@ test('Financial News Viewer browser CRUD, persistence, and graceful failure', { 
 
     // Per-channel volume/mute state persists.
     await cdp.eval(`(() => {
-      const cell=[...document.querySelectorAll('.financial-cell')].find(x=>x.textContent.includes('Test HLS'));
+      const cell=[...document.querySelectorAll('.financial-cell')].find(x=>x.querySelector('.financial-cell-label')?.textContent==='Test HLS');
       const vol=cell.querySelector('.financial-volume'); vol.value='35'; vol.dispatchEvent(new Event('input'));
       cell.querySelector('[title="Mute/unmute"]').click();
     })()`);
     const customId = await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).customChannels[0].id');
     assert.equal(await cdp.eval(`JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).volumes[${JSON.stringify(customId)}]`), 0.35);
     assert.equal(await cdp.eval(`JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).muted[${JSON.stringify(customId)}]`), false);
+
+    // Optional fallback activation is genuine: when the invalid primary HLS
+    // source fails fatally, the tile temporarily mounts the user-selected fallback.
+    await cdp.eval(`(() => {
+      const cell=[...document.querySelectorAll('.financial-cell')].find(x=>x.querySelector('.financial-cell-label')?.textContent==='Test HLS');
+      const f=cell.querySelector('.financial-fallback'); f.value='sky-news'; f.dispatchEvent(new Event('change'));
+    })()`);
+    await waitFor(
+      () => cdp.eval('[...document.querySelectorAll(".financial-cell .financial-cell-label")].some(x=>x.textContent.includes("Test HLS →"))'),
+      25000,
+      'fallback activation',
+    );
+    assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).channels.find((c) => c.custom).fallbackId'), 'sky-news');
 
     // Drag-and-drop ordering persists.
     await cdp.eval(`(() => {
@@ -215,6 +259,7 @@ test('Financial News Viewer browser CRUD, persistence, and graceful failure', { 
     assert.equal(persisted.channels.length, 2);
     assert.equal(persisted.customChannels.length, 1);
     assert.equal(persisted.gridLayout, '4');
+    assert.equal(persisted.channels.find((c) => c.id === 'sky-news').fallbackId, 'bbc-news');
     assert.deepEqual(persisted.priority, ['sky-news']);
     assert.deepEqual(persisted.favourites, ['sky-news']);
     assert.equal(persisted.quality, 'low');

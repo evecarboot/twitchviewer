@@ -32,20 +32,23 @@ Open [https://127.0.0.1:3000](https://127.0.0.1:3000) or [https://localhost:3000
 
 On Windows you can double-click **`View Twitch Viewer.bat`** in the project folder: it runs `npm install` if needed, starts the server, and opens the browser.
 
-## Financial News Viewer
+## Global Video Wall
 
-The repository also includes **Financial News Viewer**, a separate live-video wall intended for a dedicated PC. It is **not** a financial terminal: there are no text news feeds, market data, charts, calendars, alerts, AI features, or on-demand/prerecorded substitutions. It only arranges legitimate live video streams.
+The repository also includes **Global Video Wall** (the evolved Financial News Viewer), a separate live-video wall intended for a dedicated television/PC. It is **not** a financial terminal: there are no text news feeds, market data, charts, calendars, alerts, AI features, audio-only feeds, or deliberate on-demand/prerecorded substitutions. It only arranges legitimate live video streams.
+
+Categories are library organisation and search aids only. They do **not** restrict mixing: financial news, international news, weather, science/space, travel/aviation, consumer, entertainment, technology-event, government and custom channels can all coexist in one wall.
 
 ### Launching each mode
 
 - **Classic TwitchViewer** (unchanged default): double-click **`View Twitch Viewer.bat`**, or run `npm start` and open `https://127.0.0.1:3000/`.
-- **Financial News Viewer**: double-click **`View Financial News.bat`**, or run the same server and open `https://127.0.0.1:3000/financial`.
-- The financial launcher first probes the local server and reuses it if it is already running, avoiding a second Node process. Browsers may still open another tab if one is already open; exact foreground-tab reuse is browser-controlled.
-- Classic mode also has a small **Financial News** link in its toolbar. Financial mode has a **Classic Twitch** link back. Financial mode is intentionally a separate page and does not share Twitch credentials, Twitch channel state, or Classic layout state.
+- **Global Video Wall in a normal browser window**: double-click **`View Financial News.bat`** (the launcher name is retained for compatibility), or run the same server and open `https://127.0.0.1:3000/financial`.
+- **Dedicated television / fullscreen kiosk**: double-click **`View Global Video Wall Kiosk.bat`**. This uses the same launcher and server but opens Chrome or Edge with `--kiosk` when either browser is installed. Kiosk mode is the practical way to start a browser fullscreen without relying on a fullscreen gesture. Kiosk mode uses a dedicated browser profile at `%LOCALAPPDATA%\GlobalVideoWallBrowser` and opens with the toolbar collapsed; keep using the kiosk launcher so the same wall configuration is restored.
+- The launcher probes the local server and reuses it if it is already running, avoiding a second Node process. Browsers control whether an already-open normal tab is focused or a new tab/window is opened.
+- Classic mode has a small **Financial News** link in its toolbar for backward compatibility. The wall has a **Classic Twitch** link back. The two modes do not share Twitch credentials, Twitch channel state, or Classic layout state.
 
 ### Install on a separate Windows PC
 
-Financial News Viewer does **not** need Twitch credentials, Streamlink, ffmpeg, or a database. The only required dependency is **Node.js 18+**; **`View Financial News.bat`** can attempt to install Node.js with `winget` on a new PC and runs `npm install` automatically. Git is needed only for the clone/update commands below.
+Global Video Wall does **not** need Twitch credentials, Streamlink, ffmpeg, or a database. The required dependency is **Node.js 18+**; the launcher can attempt to install Node.js with `winget` on a new PC and runs `npm install` automatically. Git is needed only for the clone/update commands below.
 
 Copy-and-paste installation in **Command Prompt**:
 
@@ -53,7 +56,7 @@ Copy-and-paste installation in **Command Prompt**:
 cd /d %USERPROFILE%\Documents
 git clone https://github.com/evecarboot/twitchviewer.git
 cd twitchviewer
-"View Financial News.bat"
+"View Global Video Wall Kiosk.bat"
 ```
 
 If the repository is private, Git will ask you to sign in to GitHub. To update an existing copy instead of cloning again:
@@ -61,55 +64,92 @@ If the repository is private, Git will ask you to sign in to GitHub. To update a
 ```bat
 cd /d %USERPROFILE%\Documents\twitchviewer
 git pull
-"View Financial News.bat"
+"View Global Video Wall Kiosk.bat"
 ```
 
-The first launch uses the server's self-signed local HTTPS certificate; use **Advanced → Continue** if the browser warns. For a dedicated financial-only PC you may instead copy `.env.example` to `.env` and uncomment `USE_HTTP=true`; do that only if you do not need Twitch sign-in on that PC. Financial playback itself does not require Twitch login or API credentials.
-
-The launcher reuses an already-running server on port 3000, restores the browser-persisted wall, and otherwise starts one foreground Node process. Close the launcher command window to stop that server. Browsers control whether an already-open tab is focused or a new tab is opened.
+For a normal non-kiosk window, run `"View Financial News.bat"` instead. The first launch uses the server's self-signed local HTTPS certificate; use **Advanced → Continue** if the browser warns. For a dedicated wall-only PC you may instead copy `.env.example` to `.env` and uncomment `USE_HTTP=true`; do that only if you do not need Twitch sign-in on that PC. Wall playback itself does not require Twitch login or API credentials.
 
 ### Optional Windows sign-in startup
 
-Run **`Install Financial News Startup.bat`** only if you explicitly want Financial News Viewer to open when you sign in to Windows. It creates a shortcut in the current user's Startup folder. Run **`Remove Financial News Startup.bat`** to remove it. Nothing is added to Windows startup automatically.
+Run **`Install Financial News Startup.bat`** only if you explicitly want the wall to open when you sign in to Windows. It now creates a **Global Video Wall** shortcut that uses kiosk mode. Run **`Remove Financial News Startup.bat`** to remove either the old Financial News shortcut or the newer Global Video Wall shortcut. Nothing is added to Windows startup automatically.
 
-### Financial channels
+Browser fullscreen is deliberately user-controlled: ordinary web pages cannot reliably re-enter browser fullscreen after a restart without a user gesture. The kiosk launcher is therefore the recommended unattended-TV configuration.
 
-The editable catalog is **`financial-channels.json`**. At the initial verification date (**2026-12-02**) it contains:
+### Unified wall, layouts, and screen use
 
-- **47 researched broadcasters/institutional sources**
-- **24 verified playable live channels**
-- **9 additional scheduled/event channels** that are playable only while an official live broadcast is active
-- **11 subscription-restricted broadcasters** shown as unavailable with official links
-- **3 currently unavailable sources** shown with official links
-
-Verified continuously usable channels include Bloomberg Television, Yahoo Finance, Schwab Network, CNBC-TV18, NDTV Profit, Sky News, BBC News, GB News, Euronews English, DW News, France 24 English, ABC News Live, NBC News NOW, CBS News 24/7, LiveNOW from FOX, CBC News, CNA, NHK WORLD-JAPAN, ABC News Australia, Al Jazeera English, TRT World, WION, i24NEWS English, and United Nations UNTV. CNBC US/Europe/Asia, regional Bloomberg TV feeds, Fox Business, BNN Bloomberg, CNN, Fox News, and MS NOW are marked as subscription/provider restricted rather than presented as working integrations.
-
-Built-in presets are **London Markets**, **US Markets**, **Asian Markets**, and **Global News**. Presets include only channels whose playback was verified at catalog-verification time. You can save your own presets in the browser.
-
-### Financial usage
-
-- Use **Channel library** to search, filter, favourite, add, and remove built-in channels.
+- Use **Channel library** to search, filter, favourite, add, and remove channels. Category filters only help find channels; they never impose quotas or prevent mixing.
 - Use **Add Channel** for a custom YouTube `/live` channel URL, current YouTube live-video URL, HLS/M3U8 URL, or Twitch channel. Type detection is automatic but can be overridden. HLS channels can opt into the existing server-side FFmpeg transcode path.
 - Custom channels are stored in a persistent custom-channel library even when temporarily removed from the grid. They can be edited, renamed, favourited, re-added, reordered, or permanently deleted from the library UI.
 - Drag a tile's handle to reorder it. Use the diamond button for a larger priority tile, the volume slider/mute button for per-channel audio, the refresh button for a single stream, **Refresh all** for the wall, and the fullscreen buttons for a tile or the whole wall.
-- Layouts: adaptive, 1, 2, 4, 6, 9, 12, or 16 tiles. The wall starts muted so browser autoplay policy can permit playback.
+- Layouts: adaptive, 1, 2, 4, 6, 9, 12, 16, 25, 36, 49, 64, or custom columns × rows (up to 12 × 12). If more channels are selected than the chosen layout's nominal capacity, rows are added so every selected channel remains visible without scrolling. Priority tiles occupy 2×2 slots, so the calculated row count also accounts for those extra slots.
+- The wall starts muted so browser autoplay policy can permit playback. The whole-wall fullscreen button fullscreens only the video-grid area, excluding the toolbar. The toolbar can also be collapsed persistently.
+- The grid is viewport-relative rather than fixed-pixel, so the same layouts fit 1080p and 4K televisions. Higher-resolution screens require more scaling/compositing work; no physical 4K television measurement was performed.
 
-### Financial persistence and recovery
+### Channel library contents
 
-Financial state is stored independently in browser **`localStorage`** under **`twitchviewer:financial:v1`**, with a backup copy used if the primary JSON is corrupted. Classic state remains in the original **`twitchviewer:v1`** key and is never migrated or rewritten by Financial News Viewer. Financial persistence covers selected channels, custom channels, enabled grid selection, favourites, ordering, layout, priority tiles, mute/volume preferences, quality preference, custom presets, and toolbar visibility across browser/server/Windows restarts.
+The editable catalog is **`financial-channels.json`**. At the current verification date (**2026-12-03**) it contains:
 
-YouTube `/live` channels are resolved dynamically through **`/api/youtube-live`** because broadcasters rotate live video IDs. The resolver accepts only YouTube endpoints, caches results briefly, and requires the returned embed to be marked currently live and embeddable; ended live replays/VOD are rejected rather than silently substituted. Tiles periodically re-resolve and update when the live video ID changes. HLS tiles use bounded retry intervals, stalled-stream remounting, and online-event refresh. Offline or scheduled channels show a minimal offline/reconnecting tile rather than replacement content.
+- **77 researched broadcasters/institutional sources**
+- **49 verified playable live channels**
+- **15 additional scheduled/event channels** playable only while an official live broadcast is active
+- **11 subscription-restricted broadcasters** shown as unavailable with official links
+- **2 currently unavailable sources** shown with official links
+- **24 verified direct-HLS channels** and **25 verified dynamically resolved YouTube-live channels**
 
-### Financial verification status
+Catalog categories are Financial News, United Kingdom, Europe, North America, Asia-Pacific, International, Government and Central Banks, Weather, Science and Space, Travel and Aviation, Consumer and Entertainment, and Technology and Events.
 
-Automated browser coverage verifies library loading, built-in/custom channel CRUD, custom-channel persistence after removal from the grid, reload persistence, whole-browser close/reopen persistence, corrupted-primary-storage recovery from the backup copy, fixed layout, priority state, favourites, custom presets, drag ordering, per-channel volume/mute state, quality preference, muted startup, toolbar persistence, graceful failure of an unavailable HLS URL, Node-server restart restoration, and Classic-mode separation.
+The catalog includes continuous or frequently live sources such as Bloomberg Television, Yahoo Finance, Schwab Network, Sky News, BBC News, GB News, Euronews, DW News, France 24, ABC News Live, NBC News NOW, CBS News 24/7, LiveNOW from FOX, CBC News, CNA, NHK WORLD-JAPAN, ABC News Australia, Al Jazeera English, TRT World, WION, i24NEWS, CGTN, India Today, NDTV 24x7, Times Now, CNN-News18, Republic World, Mirror Now, Arirang News, Africanews, Channels TV Nigeria, Arise News, TVC News Nigeria, Al Arabiya, tagesschau24, FOX Weather, WeatherNation, NASA Live, NASASpaceflight, Travel Channel Live, EarthCam Times Square, Flightradar24 Heathrow, Food Network Live, QVC UK/US, and HSN. CNBC US/Europe/Asia, regional Bloomberg TV feeds, Fox Business, BNN Bloomberg, CNN, Fox News, and MS NOW remain subscription/provider restricted rather than presented as working integrations.
 
-A final real-Chrome workload probe mounted **16 simultaneous financial tiles** from the verified library in a 1920×1080 headless window: **11 YouTube iframe tiles** and **5 direct-HLS video tiles**. These were genuine live broadcast endpoints, not simulated video files. After the 30-second measurement window, **5/5 HLS videos** and **8/11 YouTube embedded players** were observably advancing (**13/16 tiles total**); 3 YouTube players remained paused at zero in that headless automation run. There were no offline overlays and no uncaught page exceptions. YouTube concurrent-autoplay behavior varied between repeat headless runs and is controlled by YouTube/Chrome rather than fully observable or controllable by the application.
+Built-in presets remain simple starting points only. **Global Awareness 16** demonstrates cross-category mixing; it does not create a separate workspace or restrict later changes. You can save your own presets, but everyday use is intended to be one persistent wall rather than repeated preset switching.
 
-Measured process-tree use in that final 16-tile run was **1,639 MB RAM working set** and **0.74 CPU cores average** (about **2.3%** of the test machine's 32 logical CPUs). System-wide receive bandwidth averaged **2.48 MB/s** (**19.8 Mbit/s**) during the workload after a near-zero baseline, with a noisy instantaneous peak counter of 48.68 MB/s; this is approximate because Windows does not provide a simple per-browser network counter in this test. GPU utilization attributed to the headless browser process tree measured **0%**, but headless Chrome commonly uses software rendering, so this is **not** a meaningful hardware-accelerated GPU estimate. Treat all figures as short-workload measurements on this development machine, not a long unattended soak test or formal hardware benchmark. The financial browser regression also passed in Microsoft Edge in a separate compatibility run. A physical Windows restart/sign-in was not performed during development; startup shortcut creation, launcher reuse, cold launcher startup, browser close/reopen, and Node-server restart were tested locally.
+### Fallback channels and unattended recovery
 
-![Financial News Viewer showing 16 simultaneous live channels](docs/financial-news-viewer.png)
+Every tile has an optional **fallback** selector in its hover controls. It is disabled by default. If the preferred source is offline or fails fatally, the tile can temporarily display the user-selected fallback live channel. The tile label shows `preferred → fallback`. For YouTube `/live` sources the wall probes the preferred source in the background without repeatedly interrupting the fallback; for other stream types it periodically remounts the primary tile to test recovery. Fallback never rotates channels automatically, never switches categories, and is never enabled merely because a channel is scheduled.
 
+Pinned/priority tiles remain in the wall and must be unpinned before they can be removed. Channels without a fallback show a minimal offline/reconnecting indicator rather than substitute content.
+
+YouTube `/live` channels are resolved dynamically through **`/api/youtube-live`** because broadcasters rotate live video IDs. The resolver accepts only YouTube endpoints, caches results briefly, and requires the returned embed to be marked currently live and embeddable; ended live replays/VOD are rejected rather than silently substituted. Tiles periodically re-resolve and update when the live video ID changes. HLS tiles use bounded retry intervals, stalled-stream remounting, resource cleanup, and online-event refresh.
+
+### Persistence and application updates
+
+Wall state is stored independently in browser **`localStorage`** under **`twitchviewer:financial:v1`**, with a backup copy used if the primary JSON is corrupted. Classic state remains in the original **`twitchviewer:v1`** key and is never migrated or rewritten by the wall. Persistence covers selected channels, custom channels, favourites, ordering, layout/custom dimensions, priority tiles, fallback selections, mute/volume preferences, quality preference, custom presets, and toolbar visibility across browser/server/Windows restarts.
+
+When the application is updated, built-in channel playback details are reconciled with the updated catalog while preserving each tile's position, favourite state, and fallback selection. This allows a saved wall to benefit from repaired or improved stream endpoints without losing the user's arrangement.
+
+### Performance research and practical limits
+
+Professional broadcast multiviewers use dedicated video hardware, input cards, scaler/compositor pipelines, and often a secondary low-resolution source stream. A browser cannot match dedicated monitor-wall hardware merely through UI changes. Important browser limits include finite GPU/hardware-decoder concurrency and Chrome's per-tab media-player resource management. Concurrent YouTube embeds are especially limiting: YouTube's required player functionality does not permit a page to autoplay many YouTube players simultaneously. This application does not circumvent that platform restriction. Consequently, direct authorised HLS is preferred for large walls where available, while YouTube sources remain supported but can vary in concurrent playback readiness.
+
+For large walls the app now:
+
+- prefers verified broadcaster/public HLS endpoints in the catalog where available;
+- uses adaptive HLS with `capLevelToPlayerSize`;
+- starts at the lowest HLS rendition for walls of 16 or more channels or when **Low** quality is selected;
+- sends a best-effort low-quality command to YouTube players in dense walls (YouTube may ignore or override it);
+- uses bounded reconnection rather than continuous retry storms;
+- leaves browser hardware acceleration enabled in normal use.
+
+### Genuine live-wall measurements
+
+The measurements below used genuine live broadcast endpoints, not simulated files, in a 1920×1080 headless Chrome window with the low-quality preference and a mixed HLS/YouTube wall. "Advancing" means direct `<video>` time advanced or the tile's screenshot pixels visibly changed during the 14-second measurement window.
+
+| Tiles | Stream mix | Advancing | RAM working set | CPU average | Approx. network receive |
+|---:|---|---|---:|---:|---:|
+| 16 | 8 HLS + 8 YouTube | **15/16** (8/8 HLS, 7/8 YouTube) | 1,461 MB | 2.10 cores | 1.79 MB/s |
+| 25 | 13 HLS + 12 YouTube | **23/25** (13/13 HLS, 10/12 YouTube) | 1,835 MB | 2.51 cores | 2.12 MB/s |
+| 36 | 21 HLS + 15 YouTube | **35/36** (21/21 HLS, 14/15 YouTube) | 2,278 MB | 6.92 cores | 4.32 MB/s |
+
+There were no offline overlays, no uncaught page exceptions, and no tiles outside the viewport in the measured walls. Earlier runs exposed WION and ABC News Australia as non-advancing YouTube embeds, so both were converted to browser-compatible direct-HLS sources; in the final 36-stream run both advanced. The remaining non-advancing tile was the NASA Live YouTube embed, whose pixels were unchanged even though its live iframe mounted. Direct HLS advanced in **42/42 measured HLS tiles** across the three tabulated runs. The higher CPU in the final 36-tile run is largely the cost of decoding more genuine HLS streams simultaneously in a GPU-disabled headless browser.
+
+These are short measurements on the development machine, not a long unattended soak test. Network figures are approximate system-wide measurements rather than exact per-browser counters. GPU attribution is not meaningful because the headless test browser disables/limits GPU rendering; normal headed Chrome/Edge may offload some decode to hardware. 49- and 64-tile layouts are available but were **not** genuinely measured as complete live walls; they are layout options, not performance promises. Chrome's media-player and hardware-decoder limits, stream bitrates, PC hardware, and YouTube policy will determine the practical maximum.
+
+### Verification status
+
+Automated browser coverage verifies library loading, high-density/custom layout controls, no-scroll grid style, built-in/custom channel CRUD, custom-channel persistence after removal from the grid, fallback selection and genuine fallback activation, pinned-tile removal protection, reload persistence, whole-browser close/reopen persistence, corrupted-primary-storage recovery from the backup copy, fixed layout, priority state, favourites, custom presets, drag ordering, per-channel volume/mute state, quality preference, muted startup, toolbar persistence, graceful failure of an unavailable HLS URL, Node-server restart restoration, and Classic-mode separation.
+
+The financial/browser regression also passed in Microsoft Edge in a separate compatibility run. A physical Windows restart/sign-in and a long multi-hour unattended soak were **not** performed during development; earlier startup shortcut creation/removal, launcher reuse, cold launcher startup, browser close/reopen, and Node-server restart were tested locally; the final kiosk-specific shortcut target was statically inspected but not physically tested through a Windows sign-in.
+
+![Global Video Wall showing simultaneous live channels](docs/financial-news-viewer.png)
 
 ## Twitch setup
 
@@ -209,11 +249,12 @@ Never commit `.env` or share your client secret. `.gitignore` excludes `.env`, `
 
 | Path | Role |
 |------|------|
-| `server.js` | Express: Classic assets, Financial News assets, `/hls.min.js`, OAuth, Helix, YouTube-live resolver, transcode |
+| `server.js` | Express: Classic assets, Global Video Wall assets, `/hls.min.js`, OAuth, Helix, YouTube-live resolver, transcode |
 | `index.html`, `styles.css`, `app.js` | Front end |
 | `View Twitch Viewer.bat` | Windows helper for Classic TwitchViewer (unchanged) |
-| `View Financial News.bat` | Windows helper that reuses/starts the server and opens Financial News Viewer |
-| `financial.html`, `financial-app.js`, `financial-channels.json` | Financial News Viewer page, logic, and channel catalog |
+| `View Financial News.bat` | Windows helper that reuses/starts the server and opens Global Video Wall in a normal browser window |
+| `View Global Video Wall Kiosk.bat` | Windows helper that opens the wall in fullscreen kiosk mode using a dedicated persistent browser profile |
+| `financial.html`, `financial-app.js`, `financial-channels.json` | Global Video Wall page, logic, and channel catalog |
 | `install-streamlink.bat` | Windows helper to pip-install Streamlink (user install) when `streamlink` is not on PATH |
 | `.sessions.sqlite` | Local SQLite session DB when not using the Windows default path (see **`SESSION_FILE_PATH`**) |
 | `.hls-transcode/` | Transcoded HLS output (gitignored) |

@@ -2,6 +2,16 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 
+rem Optional kiosk mode is enabled by View Global Video Wall Kiosk.bat.
+set "WALL_BROWSER="
+set "WALL_PROFILE=%LOCALAPPDATA%\GlobalVideoWallBrowser"
+if defined WALL_KIOSK (
+  if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" set "WALL_BROWSER=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
+  if not defined WALL_BROWSER if exist "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" set "WALL_BROWSER=%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"
+  if not defined WALL_BROWSER if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" set "WALL_BROWSER=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
+  if not defined WALL_BROWSER if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" set "WALL_BROWSER=%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
+)
+
 rem Reuse an already-running local TwitchViewer/Financial News server.
 set "SERVER_UP=0"
 set "ACTIVE_SCHEME="
@@ -23,8 +33,14 @@ for /l %%I in (1,1,6) do (
 
 :ServerReady
 if "%SERVER_UP%"=="1" (
-  echo Local server is already running. Opening Financial News Viewer...
-  start "" "%ACTIVE_SCHEME%://127.0.0.1:3000/financial"
+  echo Local server is already running. Opening Global Video Wall...
+  set "WALL_URL=%ACTIVE_SCHEME%://127.0.0.1:3000/financial"
+  if defined WALL_KIOSK set "WALL_URL=%ACTIVE_SCHEME%://127.0.0.1:3000/financial?kiosk=1"
+  if defined WALL_BROWSER (
+    start "" "%WALL_BROWSER%" --kiosk "--user-data-dir=%WALL_PROFILE%" "%WALL_URL%"
+  ) else (
+    start "" "%WALL_URL%"
+  )
   exit /b 0
 )
 
@@ -41,12 +57,14 @@ if errorlevel 1 (
 )
 
 echo.
-echo Starting Financial News Viewer...
+echo Starting Global Video Wall...
 echo The browser will open automatically in a few seconds.
 echo Close this window to stop the server.
 set "LAUNCH_SCHEME=https"
 if exist ".env" findstr /b /i /c:"USE_HTTP=true" ".env" >nul 2>nul && set "LAUNCH_SCHEME=http"
-start "" /min powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Start-Sleep -Seconds 2; Start-Process '%LAUNCH_SCHEME%://127.0.0.1:3000/financial'"
+set "WALL_URL=%LAUNCH_SCHEME%://127.0.0.1:3000/financial"
+if defined WALL_KIOSK set "WALL_URL=%LAUNCH_SCHEME%://127.0.0.1:3000/financial?kiosk=1"
+start "" /min powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Start-Sleep -Seconds 2; if ($env:WALL_BROWSER) { Start-Process -FilePath $env:WALL_BROWSER -ArgumentList @('--kiosk','--user-data-dir=' + $env:WALL_PROFILE,$env:WALL_URL) } else { Start-Process $env:WALL_URL }"
 node server.js
 if errorlevel 1 (
   echo.

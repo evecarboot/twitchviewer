@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Financial News Viewer</title>
+    <title>Global Video Wall</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body class="financial-mode">
     <div id="app">
       <header class="toolbar" id="toolbar">
         <div class="toolbar-row">
-          <strong class="financial-title">Financial News</strong>
+          <strong class="financial-title">Global Video Wall</strong>
           <a class="ghost" href="/?mode=classic" id="classic-link"
             >Classic Twitch</a
           >
@@ -31,7 +31,18 @@
               <option value="9">9</option>
               <option value="12">12</option>
               <option value="16">16</option>
+              <option value="25">25</option>
+              <option value="36">36</option>
+              <option value="49">49</option>
+              <option value="64">64</option>
+              <option value="custom">Custom</option>
             </select>
+          </label>
+          <label class="select-label custom-grid-label" id="custom-grid-label" hidden
+            >Grid
+            <input id="custom-cols" type="number" min="1" max="12" value="6" aria-label="Columns" />
+            ×
+            <input id="custom-rows" type="number" min="1" max="12" value="6" aria-label="Rows" />
           </label>
           <label class="select-label"
             >Quality

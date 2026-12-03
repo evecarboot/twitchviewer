@@ -1038,7 +1038,10 @@ body.grid-dragging .cell video.cell-video {
 /* Financial News Viewer */
 .financial-mode .toolbar { padding: 0.4rem 0.65rem; }
 .financial-title { font-size: 0.95rem; margin-right: 0.25rem; white-space: nowrap; }
+.custom-grid-label input { width: 3.1rem; text-align: center; }
 .financial-mode select,
+#custom-cols,
+#custom-rows,
 .financial-custom-form input,
 .financial-custom-form select,
 #library-search,
@@ -1123,6 +1126,17 @@ body.grid-dragging .cell video.cell-video {
   width: 62px;
   height: 14px;
   margin-left: auto;
+  pointer-events: auto;
+}
+.financial-fallback {
+  max-width: 7rem;
+  min-width: 0;
+  padding: 0.12rem 0.2rem;
+  font-size: 0.68rem;
+  background: #18181b;
+  color: #e4e4e7;
+  border: 1px solid #3f3f46;
+  border-radius: 3px;
   pointer-events: auto;
 }
 .financial-cellbtn {

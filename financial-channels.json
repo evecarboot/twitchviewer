@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "verifiedAt": "2026-12-02",
+  "version": 2,
+  "verifiedAt": "2026-12-03",
   "categories": [
     "Financial News",
     "United Kingdom",
@@ -8,26 +8,37 @@
     "North America",
     "Asia-Pacific",
     "International",
-    "Government and Central Banks"
+    "Government and Central Banks",
+    "Weather",
+    "Science and Space",
+    "Travel and Aviation",
+    "Consumer and Entertainment",
+    "Technology and Events"
   ],
   "channels": [
     {
       "id": "bloomberg-tv",
       "name": "Bloomberg Television",
       "category": "Financial News",
-      "playback": { "type": "youtube-live", "handle": "markets" },
+      "playback": {
+        "type": "hls",
+        "url": "https://www.bloomberg.com/media-manifest/streams/us.m3u8"
+      },
       "availability": "verified",
       "continuity": "24/7-style global stream",
       "uk": true,
       "officialUrl": "https://www.youtube.com/@markets/live",
-      "lastVerified": "2026-12-02",
-      "notes": "Official Bloomberg Television YouTube live stream. Regional Bloomberg TV feeds are separate subscription services."
+      "lastVerified": "2026-12-03",
+      "notes": "Official Bloomberg Television HLS stream. Adaptive bitrate allows low-resolution decoding for small tiles."
     },
     {
       "id": "yahoo-finance",
       "name": "Yahoo Finance",
       "category": "Financial News",
-      "playback": { "type": "youtube-live", "handle": "YahooFinance" },
+      "playback": {
+        "type": "youtube-live",
+        "handle": "YahooFinance"
+      },
       "availability": "verified",
       "continuity": "24/7 stream with live market programming on trading days",
       "uk": true,
@@ -38,7 +49,10 @@
       "id": "schwab-network",
       "name": "Schwab Network",
       "category": "Financial News",
-      "playback": { "type": "youtube-live", "handle": "SchwabNetwork" },
+      "playback": {
+        "type": "youtube-live",
+        "handle": "SchwabNetwork"
+      },
       "availability": "verified",
       "continuity": "24/7-style market stream",
       "uk": true,
@@ -79,7 +93,10 @@
       "id": "tradertv-live",
       "name": "TraderTV Live",
       "category": "Financial News",
-      "playback": { "type": "youtube-live", "handle": "TraderTVLive" },
+      "playback": {
+        "type": "youtube-live",
+        "handle": "TraderTVLive"
+      },
       "availability": "scheduled",
       "continuity": "Trading weekdays; not continuously live",
       "uk": true,
@@ -91,7 +108,10 @@
       "id": "et-now",
       "name": "ET Now",
       "category": "Financial News",
-      "playback": { "type": "youtube-live", "handle": "etnow" },
+      "playback": {
+        "type": "youtube-live",
+        "handle": "etnow"
+      },
       "availability": "scheduled",
       "continuity": "Primarily Indian market hours",
       "uk": "uncertain",
@@ -199,29 +219,40 @@
       "id": "sky-news",
       "name": "Sky News",
       "category": "United Kingdom",
-      "playback": { "type": "youtube-live", "handle": "SkyNews" },
+      "playback": {
+        "type": "hls",
+        "url": "https://linear901-oo-hls0-prd-gtm.delivery.skycdp.com/17501/sde-fast-skynews/master.m3u8"
+      },
       "availability": "verified",
       "continuity": "Continuous",
       "uk": true,
       "officialUrl": "https://www.youtube.com/@SkyNews/live",
-      "lastVerified": "2026-12-02"
+      "lastVerified": "2026-12-03",
+      "notes": "Official Sky News HLS stream. Adaptive bitrate allows low-resolution decoding for small tiles."
     },
     {
       "id": "bbc-news",
       "name": "BBC News",
       "category": "United Kingdom",
-      "playback": { "type": "youtube-live", "handle": "BBCNews" },
+      "playback": {
+        "type": "hls",
+        "url": "https://vs-hls-push-uk.live.fastly.md.bbci.co.uk/x=4/i=urn:bbc:pips:service:bbc_news_channel_hd/iptv_hd_abr_v1.m3u8"
+      },
       "availability": "verified",
       "continuity": "Continuous",
       "uk": true,
       "officialUrl": "https://www.youtube.com/@BBCNews/live",
-      "lastVerified": "2026-12-02"
+      "lastVerified": "2026-12-03",
+      "notes": "Official BBC News HLS stream. Intended for UK viewers; it may be geographically restricted elsewhere."
     },
     {
       "id": "gb-news",
       "name": "GB News",
       "category": "United Kingdom",
-      "playback": { "type": "youtube-live", "handle": "GBNewsOnline" },
+      "playback": {
+        "type": "youtube-live",
+        "handle": "GBNewsOnline"
+      },
       "availability": "verified",
       "continuity": "Continuous",
       "uk": true,
@@ -247,32 +278,40 @@
       "id": "dw-news",
       "name": "DW News",
       "category": "Europe",
-      "playback": { "type": "youtube-live", "handle": "DWNews" },
+      "playback": {
+        "type": "hls",
+        "url": "https://dwamdstream103.akamaized.net/hls/live/2015526/dwstream103/master.m3u8"
+      },
       "availability": "verified",
       "continuity": "Continuous",
       "uk": true,
       "officialUrl": "https://www.youtube.com/@DWNews/live",
-      "lastVerified": "2026-12-02"
+      "lastVerified": "2026-12-03",
+      "notes": "Official DW News English HLS stream."
     },
     {
       "id": "france-24",
       "name": "France 24 English",
       "category": "Europe",
       "playback": {
-        "type": "youtube-live",
-        "livePath": "user/France24English/live"
+        "type": "hls",
+        "url": "https://amg00106-france24-france24-samsunguk-qvpp8.amagi.tv/playlist/amg00106-france24-france24-samsunguk/playlist.m3u8"
       },
       "availability": "verified",
       "continuity": "Continuous",
       "uk": true,
       "officialUrl": "https://www.youtube.com/user/France24English/live",
-      "lastVerified": "2026-12-02"
+      "lastVerified": "2026-12-03",
+      "notes": "Official France 24 English HLS distribution stream."
     },
     {
       "id": "abc-news-live",
       "name": "ABC News Live",
       "category": "North America",
-      "playback": { "type": "youtube-live", "handle": "ABCNews" },
+      "playback": {
+        "type": "youtube-live",
+        "handle": "ABCNews"
+      },
       "availability": "verified",
       "continuity": "Continuous streaming channel",
       "uk": true,
@@ -283,7 +322,10 @@
       "id": "nbc-news-now",
       "name": "NBC News NOW",
       "category": "North America",
-      "playback": { "type": "youtube-live", "handle": "NBCNews" },
+      "playback": {
+        "type": "youtube-live",
+        "handle": "NBCNews"
+      },
       "availability": "verified",
       "continuity": "Continuous streaming channel",
       "uk": true,
@@ -294,29 +336,40 @@
       "id": "cbs-news",
       "name": "CBS News 24/7",
       "category": "North America",
-      "playback": { "type": "youtube-live", "handle": "CBSNews" },
+      "playback": {
+        "type": "hls",
+        "url": "https://cbsn-us.cbsnstream.cbsnews.com/out/v1/55a8648e8f134e82a470f83d562deeca/master.m3u8"
+      },
       "availability": "verified",
       "continuity": "Continuous streaming channel",
       "uk": true,
       "officialUrl": "https://www.youtube.com/@CBSNews/live",
-      "lastVerified": "2026-12-02"
+      "lastVerified": "2026-12-03",
+      "notes": "Official CBS News 24/7 HLS stream."
     },
     {
       "id": "livenow-fox",
       "name": "LiveNOW from FOX",
       "category": "North America",
-      "playback": { "type": "youtube-live", "handle": "livenowfox" },
+      "playback": {
+        "type": "hls",
+        "url": "https://cdn-uw2-prod.tsv2.amagi.tv/linear/amg00488-foxdigital-livenowbyfox-lgus/playlist.m3u8"
+      },
       "availability": "verified",
       "continuity": "Continuous breaking/news events",
       "uk": true,
       "officialUrl": "https://www.youtube.com/@livenowfox/live",
-      "lastVerified": "2026-12-02"
+      "lastVerified": "2026-12-03",
+      "notes": "Official LiveNOW from FOX HLS distribution stream."
     },
     {
       "id": "cbc-news",
       "name": "CBC News",
       "category": "North America",
-      "playback": { "type": "youtube-live", "handle": "CBCNews" },
+      "playback": {
+        "type": "youtube-live",
+        "handle": "CBCNews"
+      },
       "availability": "verified",
       "continuity": "Continuous",
       "uk": true,
@@ -393,24 +446,31 @@
       "id": "abc-australia",
       "name": "ABC News Australia",
       "category": "Asia-Pacific",
-      "playback": { "type": "youtube-live", "handle": "abcnewsaustralia" },
+      "playback": {
+        "type": "hls",
+        "url": "https://abc-news-dmd-streams-1.akamaized.net/out/v1/701126012d044971b3fa89406a440133/index.m3u8"
+      },
       "availability": "verified",
       "continuity": "Continuous",
       "uk": true,
-      "officialUrl": "https://www.youtube.com/@abcnewsaustralia/live",
-      "lastVerified": "2026-12-02"
+      "officialUrl": "https://iview.abc.net.au/channel/news24",
+      "lastVerified": "2026-12-03",
+      "sourceNote": "Official ABC News live stream infrastructure; verified as a direct adaptive HLS feed with browser-permissive CORS in December 2026."
     },
     {
       "id": "cgtn",
       "name": "CGTN",
       "category": "Asia-Pacific",
-      "playback": null,
-      "availability": "unavailable",
-      "continuity": "Continuous",
+      "playback": {
+        "type": "hls",
+        "url": "https://english-livebkali.cgtn.com/live/encgtn.m3u8"
+      },
+      "availability": "verified",
+      "continuity": "continuous English news stream",
       "uk": "uncertain",
       "officialUrl": "https://www.cgtn.com/",
-      "lastVerified": "2026-12-02",
-      "notes": "No current authorised embeddable YouTube live stream verified."
+      "lastVerified": "2026-12-03",
+      "notes": "Official CGTN English HLS stream. Probe verified a browser-compatible live playlist."
     },
     {
       "id": "sky-news-australia",
@@ -428,12 +488,16 @@
       "id": "al-jazeera",
       "name": "Al Jazeera English",
       "category": "International",
-      "playback": { "type": "youtube-live", "handle": "aljazeeraenglish" },
+      "playback": {
+        "type": "hls",
+        "url": "https://live-hls-apps-aje-v3-fa.getaj.net/AJE/index.m3u8"
+      },
       "availability": "verified",
       "continuity": "Continuous",
       "uk": true,
-      "officialUrl": "https://www.youtube.com/@aljazeeraenglish/live",
-      "lastVerified": "2026-12-02"
+      "officialUrl": "https://www.aljazeera.com/video/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official Al Jazeera English HLS stream. Probe verified browser-compatible reflected CORS and an adaptive live playlist."
     },
     {
       "id": "trt-world",
@@ -454,12 +518,16 @@
       "id": "wion",
       "name": "WION",
       "category": "International",
-      "playback": { "type": "youtube-live", "handle": "WION" },
+      "playback": {
+        "type": "hls",
+        "url": "https://d7x8z4yuq42qn.cloudfront.net/index_4.m3u8"
+      },
       "availability": "verified",
       "continuity": "Continuous",
       "uk": true,
-      "officialUrl": "https://www.youtube.com/@WION/live",
-      "lastVerified": "2026-12-02"
+      "officialUrl": "https://www.wionews.com/videos/live-tv.html?videoId=zee_wion&title=WION",
+      "lastVerified": "2026-12-03",
+      "sourceNote": "Publicly accessible WION/Zee 360p HLS variant; verified with browser-permissive CORS in December 2026. The tokenless master playlist is unavailable, so this is a fixed low-resolution variant rather than adaptive HLS."
     },
     {
       "id": "i24news",
@@ -480,7 +548,10 @@
       "id": "federal-reserve",
       "name": "Federal Reserve",
       "category": "Government and Central Banks",
-      "playback": { "type": "youtube-live", "handle": "federalreserve" },
+      "playback": {
+        "type": "youtube-live",
+        "handle": "federalreserve"
+      },
       "availability": "scheduled",
       "continuity": "Major meetings, speeches and press conferences",
       "uk": true,
@@ -491,7 +562,10 @@
       "id": "ecb",
       "name": "European Central Bank",
       "category": "Government and Central Banks",
-      "playback": { "type": "youtube-live", "handle": "ecbeuro" },
+      "playback": {
+        "type": "youtube-live",
+        "handle": "ecbeuro"
+      },
       "availability": "scheduled",
       "continuity": "Press conferences and official events",
       "uk": true,
@@ -528,7 +602,10 @@
       "id": "white-house",
       "name": "White House",
       "category": "Government and Central Banks",
-      "playback": { "type": "youtube-live", "handle": "whitehouse" },
+      "playback": {
+        "type": "youtube-live",
+        "handle": "whitehouse"
+      },
       "availability": "scheduled",
       "continuity": "Briefings and official events",
       "uk": true,
@@ -539,7 +616,10 @@
       "id": "uk-parliament",
       "name": "UK Parliament",
       "category": "Government and Central Banks",
-      "playback": { "type": "youtube-live", "livePath": "c/ukparliament/live" },
+      "playback": {
+        "type": "youtube-live",
+        "livePath": "c/ukparliament/live"
+      },
       "availability": "scheduled",
       "continuity": "When Parliament is sitting",
       "uk": true,
@@ -551,7 +631,10 @@
       "id": "european-parliament",
       "name": "European Parliament",
       "category": "Government and Central Banks",
-      "playback": { "type": "youtube-live", "handle": "europeanparliament" },
+      "playback": {
+        "type": "youtube-live",
+        "handle": "europeanparliament"
+      },
       "availability": "scheduled",
       "continuity": "Plenary and official events",
       "uk": true,
@@ -585,6 +668,456 @@
       "uk": true,
       "officialUrl": "https://www.opec.org/live-webcast.html",
       "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "times-now",
+      "name": "Times Now",
+      "category": "International",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "TimesNow"
+      },
+      "availability": "verified",
+      "continuity": "continuous news live stream",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@TimesNow/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official Times Now YouTube live stream. Probe verified an active embeddable live broadcast."
+    },
+    {
+      "id": "cnn-news18",
+      "name": "CNN-News18",
+      "category": "International",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "CNNNews18"
+      },
+      "availability": "verified",
+      "continuity": "continuous news live stream",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@CNNNews18/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official CNN-News18 YouTube live stream. Probe verified an active embeddable live broadcast."
+    },
+    {
+      "id": "republic-world",
+      "name": "Republic World",
+      "category": "International",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "RepublicWorld"
+      },
+      "availability": "verified",
+      "continuity": "continuous news live stream",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@RepublicWorld/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official Republic World YouTube live stream. Probe verified an active embeddable live broadcast."
+    },
+    {
+      "id": "mirror-now",
+      "name": "Mirror Now",
+      "category": "International",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "MirrorNow"
+      },
+      "availability": "verified",
+      "continuity": "continuous news live stream",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@MirrorNow/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official Mirror Now YouTube live stream. Probe verified an active embeddable live broadcast."
+    },
+    {
+      "id": "india-today",
+      "name": "India Today",
+      "category": "International",
+      "playback": {
+        "type": "hls",
+        "url": "https://indiatodaylive.akamaized.net/hls/live/2014320/indiatoday/indiatodaylive/playlist.m3u8"
+      },
+      "availability": "verified",
+      "continuity": "continuous news live stream",
+      "uk": true,
+      "officialUrl": "https://www.indiatoday.in/livetv",
+      "lastVerified": "2026-12-03",
+      "notes": "Official India Today HLS stream with browser-compatible CORS."
+    },
+    {
+      "id": "ndtv-24x7",
+      "name": "NDTV 24x7",
+      "category": "International",
+      "playback": {
+        "type": "hls",
+        "url": "https://ndtvindiaelemarchana.akamaized.net/hls/live/2003679/ndtvindia/master.m3u8"
+      },
+      "availability": "verified",
+      "continuity": "continuous news live stream",
+      "uk": true,
+      "officialUrl": "https://www.ndtv.com/video/live/channel/ndtv24x7",
+      "lastVerified": "2026-12-03",
+      "notes": "Official NDTV 24x7 HLS stream with browser-compatible CORS."
+    },
+    {
+      "id": "arirang-news",
+      "name": "Arirang News",
+      "category": "Asia-Pacific",
+      "playback": {
+        "type": "hls",
+        "url": "https://amdlive-ch01-ctnd-com.akamaized.net/arirang_1ch/smil:arirang_1ch.smil/playlist.m3u8"
+      },
+      "availability": "verified",
+      "continuity": "continuous news live stream",
+      "uk": true,
+      "officialUrl": "https://www.arirang.com/",
+      "lastVerified": "2026-12-03",
+      "notes": "Official Arirang TV HLS stream with browser-compatible CORS."
+    },
+    {
+      "id": "channels-tv",
+      "name": "Channels TV Nigeria",
+      "category": "International",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "ChannelsTelevision"
+      },
+      "availability": "verified",
+      "continuity": "continuous news live stream",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@ChannelsTelevision/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official Channels Television YouTube live stream. Probe verified an active embeddable live broadcast."
+    },
+    {
+      "id": "arise-news",
+      "name": "Arise News",
+      "category": "International",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "AriseNewsChannel"
+      },
+      "availability": "verified",
+      "continuity": "continuous news live stream",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@AriseNewsChannel/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official Arise News YouTube live stream. Probe verified an active embeddable live broadcast."
+    },
+    {
+      "id": "tvc-news-nigeria",
+      "name": "TVC News Nigeria",
+      "category": "International",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "TVCNewsNigeria"
+      },
+      "availability": "verified",
+      "continuity": "continuous news live stream",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@TVCNewsNigeria/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official TVC News Nigeria YouTube live stream. Probe verified an active embeddable live broadcast."
+    },
+    {
+      "id": "africanews",
+      "name": "Africanews English",
+      "category": "International",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "africanews"
+      },
+      "availability": "verified",
+      "continuity": "continuous news live stream",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@africanews/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official Africanews English YouTube live stream. Probe verified an active embeddable live broadcast."
+    },
+    {
+      "id": "al-arabiya",
+      "name": "Al Arabiya",
+      "category": "International",
+      "playback": {
+        "type": "hls",
+        "url": "https://live.alarabiya.net/alarabiapublish/alarabiya.smil/playlist.m3u8"
+      },
+      "availability": "verified",
+      "continuity": "continuous Arabic news stream",
+      "uk": true,
+      "officialUrl": "https://english.alarabiya.net/",
+      "lastVerified": "2026-12-03",
+      "notes": "Official Al Arabiya HLS stream with browser-compatible CORS. Arabic-language international news."
+    },
+    {
+      "id": "tagesschau24",
+      "name": "tagesschau24",
+      "category": "Europe",
+      "playback": {
+        "type": "hls",
+        "url": "https://tagesschau.akamaized.net/hls/live/2020115/tagesschau/tagesschau_1/master.m3u8"
+      },
+      "availability": "verified",
+      "continuity": "continuous German news stream",
+      "uk": true,
+      "officialUrl": "https://www.tagesschau.de/multimedia/livestreams/tagesschau24",
+      "lastVerified": "2026-12-03",
+      "notes": "Official ARD tagesschau24 HLS stream. German-language news."
+    },
+    {
+      "id": "pbs-newshour-live",
+      "name": "PBS NewsHour Live Events",
+      "category": "North America",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "PBSNewsHour"
+      },
+      "availability": "scheduled",
+      "continuity": "scheduled public-affairs live events",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@PBSNewsHour/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official PBS NewsHour YouTube live endpoint. Often offline between scheduled events; assign an optional fallback if desired."
+    },
+    {
+      "id": "fox-weather",
+      "name": "FOX Weather",
+      "category": "Weather",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "FOXWeather"
+      },
+      "availability": "verified",
+      "continuity": "24/7 weather live stream",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@FOXWeather/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official FOX Weather YouTube live stream. Probe verified an active embeddable live broadcast."
+    },
+    {
+      "id": "weathernation",
+      "name": "WeatherNation",
+      "category": "Weather",
+      "playback": {
+        "type": "hls",
+        "url": "https://aka-live1050.delivery.roku.com/90ba101a-eef0-4c48-b464-b5ef935b5dcb/t2-origin/out/v1/live.m3u8"
+      },
+      "availability": "verified",
+      "continuity": "24/7 weather live stream",
+      "uk": true,
+      "officialUrl": "https://www.weathernationtv.com/watch-us",
+      "lastVerified": "2026-12-03",
+      "notes": "WeatherNation HLS distribution stream. Probe verified a browser-compatible adaptive live playlist."
+    },
+    {
+      "id": "nasa-live",
+      "name": "NASA Live",
+      "category": "Science and Space",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "NASA"
+      },
+      "availability": "verified",
+      "continuity": "continuous NASA live/event coverage",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@NASA/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official NASA YouTube live endpoint. Probe verified live ISS Earth-view coverage; programming varies."
+    },
+    {
+      "id": "nasa-spaceflight",
+      "name": "NASASpaceflight Space Coast Live",
+      "category": "Science and Space",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "NASASpaceflight"
+      },
+      "availability": "verified",
+      "continuity": "24/7 spaceflight operations camera",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@NASASpaceflight/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official NASASpaceflight YouTube live endpoint. Probe verified Space Coast Live."
+    },
+    {
+      "id": "spacex-events",
+      "name": "SpaceX Launch Events",
+      "category": "Science and Space",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "SpaceX"
+      },
+      "availability": "scheduled",
+      "continuity": "scheduled launch/event broadcasts",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@SpaceX/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official SpaceX YouTube live endpoint. Usually offline between events; assign an optional fallback if desired."
+    },
+    {
+      "id": "esa-events",
+      "name": "European Space Agency Events",
+      "category": "Science and Space",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "europeanspaceagency"
+      },
+      "availability": "scheduled",
+      "continuity": "scheduled launch/event broadcasts",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@europeanspaceagency/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official ESA YouTube live endpoint. Usually offline between events; assign an optional fallback if desired."
+    },
+    {
+      "id": "travel-channel-live",
+      "name": "Travel Channel Live",
+      "category": "Travel and Aviation",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "TravelChannel"
+      },
+      "availability": "verified",
+      "continuity": "continuous travel television stream",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@TravelChannel/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official Travel Channel YouTube live stream. Probe verified an active embeddable travel programme stream."
+    },
+    {
+      "id": "earthcam-times-square",
+      "name": "EarthCam Times Square",
+      "category": "Travel and Aviation",
+      "playback": {
+        "type": "youtube-live",
+        "videoId": "VGnFLdQW39A"
+      },
+      "availability": "verified",
+      "continuity": "24/7 live place camera",
+      "uk": true,
+      "officialUrl": "https://www.earthcam.com/usa/newyork/timessquare/",
+      "lastVerified": "2026-12-03",
+      "notes": "Official EarthCam Times Square live camera. This uses the currently verified YouTube live video ID; if EarthCam rotates it, the tile will recover only while that ID remains live."
+    },
+    {
+      "id": "flightradar24-lhr",
+      "name": "LHR Airport — Flightradar24",
+      "category": "Travel and Aviation",
+      "playback": {
+        "type": "youtube-live",
+        "videoId": "SgvpyjQX_HM"
+      },
+      "availability": "verified",
+      "continuity": "24/7 automated airport stream",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/watch?v=SgvpyjQX_HM",
+      "lastVerified": "2026-12-03",
+      "notes": "Official Flightradar24 Heathrow automated live stream. Attribution is retained in the channel name; see the official video page for required source attribution."
+    },
+    {
+      "id": "food-network-live",
+      "name": "Food Network Live",
+      "category": "Consumer and Entertainment",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "FoodNetwork"
+      },
+      "availability": "verified",
+      "continuity": "continuous food television stream",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@FoodNetwork/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official Food Network YouTube live stream. Probe verified an active embeddable live broadcast."
+    },
+    {
+      "id": "qvc-uk",
+      "name": "QVC UK Live",
+      "category": "Consumer and Entertainment",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "QVCUK"
+      },
+      "availability": "verified",
+      "continuity": "continuous shopping channel",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@QVCUK/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official QVC UK YouTube live stream. Probe verified an active embeddable live broadcast."
+    },
+    {
+      "id": "qvc-us",
+      "name": "QVC US Live",
+      "category": "Consumer and Entertainment",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "QVC"
+      },
+      "availability": "verified",
+      "continuity": "continuous shopping channel",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@QVC/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official QVC US YouTube live stream. Probe verified an active embeddable live broadcast."
+    },
+    {
+      "id": "hsn-live",
+      "name": "HSN Live",
+      "category": "Consumer and Entertainment",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "HSN"
+      },
+      "availability": "verified",
+      "continuity": "continuous shopping channel",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@HSN/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official HSN YouTube live stream. Probe verified an active embeddable live broadcast."
+    },
+    {
+      "id": "apple-events",
+      "name": "Apple Events",
+      "category": "Technology and Events",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "Apple"
+      },
+      "availability": "scheduled",
+      "continuity": "scheduled product/event broadcasts",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@Apple/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official Apple YouTube live endpoint. Usually offline between events; assign an optional fallback if desired."
+    },
+    {
+      "id": "microsoft-events",
+      "name": "Microsoft Events",
+      "category": "Technology and Events",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "Microsoft"
+      },
+      "availability": "scheduled",
+      "continuity": "scheduled product/event broadcasts",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@Microsoft/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official Microsoft YouTube live endpoint. Usually offline between events; assign an optional fallback if desired."
+    },
+    {
+      "id": "google-events",
+      "name": "Google Events",
+      "category": "Technology and Events",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "Google"
+      },
+      "availability": "scheduled",
+      "continuity": "scheduled product/event broadcasts",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/@Google/live",
+      "lastVerified": "2026-12-03",
+      "notes": "Official Google YouTube live endpoint. Usually offline between events; assign an optional fallback if desired."
     }
   ],
   "presets": [
@@ -634,6 +1167,28 @@
         "dw-news",
         "france-24",
         "cna"
+      ]
+    },
+    {
+      "id": "global-awareness",
+      "name": "Global Awareness 16",
+      "channels": [
+        "bloomberg-tv",
+        "yahoo-finance",
+        "sky-news",
+        "bbc-news",
+        "al-jazeera",
+        "dw-news",
+        "france-24",
+        "cna",
+        "nhk-world",
+        "india-today",
+        "africanews",
+        "fox-weather",
+        "weathernation",
+        "nasa-live",
+        "earthcam-times-square",
+        "qvc-uk"
       ]
     }
   ]

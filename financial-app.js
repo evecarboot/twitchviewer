@@ -17,6 +17,9 @@
     emptyLib: $('empty-open-library'),
     addBtn: $('add-custom'),
     layout: $('layout-select'),
+    customGridLabel: $('custom-grid-label'),
+    customCols: $('custom-cols'),
+    customRows: $('custom-rows'),
     quality: $('quality-select'),
     preset: $('preset-select'),
     applyPreset: $('apply-preset'),
@@ -48,6 +51,8 @@
     priority: [],
     customPresets: [],
     gridLayout: 'adaptive',
+    customGridColumns: 6,
+    customGridRows: 6,
     quality: 'auto',
     toolbarCollapsed: false,
     volumes: {},
@@ -80,6 +85,7 @@
     o.favorite = !!o.favorite;
     o.custom = !!o.custom;
     o.transcode = !!o.transcode;
+    if (o.fallbackId) o.fallbackId = String(o.fallbackId);
     return o;
   }
   function merge(x) {
@@ -109,6 +115,8 @@
     return b ? merge(b) : defaults();
   }
   let state = load();
+  if (new URLSearchParams(location.search).has('kiosk'))
+    state.toolbarCollapsed = true;
   try {
     localStorage.setItem(MODEKEY, 'financial');
   } catch {}
@@ -238,6 +246,76 @@
       );
     } catch {}
   }
+  function playbackSource(id) {
+    const custom = state.customChannels.find((c) => c.id === id);
+    if (custom) return { ...custom };
+    const cat = catalog.channels.find((c) => c.id === id && c.playback);
+    return cat ? catalogToChannel(cat) : null;
+  }
+  function fallbackOptions(ch) {
+    const seen = new Set(), rows = [];
+    for (const c of state.customChannels) {
+      if (c.id !== ch.id && !seen.has(c.id)) {
+        seen.add(c.id); rows.push(c);
+      }
+    }
+    for (const c of catalog.channels) {
+      if (!c.playback || c.id === ch.id || seen.has(c.id)) continue;
+      const x = catalogToChannel(c);
+      if (x) { seen.add(c.id); rows.push(x); }
+    }
+    return rows.sort((a, b) => `${a.category} ${a.name}`.localeCompare(`${b.category} ${b.name}`));
+  }
+  function clearMedia(rt) {
+    try { rt.hls?.destroy(); rt.hls = null; } catch {}
+    const v = rt.el.querySelector('video');
+    if (v) {
+      try { v.pause(); v.removeAttribute('src'); v.load(); } catch {}
+      v.remove();
+    }
+    rt.el.querySelector('iframe')?.remove();
+  }
+  function probePrimary(ch, rt) {
+    if (!cells.has(ch.id) || rt.mode !== 'fallback') return;
+    if (ch.type === 'youtube-live') {
+      const generation = rt.generation;
+      fetch(`/api/youtube-live?url=${encodeURIComponent(ch.url)}&t=${Date.now()}`)
+        .then((r) => (r.ok ? r.json() : { ok: false }))
+        .then((j) => {
+          if (!cells.has(ch.id) || rt.generation !== generation) return;
+          if (j.ok && j.videoId) {
+            refreshChannel(ch.id, false);
+          } else {
+            rt.timers.push(setTimeout(() => probePrimary(ch, rt), 60000));
+          }
+        })
+        .catch(() => {
+          if (cells.has(ch.id))
+            rt.timers.push(setTimeout(() => probePrimary(ch, rt), 60000));
+        });
+      return;
+    }
+    refreshChannel(ch.id, false);
+  }
+  function activateFallback(ch, rt) {
+    if (rt.mode === 'fallback' || !ch.fallbackId) return false;
+    const fb = playbackSource(ch.fallbackId);
+    if (!fb) return false;
+    rt.mode = 'fallback';
+    rt.recovering = false;
+    rt.timers.forEach(clearTimeout); rt.timers = [];
+    rt.intervals.forEach(clearInterval); rt.intervals = [];
+    clearMedia(rt);
+    const proxy = { ...fb, id: ch.id, name: `${ch.name} → ${fb.name}`, fallbackId: null };
+    const lab = rt.el.querySelector('.financial-cell-label');
+    if (lab) {
+      lab.textContent = proxy.name;
+      lab.title = `${ch.name} is offline; temporarily showing ${fb.name}`;
+    }
+    rt.timers.push(setTimeout(() => probePrimary(ch, rt), 60000));
+    mount(proxy, rt);
+    return true;
+  }
   function overlay(ch) {
     const bar = document.createElement('div');
     bar.className = 'financial-cellbar';
@@ -251,6 +329,18 @@
     const st = document.createElement('span');
     st.className = 'financial-status';
     st.dataset.statusFor = ch.id;
+    const fallback = document.createElement('select');
+    fallback.className = 'financial-fallback';
+    fallback.title = 'Optional temporary channel while this source is offline';
+    fallback.appendChild(new Option('No fallback', ''));
+    fallbackOptions(ch).forEach((c) => fallback.appendChild(new Option(c.name, c.id)));
+    fallback.value = ch.fallbackId || '';
+    fallback.addEventListener('change', () => {
+      ch.fallbackId = fallback.value || null;
+      save();
+      const fb = playbackSource(ch.fallbackId);
+      meta(ch.fallbackId && fb ? `${ch.name}: fallback set to ${fb.name}.` : `${ch.name}: fallback disabled.`);
+    });
     const vol = document.createElement('input');
     vol.type = 'range';
     vol.min = '0';
@@ -266,7 +356,7 @@
       pin = btn(state.priority.includes(ch.id) ? '◆' : '◇', 'Priority tile'),
       full = btn('⛶', 'Fullscreen channel'),
       rem = btn('×', 'Remove from grid');
-    [drag, lab, st, vol, mute, ref, pin, full, rem].forEach((x) =>
+    [drag, lab, st, fallback, vol, mute, ref, pin, full, rem].forEach((x) =>
       bar.appendChild(x),
     );
     vol.addEventListener('input', () => {
@@ -296,6 +386,10 @@
       else cell.requestFullscreen?.().catch(() => {});
     });
     rem.addEventListener('click', () => {
+      if (state.priority.includes(ch.id)) {
+        meta(`${ch.name} is pinned. Unpin it before removing it.`, true);
+        return;
+      }
       if (confirm(`Remove ${ch.name} from the grid?`)) {
         state.channels = state.channels.filter((c) => c.id !== ch.id);
         save();
@@ -334,7 +428,7 @@
     if (!text) {
       el?.remove();
       const s = rt.el.querySelector(`[data-status-for="${ch.id}"]`);
-      if (s) s.textContent = 'live';
+      if (s) s.textContent = rt.mode === 'fallback' ? 'fallback' : 'live';
       return;
     }
     if (!el) {
@@ -388,6 +482,7 @@
       generation: 0,
       hls: null,
       videoId: null,
+      mode: 'primary',
     };
     cells.set(ch.id, rt);
     cell.appendChild(overlay(ch));
@@ -450,6 +545,16 @@
     f.allowFullscreen = true;
     rt.el.insertBefore(f, rt.el.firstChild);
     rt.timers.push(setTimeout(() => applyAudio(ch), 1800));
+    const ytQuality =
+      state.quality === 'low' || state.channels.length >= 25
+        ? 'small'
+        : state.channels.length >= 9
+          ? 'medium'
+          : null;
+    if (ytQuality) {
+      rt.timers.push(setTimeout(() => ytCmd(f, 'setPlaybackQuality', [ytQuality]), 2500));
+      rt.timers.push(setTimeout(() => ytCmd(f, 'setPlaybackQuality', [ytQuality]), 8000));
+    }
   }
   async function mountYTL(ch, rt, manual) {
     const gen = rt.generation;
@@ -471,6 +576,7 @@
       j = { ok: false };
     }
     if (!cells.has(ch.id) || rt.generation !== gen) return;
+    let fallbackActive = false;
     if (j.ok && j.videoId) {
       if (rt.videoId !== j.videoId) {
         rt.videoId = j.videoId;
@@ -479,16 +585,19 @@
     } else {
       rt.videoId = null;
       rt.el.querySelector('iframe')?.remove();
-      showStatus(ch, 'Offline — no embeddable live broadcast', true);
+      fallbackActive = activateFallback(ch, rt);
+      if (!fallbackActive)
+        showStatus(ch, 'Offline — no embeddable live broadcast', true);
     }
-    rt.timers.push(
-      setTimeout(
-        () => {
-          if (cells.has(ch.id)) mountYTL(ch, rt, false);
-        },
-        j.ok ? 120000 : 45000,
-      ),
-    );
+    if (!fallbackActive)
+      rt.timers.push(
+        setTimeout(
+          () => {
+            if (cells.has(ch.id)) mountYTL(ch, rt, false);
+          },
+          j.ok ? 120000 : 45000,
+        ),
+      );
   }
   function mountHls(ch, rt, override, isTwitch) {
     const src =
@@ -547,6 +656,7 @@
     function recover(reason) {
       if (!cells.has(ch.id) || rt.recovering) return;
       rt.recovering = true;
+      if (activateFallback(ch, rt)) return;
       showStatus(ch, `${reason} — reconnecting`, true);
       rt.timers.push(
         setTimeout(
@@ -561,7 +671,8 @@
       const hls = new Hls({
         enableWorker: true,
         capLevelToPlayerSize: true,
-        startLevel: state.quality === 'low' ? 0 : -1,
+        startLevel:
+          state.quality === 'low' || state.channels.length >= 16 ? 0 : -1,
         manifestLoadingMaxRetry: 8,
         levelLoadingMaxRetry: 8,
         fragLoadingMaxRetry: 12,
@@ -623,13 +734,16 @@
     if (!ch || !rt) return;
     rt.timers.forEach(clearTimeout);
     rt.timers = [];
-    try {
-      rt.hls?.destroy();
-      rt.hls = null;
-    } catch {}
-    rt.el.querySelector('video')?.remove();
-    rt.el.querySelector('iframe')?.remove();
+    rt.intervals.forEach(clearInterval);
+    rt.intervals = [];
+    clearMedia(rt);
     rt.recovering = false;
+    rt.mode = 'primary';
+    const lab = rt.el.querySelector('.financial-cell-label');
+    if (lab) {
+      lab.textContent = ch.name;
+      lab.title = ch.name;
+    }
     mount(ch, rt);
   }
   function dims(n) {
@@ -641,8 +755,20 @@
       9: [3, 3],
       12: [4, 3],
       16: [4, 4],
+      25: [5, 5],
+      36: [6, 6],
+      49: [7, 7],
+      64: [8, 8],
     }[state.gridLayout];
-    if (fixed) return fixed;
+    if (fixed) {
+      const [cols, rows] = fixed;
+      return [cols, Math.max(rows, Math.ceil(n / cols))];
+    }
+    if (state.gridLayout === 'custom') {
+      const cols = Math.max(1, Math.min(12, Number(state.customGridColumns) || 6));
+      const rows = Math.max(1, Math.min(12, Number(state.customGridRows) || 6));
+      return [cols, Math.max(rows, Math.ceil(n / cols))];
+    }
     if (n <= 1) return [1, 1];
     const r = els.area.getBoundingClientRect();
     let best = [
@@ -662,8 +788,13 @@
     return best;
   }
 
+  function gridUnits() {
+    const ids = new Set(state.channels.map((c) => c.id));
+    const pinned = state.priority.filter((id) => ids.has(id)).length;
+    return Math.max(1, state.channels.length + pinned * 3);
+  }
   function paintLayout() {
-    const n = Math.max(1, state.channels.length),
+    const n = gridUnits(),
       [c, r] = dims(n);
     els.grid.style.gridTemplateColumns = `repeat(${c},minmax(0,1fr))`;
     els.grid.style.gridTemplateRows = `repeat(${r},minmax(0,1fr))`;
@@ -673,7 +804,7 @@
     destroyAll();
     els.grid.innerHTML = '';
     els.empty.hidden = list.length !== 0;
-    const [c, r] = dims(Math.max(1, list.length));
+    const [c, r] = dims(gridUnits());
     els.grid.style.gridTemplateColumns = `repeat(${c},minmax(0,1fr))`;
     els.grid.style.gridTemplateRows = `repeat(${r},minmax(0,1fr))`;
     list.forEach(createCell);
@@ -973,6 +1104,9 @@
   }
   function chrome() {
     els.layout.value = state.gridLayout;
+    els.customGridLabel.hidden = state.gridLayout !== 'custom';
+    els.customCols.value = String(state.customGridColumns || 6);
+    els.customRows.value = String(state.customGridRows || 6);
     if (els.quality) els.quality.value = state.quality;
     els.toolbar.classList.toggle('collapsed', state.toolbarCollapsed);
     els.peek.hidden = !state.toolbarCollapsed;
@@ -983,10 +1117,37 @@
     renderGrid();
     if (!els.libModal.hidden) renderLibrary();
   }
+  function refreshCatalogChannels() {
+    let changed = false;
+    state.channels = state.channels
+      .map((ch) => {
+        if (ch.custom) return ch;
+        const cat = catById(ch.id);
+        if (!cat?.playback) return ch;
+        const updated = catalogToChannel(cat);
+        if (!updated) return ch;
+        updated.favorite = ch.favorite;
+        updated.fallbackId = ch.fallbackId || null;
+        if (
+          ch.type !== updated.type ||
+          ch.url !== updated.url ||
+          ch.handle !== updated.handle ||
+          ch.livePath !== updated.livePath ||
+          ch.videoId !== updated.videoId ||
+          ch.name !== updated.name ||
+          ch.category !== updated.category
+        )
+          changed = true;
+        return updated;
+      })
+      .filter(Boolean);
+    if (changed) save();
+  }
   async function loadCatalog() {
     try {
       const r = await fetch('/financial-channels.json', FETCH);
       catalog = await r.json();
+      refreshCatalogChannels();
     } catch {
       meta('Could not load the channel library.', true);
     }
@@ -1016,8 +1177,19 @@
     els.layout.addEventListener('change', () => {
       state.gridLayout = els.layout.value;
       save();
+      chrome();
       paintLayout();
     });
+    const customGridChange = () => {
+      state.customGridColumns = Math.max(1, Math.min(12, Number(els.customCols.value) || 6));
+      state.customGridRows = Math.max(1, Math.min(12, Number(els.customRows.value) || 6));
+      els.customCols.value = String(state.customGridColumns);
+      els.customRows.value = String(state.customGridRows);
+      save();
+      paintLayout();
+    };
+    els.customCols.addEventListener('change', customGridChange);
+    els.customRows.addEventListener('change', customGridChange);
     els.quality?.addEventListener('change', () => {
       state.quality = els.quality.value;
       save();
