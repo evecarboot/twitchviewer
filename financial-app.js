@@ -545,9 +545,12 @@
     f.allowFullscreen = true;
     rt.el.insertBefore(f, rt.el.firstChild);
     rt.timers.push(setTimeout(() => applyAudio(ch), 1800));
+    const [gridCols] = dims(gridUnits());
+    const tileWidth = (els.area.clientWidth || window.innerWidth) / Math.max(1, gridCols);
+    const smallVariant = tileWidth >= 600 ? 'medium' : 'small';
     const ytQuality =
       state.quality === 'low' || state.channels.length >= 25
-        ? 'small'
+        ? smallVariant
         : state.channels.length >= 9
           ? 'medium'
           : null;
@@ -668,11 +671,17 @@
       );
     }
     if (window.Hls && Hls.isSupported()) {
+      const dense = state.channels.length >= 36;
+      const many = state.channels.length >= 16;
       const hls = new Hls({
         enableWorker: true,
         capLevelToPlayerSize: true,
         startLevel:
-          state.quality === 'low' || state.channels.length >= 16 ? 0 : -1,
+          state.quality === 'low' || many ? 0 : -1,
+        maxBufferLength: dense ? 6 : many ? 10 : 30,
+        maxMaxBufferLength: dense ? 10 : many ? 18 : 600,
+        backBufferLength: dense ? 4 : many ? 8 : 30,
+        liveSyncDurationCount: dense ? 2 : 3,
         manifestLoadingMaxRetry: 8,
         levelLoadingMaxRetry: 8,
         fragLoadingMaxRetry: 12,

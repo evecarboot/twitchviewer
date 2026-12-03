@@ -19,14 +19,20 @@ const SETTLE = Math.max(5, Number(process.argv[3] || 18));
 const MEASURE_SECONDS = 14;
 const SERVER_PORT = 35500 + Math.floor(Math.random() * 700);
 const CDP_PORT = 20500 + Math.floor(Math.random() * 1000);
-const browserPath = [
+const WIDTH = Math.max(640, Number(process.env.WALL_WIDTH || 1920));
+const HEIGHT = Math.max(360, Number(process.env.WALL_HEIGHT || 1080));
+const HEADED = process.env.WALL_HEADED === '1';
+const browserCandidates = process.env.WALL_BROWSER === 'edge'
+  ? ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Microsoft/Edge/Application/msedge.exe']
+  : [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
   '/usr/bin/google-chrome',
   '/usr/bin/microsoft-edge',
-].find((p) => fs.existsSync(p));
+];
+const browserPath = browserCandidates.find((p) => fs.existsSync(p));
 if (!browserPath) throw new Error('Chrome or Edge is required');
 
 // HLS and YouTube sources are deliberately interleaved so the wall is a
@@ -64,9 +70,11 @@ function channelFromCatalog(c) {
     transcode: false,
   };
 }
-const selected = CANDIDATE_IDS
+const preferred = CANDIDATE_IDS
   .map((id) => catalog.channels.find((c) => c.id === id && c.playback))
-  .filter(Boolean)
+  .filter(Boolean);
+const extras = catalog.channels.filter((c) => c.availability === 'verified' && c.playback && !preferred.includes(c));
+const selected = [...preferred, ...extras]
   .slice(0, COUNT)
   .map(channelFromCatalog);
 if (selected.length < COUNT)
@@ -228,8 +236,9 @@ async function main() {
   try {
     await waitFor(() => server.output().includes('Twitch viewer ('), 15000, 'server');
     browser = spawn(browserPath, [
-      '--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', '--mute-audio',
-      '--window-size=1920,1080', `--user-data-dir=${profile}`, `--remote-debugging-port=${CDP_PORT}`, 'about:blank',
+      ...(HEADED ? [] : ['--headless=new', '--disable-gpu']),
+      '--no-first-run', '--disable-extensions', '--mute-audio',
+      `--window-size=${WIDTH},${HEIGHT}`, `--user-data-dir=${profile}`, `--remote-debugging-port=${CDP_PORT}`, 'about:blank',
     ], { stdio: 'ignore' });
     await waitFor(async () => (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).ok, 15000, 'CDP');
     const targets = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
@@ -242,7 +251,7 @@ async function main() {
     await cdp.eval(`localStorage.setItem('twitchviewer:financial:v1', ${JSON.stringify(JSON.stringify(stateFor(selected)))})`);
     await navigate(cdp, url);
     await waitFor(() => cdp.eval(`document.querySelectorAll('.financial-cell').length === ${COUNT}`), 15000, 'wall cells');
-    console.log(`measuring ${COUNT} genuine live streams: settling ${SETTLE}s, then comparing ${MEASURE_SECONDS}s`);
+    console.log(`measuring ${COUNT} genuine live streams at ${WIDTH}x${HEIGHT} (${HEADED?"headed":"headless"}): settling ${SETTLE}s, then comparing ${MEASURE_SECONDS}s`);
     await new Promise((r) => setTimeout(r, SETTLE * 1000));
     const metrics0 = await browserMetrics(profileToken);
     const net0 = await networkBytes();
@@ -276,6 +285,8 @@ async function main() {
     const netMBs = net0 !== null && net1 !== null ? Math.max(0, (net1 - net0) / 1048576 / MEASURE_SECONDS) : null;
     const report = {
       count: COUNT,
+      viewport: `${WIDTH}x${HEIGHT}`,
+      headed: HEADED,
       genuineLiveBroadcasts: true,
       hls: rows.filter((x) => x.type === 'hls').length,
       youtube: rows.filter((x) => x.type === 'youtube').length,

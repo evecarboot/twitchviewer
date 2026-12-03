@@ -80,6 +80,8 @@ test('high-density layouts, kiosk launcher, and unattended-wall wiring are prese
   assert.ok(app.includes("has('kiosk')"), 'kiosk launches collapse the toolbar');
   assert.ok(app.includes('gridUnits'), 'priority tiles are included in dense-grid sizing');
   assert.ok(app.includes('probePrimary'), 'fallback tiles probe preferred YouTube sources in the background');
+  assert.ok(app.includes('maxBufferLength'), 'dense walls bound HLS memory buffers');
+  assert.ok(app.includes('tileWidth'), 'YouTube quality selection considers rendered tile width');
   const kiosk = fs.readFileSync(path.join(ROOT, 'View Global Video Wall Kiosk.bat'), 'utf8');
   const launcher = fs.readFileSync(path.join(ROOT, 'View Financial News.bat'), 'utf8');
   assert.match(kiosk, /WALL_KIOSK=1/);
