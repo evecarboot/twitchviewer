@@ -75,6 +75,18 @@ Run **`Install Financial News Startup.bat`** only if you explicitly want the wal
 
 Browser fullscreen is deliberately user-controlled: ordinary web pages cannot reliably re-enter browser fullscreen after a restart without a user gesture. The kiosk launcher is therefore the recommended unattended-TV configuration.
 
+Owner physical acceptance procedure for the dedicated television PC:
+
+1. Run `Install Financial News Startup.bat` once.
+2. Sign out or reboot Windows when convenient.
+3. Sign in and do not touch the keyboard/mouse for two minutes.
+4. Confirm that Chrome or Edge opens in kiosk/fullscreen mode on `/financial?kiosk=1`.
+5. Confirm the previous channel arrangement, layout, priorities, fallbacks and mute/volume choices are restored.
+6. Confirm live tiles begin advancing automatically; temporary offline indicators should retry without intervention.
+7. Close the browser with Alt+F4, reopen `View Global Video Wall Kiosk.bat`, and confirm the same wall returns.
+
+A physical reboot was deliberately not performed on the development PC.
+
 ### Unified wall, layouts, and screen use
 
 - Use **Channel library** to search, filter, favourite, add, and remove channels. Category filters only help find channels; they never impose quotas or prevent mixing.
@@ -90,17 +102,17 @@ Browser fullscreen is deliberately user-controlled: ordinary web pages cannot re
 The editable catalog is **`financial-channels.json`**. At the current verification date (**2026-12-03**) it contains:
 
 - **292 researched broadcasters, publishers, institutions, companies and event sources**
-- **184 verified playable continuously or frequently live channels**
-- **95 additional scheduled/event channels** playable only while an official live broadcast is active
+- **182 verified playable continuously or frequently live channels**: **71 audited continuous** and **111 frequent/live-broadcast** sources
+- **97 additional scheduled/event channels** playable only while an official live broadcast is active
 - **9 subscription-restricted broadcasters** shown as unavailable with official links
 - **4 currently unreliable or unavailable sources** shown with official links rather than presented as working
-- **51 verified direct-HLS channels** and **133 verified dynamically resolved YouTube-live channels**
+- **51 verified direct-HLS channels** and **131 verified dynamically resolved YouTube-live channels**
 - explicit country, region and language metadata across the catalog; **60 countries** are represented
 - **46 institutional/industry sources** with sector metadata covering finance, macroeconomics, energy, agriculture, aviation, aerospace, defence, shipping/logistics, retail, entertainment, gaming, semiconductors, artificial intelligence, science and other economically significant industries
 
 Catalog categories now include Financial News, World News, Business and Industry, Government and Central Banks, Weather, Science and Space, Travel and Aviation, Consumer and Entertainment, Technology and Events, Sports and Events, and Retail and Shopping, alongside the original regional groupings. Categories remain library organisation/search aids only; they never restrict mixing on the wall.
 
-A curated **Recommended Global Awareness 36** preset is included. It is a starting collection, not a workspace or quota: all 36 sources are English-language verified live sources, 22 use direct HLS, and the collection covers financial television, mainstream international news, regional English-language news, weather, science/space and consumer behaviour across 17 countries. The catalog additionally marks these entries as `recommended` in library search results. Foreign-language broadcasters remain available as optional library sources rather than being deleted.
+Curated **Recommended Global Awareness 25/36/49/64** presets are included. They are starting collections, not workspaces or quotas. The core 36 is the most selective high-value wall; the 25 version is a lighter subset, while 49/64 expand regional and specialist awareness with diminishing marginal uniqueness. All four are predominantly English-language and favour direct HLS where a suitable continuous source exists. They also include a small number of institutional event tiles (IMF, IEA, World Economic Forum and World Bank in the larger presets); each such tile is preconfigured with a strong continuous English-language fallback so the wall remains live when no institutional event is active. The core 36 entries are marked `recommended` in library search results. Foreign-language broadcasters remain available as optional library sources rather than being deleted.
 
 The expanded institutional/event library includes official YouTube live endpoints for Reuters, Associated Press, AFP, Financial Times, The Economist, Wall Street Journal, World Economic Forum, IMF, World Bank, OECD, IEA, WHO, NATO, CERAWeek, IATA, FlightGlobal, Skift, CES, CNET, TechCrunch, NVIDIA, AMD, Intel, Samsung, OpenAI, Variety, Deadline, The Hollywood Reporter, IGN, GameSpot, gamescom, The Game Awards, NRF, USDA, IRENA, CERN, ESO, Blue Origin, Airbus, Boeing, Caterpillar, John Deere, Maersk, DHL, FedEx and UPS. These are honestly marked scheduled/occasional rather than continuous channels; use per-tile fallbacks if a tile should show another live source while waiting for an event.
 
@@ -186,6 +198,7 @@ Copy `.env.example` to `.env` and set:
 | `TWITCH_CLIENT_ID` | Yes* | From your Twitch app (*needed for live/offline, login, follows) |
 | `TWITCH_CLIENT_SECRET` | Yes* | From your Twitch app (Confidential apps) |
 | `PORT` | No | Server port (default `3000`) |
+| `TWITCHVIEWER_HOST` | No | Bind address (default **`127.0.0.1`**). The application is intentionally local-only by default; set `0.0.0.0` only if you explicitly need LAN access and understand that the local control/proxy endpoints have no user authentication. |
 | `TWITCH_REDIRECT_URI` | No | Must match a redirect URL on Twitch (default `https://127.0.0.1:PORT/auth/callback` when using HTTPS) |
 | `USE_HTTP` | No | Set to `true` to serve **HTTP only** (then use `http://…` OAuth URLs in Twitch) |
 | `SESSION_SECRET` | No | Random string used to sign login cookies (recommended so sessions behave predictably) |
@@ -204,6 +217,8 @@ Copy `.env.example` to `.env` and set:
 | `FFMPEG_PRESET` | No | x264 preset for **`transcode:`** only (default **`veryfast`**) |
 
 Never commit `.env` or share your client secret. `.gitignore` excludes `.env`, `.sessions/` (legacy), `.sessions.sqlite`, and `.hls-transcode/` (transcoded HLS cache).
+
+Security/reliability notes: the server now binds to loopback by default; Twitch segment proxying is restricted to authorised `ttvnw.net` HLS hosts rather than acting as a general local proxy; transcode custom URLs are parsed as URLs and literal loopback/private-IP targets are rejected unless `ALLOW_LOCAL_STREAM_URLS=1` is explicitly set; ffmpeg/Streamlink are spawned with argument arrays rather than shell interpolation. A remaining dependency-audit limitation is the `sqlite3` native-session dependency chain (`node-gyp`/`tar`/`make-fetch-happen` install-time advisories). Updating to the fixed `sqlite3` major would require raising the application's Node.js floor beyond the documented Node 18 support, so this residual install-time risk is documented rather than hidden.
 
 ## Features
 

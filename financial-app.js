@@ -279,7 +279,11 @@
     if (!cells.has(ch.id) || rt.mode !== 'fallback') return;
     if (ch.type === 'youtube-live') {
       const generation = rt.generation;
-      fetch(`/api/youtube-live?url=${encodeURIComponent(ch.url)}&t=${Date.now()}`)
+      const q = new URLSearchParams();
+      if (ch.handle) q.set('handle', ch.handle);
+      if (ch.livePath) q.set('livePath', ch.livePath);
+      if (ch.videoId) q.set('videoId', ch.videoId);
+      fetch(`/api/youtube-live?${q}&t=${Date.now()}`)
         .then((r) => (r.ok ? r.json() : { ok: false }))
         .then((j) => {
           if (!cells.has(ch.id) || rt.generation !== generation) return;
@@ -1069,6 +1073,11 @@
         .filter((c) => c?.playback)
         .map(catalogToChannel)
         .filter(Boolean);
+      const fallbacks = p?.fallbacks || {};
+      arr.forEach((ch) => {
+        const fb = fallbacks[ch.id] ? playbackSource(fallbacks[ch.id]) : null;
+        if (fb) ch.fallbackId = fb.id;
+      });
     } else {
       const p = state.customPresets.find((x) => 'custom:' + x.name === v);
       arr = (p?.channels || []).map(norm).filter(Boolean);

@@ -42,7 +42,13 @@ test('financial channel catalog is valid, non-duplicated, and presets only use p
       const ch = catalog.channels.find((x) => x.id === id);
       assert.ok(ch, `${preset.name} references ${id}`);
       assert.ok(ch.playback, `${preset.name} must not include unavailable ${id}`);
-      assert.equal(ch.availability, 'verified', `${preset.name} uses only verified playback for ${id}`);
+      if (ch.availability === 'verified') continue;
+      assert.equal(ch.availability, 'scheduled', `${preset.name} may include only verified or fallback-backed scheduled playback for ${id}`);
+      const fallbackId = preset.fallbacks?.[id];
+      assert.ok(fallbackId, `${preset.name} scheduled tile ${id} has a continuous fallback`);
+      const fallback = catalog.channels.find((x) => x.id === fallbackId);
+      assert.ok(fallback?.playback, `${preset.name} fallback ${fallbackId} is playable`);
+      assert.equal(fallback.availability, 'verified', `${preset.name} fallback ${fallbackId} is continuously/frequently verified`);
     }
   }
   const recommended = catalog.presets.find((x) => x.id === 'recommended-global-36');
@@ -54,6 +60,18 @@ test('financial channel catalog is valid, non-duplicated, and presets only use p
   assert.ok(recommendedChannels.every((ch) => ch.recommended), 'recommended preset channels are explicitly flagged');
   assert.ok(recommendedChannels.filter((ch) => ch.playback?.type === 'hls').length >= 18, 'recommended collection favours direct HLS where available');
   assert.ok(catalog.channels.filter((ch) => ch.sectors?.length).length >= 40, 'institutional and industry sources carry sector metadata');
+  for (const ch of catalog.channels) {
+    assert.ok(['continuous', 'frequent', 'occasional', 'restricted', 'unavailable'].includes(ch.broadcastType), `${ch.id} has an audited broadcast type`);
+    if (ch.availability === 'verified') assert.ok(['continuous', 'frequent'].includes(ch.broadcastType), `${ch.id} verified broadcast type`);
+    if (ch.availability === 'scheduled') assert.equal(ch.broadcastType, 'occasional', `${ch.id} scheduled broadcasts are occasional`);
+  }
+  for (const [id, size] of [['recommended-global-25', 25], ['recommended-global-49', 49], ['recommended-global-64', 64]]) {
+    const preset = catalog.presets.find((x) => x.id === id);
+    assert.ok(preset, `${id} exists`);
+    assert.equal(preset.channels.length, size);
+    const rows = preset.channels.map((x) => catalog.channels.find((ch) => ch.id === x));
+    assert.ok(rows.filter((ch) => ch.languages?.includes('en')).length / rows.length >= 0.9, `${id} remains predominantly English-language`);
+  }
 });
 
 test('youtube live resolver parsing never treats replays or VOD as live', () => {
@@ -89,6 +107,8 @@ test('high-density layouts, kiosk launcher, and unattended-wall wiring are prese
   assert.ok(app.includes("has('kiosk')"), 'kiosk launches collapse the toolbar');
   assert.ok(app.includes('gridUnits'), 'priority tiles are included in dense-grid sizing');
   assert.ok(app.includes('probePrimary'), 'fallback tiles probe preferred YouTube sources in the background');
+  assert.ok(app.includes("q.set('handle', ch.handle)"), 'YouTube fallback probes preserve resolver parameters');
+  assert.ok(app.includes('p?.fallbacks'), 'builtin presets can attach per-tile fallbacks');
   assert.ok(app.includes('maxBufferLength'), 'dense walls bound HLS memory buffers');
   assert.ok(app.includes('tileWidth'), 'YouTube quality selection considers rendered tile width');
   const kiosk = fs.readFileSync(path.join(ROOT, 'View Global Video Wall Kiosk.bat'), 'utf8');
@@ -97,6 +117,11 @@ test('high-density layouts, kiosk launcher, and unattended-wall wiring are prese
   assert.match(launcher, /--kiosk/);
   assert.match(launcher, /GlobalVideoWallBrowser/);
   assert.match(launcher, /financial\?kiosk=1/);
+  const server = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+  assert.ok(server.includes('TRANSCODE_IDLE_MS'), 'idle ffmpeg transcoders have a bounded lifetime');
+  assert.ok(server.includes('stopTranscoder'), 'idle ffmpeg transcoder cleanup is implemented');
+  assert.ok(server.includes("TWITCHVIEWER_HOST || '127.0.0.1'"), 'server binds locally by default');
+  assert.ok(server.includes('isAllowedTwitchHlsUrl'), 'Twitch segment proxy is host-restricted');
 });
 
 async function waitFor(fn, timeout = 15000) {
@@ -131,6 +156,13 @@ test('server serves financial mode assets and validates resolver input', async (
     }
     const bad = await fetch(`http://127.0.0.1:${port}/api/youtube-live`);
     assert.equal(bad.status, 400);
+    for (const target of ['http://127.0.0.1:9/internal', 'https://example.com/segment.ts']) {
+      const enc = Buffer.from(target).toString('base64url');
+      const ssrf = await fetch(`http://127.0.0.1:${port}/api/twitch-live/testlogin/seg/${enc}`);
+      assert.equal(ssrf.status, 400, `Twitch segment proxy rejects ${target}`);
+    }
+    const localTranscode = await fetch(`http://127.0.0.1:${port}/api/transcode/hash?url=${encodeURIComponent('http://127.0.0.1:9/local.m3u8')}`);
+    assert.equal(localTranscode.status, 400, 'transcode source rejects literal loopback targets');
   } finally {
     child.kill('SIGKILL');
   }

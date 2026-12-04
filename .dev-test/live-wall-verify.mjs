@@ -17,6 +17,9 @@ const catalog = require('../financial-channels.json');
 const COUNT = Math.max(1, Number(process.argv[2] || 16));
 const SETTLE = Math.max(5, Number(process.argv[3] || 18));
 const MEASURE_SECONDS = 14;
+const SOAK_MINUTES = Math.max(0, Number(process.env.WALL_SOAK_MINUTES || 0));
+const SOAK_SAMPLE_SECONDS = Math.max(20, Number(process.env.WALL_SOAK_SAMPLE_SECONDS || 300));
+const INTERRUPT_SOAK = process.env.WALL_INTERRUPT === '1';
 const SERVER_PORT = 35500 + Math.floor(Math.random() * 700);
 const CDP_PORT = 20500 + Math.floor(Math.random() * 1000);
 const WIDTH = Math.max(640, Number(process.env.WALL_WIDTH || 1920));
@@ -113,6 +116,12 @@ class CDP {
       this.ws.addEventListener('open', resolve, { once: true });
       this.ws.addEventListener('error', reject, { once: true });
     });
+    const rejectPending = (reason) => {
+      for (const { reject } of this.pending.values()) reject(new Error(reason));
+      this.pending.clear();
+    };
+    this.ws.addEventListener('close', () => rejectPending('CDP browser connection closed'));
+    this.ws.addEventListener('error', () => rejectPending('CDP browser connection error'));
     this.ws.addEventListener('message', (ev) => {
       const msg = JSON.parse(String(ev.data));
       if (msg.id && this.pending.has(msg.id)) {
@@ -125,8 +134,14 @@ class CDP {
   async send(method, params = {}) {
     await this.opened;
     const id = ++this.id;
-    this.ws.send(JSON.stringify({ id, method, params }));
-    return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
+    const response = new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
+    try {
+      this.ws.send(JSON.stringify({ id, method, params }));
+    } catch (e) {
+      this.pending.delete(id);
+      throw e;
+    }
+    return response;
   }
   async eval(expression) {
     const r = await this.send('Runtime.evaluate', {
@@ -174,6 +189,15 @@ async function networkBytes() {
   const n = Number(out);
   return Number.isFinite(n) ? n : null;
 }
+async function gpuMetrics() {
+  const script = "$s=(Get-Counter '\\GPU Engine(*)\\Utilization Percentage' -ErrorAction SilentlyContinue).CounterSamples | Where-Object {$_.Status -eq 0}; $dec=(($s | Where-Object {$_.InstanceName -like '*engtype_VideoDecode'} | Measure-Object CookedValue -Sum).Sum); $d3=(($s | Where-Object {$_.InstanceName -like '*engtype_3D'} | Measure-Object CookedValue -Sum).Sum); [pscustomobject]@{videoDecode=[double]$dec;gpu3d=[double]$d3} | ConvertTo-Json -Compress";
+  const out = await powerShell(script);
+  if (!out) return null;
+  try {
+    const x = JSON.parse(out);
+    return { videoDecodePercent: Number((x.videoDecode || 0).toFixed(1)), gpu3dPercent: Number((x.gpu3d || 0).toFixed(1)) };
+  } catch { return null; }
+}
 async function killProcessTree(child) {
   if (!child || child.exitCode !== null) return;
   await new Promise((resolve) => {
@@ -203,7 +227,7 @@ async function videoSnapshot(cdp) {
   return cdp.eval(`[...document.querySelectorAll('.financial-cell')].map((cell) => {
     const v=cell.querySelector('video');
     const r=cell.getBoundingClientRect();
-    return {id:cell.dataset.channelId,label:cell.querySelector('.financial-cell-label')?.textContent||'',hasVideo:!!v,time:v?.currentTime||0,paused:v?.paused??null,hasIframe:!!cell.querySelector('iframe'),offline:!!cell.querySelector('.financial-offline'),status:cell.querySelector('.financial-status')?.textContent||'',rect:{x:r.x,y:r.y,width:r.width,height:r.height},inBounds:r.right<=window.innerWidth+1&&r.bottom<=window.innerHeight+1&&r.left>=-1&&r.top>=-1};
+    return {id:cell.dataset.channelId,label:cell.querySelector('.financial-cell-label')?.textContent||'',hasVideo:!!v,time:v?.currentTime||0,paused:v?.paused??null,droppedFrames:v?.getVideoPlaybackQuality?.().droppedVideoFrames??null,totalFrames:v?.getVideoPlaybackQuality?.().totalVideoFrames??null,hasIframe:!!cell.querySelector('iframe'),offline:!!cell.querySelector('.financial-offline'),status:cell.querySelector('.financial-status')?.textContent||'',rect:{x:r.x,y:r.y,width:r.width,height:r.height},inBounds:r.right<=window.innerWidth+1&&r.bottom<=window.innerHeight+1&&r.left>=-1&&r.top>=-1};
   })`);
 }
 async function screenshot(cdp) {
@@ -236,6 +260,7 @@ async function main() {
   let browser, cdp;
   try {
     await waitFor(() => server.output().includes('Twitch viewer ('), 15000, 'server');
+    const browserStartMs = Date.now();
     browser = spawn(browserPath, [
       ...(HEADED ? [] : ['--headless=new', '--disable-gpu']),
       '--no-first-run', '--disable-extensions', '--mute-audio',
@@ -252,10 +277,12 @@ async function main() {
     await cdp.eval(`localStorage.setItem('twitchviewer:financial:v1', ${JSON.stringify(JSON.stringify(stateFor(selected)))})`);
     await navigate(cdp, url);
     await waitFor(() => cdp.eval(`document.querySelectorAll('.financial-cell').length === ${COUNT}`), 15000, 'wall cells');
+    const startupMs = Date.now() - browserStartMs;
     console.log(`measuring ${COUNT} genuine live streams at ${WIDTH}x${HEIGHT} (${HEADED?"headed":"headless"}): settling ${SETTLE}s, then comparing ${MEASURE_SECONDS}s`);
     await new Promise((r) => setTimeout(r, SETTLE * 1000));
     const metrics0 = await browserMetrics(profileToken);
     const net0 = await networkBytes();
+    const gpu0 = await gpuMetrics();
     const snap0 = await videoSnapshot(cdp);
     const shot0 = await screenshot(cdp);
     await new Promise((r) => setTimeout(r, MEASURE_SECONDS * 1000));
@@ -263,6 +290,7 @@ async function main() {
     const shot1 = await screenshot(cdp);
     const metrics1 = await browserMetrics(profileToken);
     const net1 = await networkBytes();
+    const gpu1 = await gpuMetrics();
     const diffs = await visualDiff(cdp, shot0, shot1, snap0.map((x) => x.rect));
     const rows = snap0.map((a, i) => {
       const b = snap1[i] || a, d = diffs.find((x) => x.index === i) || { changedRatio: 0, meanDiff: 0 };
@@ -277,6 +305,8 @@ async function main() {
         advancing: !!(timeAdvance || visualAdvance),
         changedRatio: Number(d.changedRatio.toFixed(4)),
         meanDiff: Number(d.meanDiff.toFixed(2)),
+        droppedFramesDelta: typeof a.droppedFrames === 'number' && typeof b.droppedFrames === 'number' ? Math.max(0, b.droppedFrames - a.droppedFrames) : null,
+        totalFramesDelta: typeof a.totalFrames === 'number' && typeof b.totalFrames === 'number' ? Math.max(0, b.totalFrames - a.totalFrames) : null,
         offline: b.offline,
         status: b.status,
         inBounds: b.inBounds !== false,
@@ -288,6 +318,7 @@ async function main() {
       count: COUNT,
       viewport: `${WIDTH}x${HEIGHT}`,
       headed: HEADED,
+      startupMs,
       genuineLiveBroadcasts: true,
       hls: rows.filter((x) => x.type === 'hls').length,
       youtube: rows.filter((x) => x.type === 'youtube').length,
@@ -296,6 +327,8 @@ async function main() {
       youtubeAdvancing: rows.filter((x) => x.type === 'youtube' && x.advancing).length,
       offlineTiles: rows.filter((x) => x.offline).length,
       tilesOutsideViewport: rows.filter((x) => !x.inBounds).length,
+      droppedFramesDelta: rows.reduce((n, x) => n + (x.droppedFramesDelta || 0), 0),
+      totalFramesDelta: rows.reduce((n, x) => n + (x.totalFramesDelta || 0), 0),
       exceptions: cdp.exceptions.length,
       memoryMB: metrics1?.memMB ?? null,
       browserProcesses: metrics1?.processes ?? null,
@@ -303,8 +336,74 @@ async function main() {
       cpuSecondsStart: metrics0?.cpuSeconds ?? null,
       cpuSecondsEnd: metrics1?.cpuSeconds ?? null,
       networkMBpsApproxSystem: netMBs === null ? null : Number(netMBs.toFixed(2)),
+      gpuVideoDecodePercentStart: gpu0?.videoDecodePercent ?? null,
+      gpuVideoDecodePercentEnd: gpu1?.videoDecodePercent ?? null,
+      gpu3dPercentStart: gpu0?.gpu3dPercent ?? null,
+      gpu3dPercentEnd: gpu1?.gpu3dPercent ?? null,
+      gpuMeasurementScope: 'system-wide Windows GPU engine counters; not isolated to the browser',
       rows,
     };
+    if (SOAK_MINUTES > 0) {
+      const sampleCount = Math.max(1, Math.floor((SOAK_MINUTES * 60) / SOAK_SAMPLE_SECONDS));
+      const soakSamples = [{
+        sample: 1,
+        seconds: MEASURE_SECONDS,
+        advancing: report.advancing,
+        offlineTiles: report.offlineTiles,
+        memoryMB: report.memoryMB,
+        cpuCoresAverage: report.cpuCoresAverage,
+        networkMBpsApproxSystem: report.networkMBpsApproxSystem,
+        notAdvancing: rows.filter((x) => !x.advancing).map((x) => x.id),
+      }];
+      let prevSnap = snap1, prevShot = shot1, prevMetrics = metrics1, prevNet = net1;
+      for (let sample = 2; sample <= sampleCount; sample++) {
+        if (INTERRUPT_SOAK && sample === 2) {
+          await cdp.send('Network.enable');
+          await cdp.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+          await new Promise((r) => setTimeout(r, 20000));
+          await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+          await new Promise((r) => setTimeout(r, (SOAK_SAMPLE_SECONDS - 20) * 1000));
+        } else {
+          await new Promise((r) => setTimeout(r, SOAK_SAMPLE_SECONDS * 1000));
+        }
+        const curSnap = await videoSnapshot(cdp);
+        const curShot = await screenshot(cdp);
+        const curMetrics = await browserMetrics(profileToken);
+        const curNet = await networkBytes();
+        const curDiffs = await visualDiff(cdp, prevShot, curShot, prevSnap.map((x) => x.rect));
+        const curRows = prevSnap.map((a, i) => {
+          const b = curSnap[i] || a, d = curDiffs.find((x) => x.index === i) || { changedRatio: 0, meanDiff: 0 };
+          const timeAdvance = a.hasVideo && b.time > a.time + 0.25;
+          const visualAdvance = d.changedRatio > 0.004 || d.meanDiff > 1.2;
+          return { id: a.id, type: a.hasVideo ? 'hls' : a.hasIframe ? 'youtube' : 'none', advancing: !!(timeAdvance || visualAdvance), offline: b.offline, status: b.status };
+        });
+        const cpu = prevMetrics && curMetrics ? Math.max(0, curMetrics.cpuSeconds - prevMetrics.cpuSeconds) / SOAK_SAMPLE_SECONDS : null;
+        const net = prevNet !== null && curNet !== null ? Math.max(0, (curNet - prevNet) / 1048576 / SOAK_SAMPLE_SECONDS) : null;
+        soakSamples.push({
+          sample,
+          seconds: SOAK_SAMPLE_SECONDS,
+          advancing: curRows.filter((x) => x.advancing).length,
+          offlineTiles: curRows.filter((x) => x.offline).length,
+          memoryMB: curMetrics?.memMB ?? null,
+          cpuCoresAverage: cpu === null ? null : Number(cpu.toFixed(2)),
+          networkMBpsApproxSystem: net === null ? null : Number(net.toFixed(2)),
+          notAdvancing: curRows.filter((x) => !x.advancing).map((x) => x.id),
+        });
+        prevSnap = curSnap; prevShot = curShot; prevMetrics = curMetrics; prevNet = curNet;
+      }
+      const memories = soakSamples.map((x) => x.memoryMB).filter((x) => typeof x === 'number');
+      report.soak = {
+        requestedMinutes: SOAK_MINUTES,
+        sampleIntervalSeconds: SOAK_SAMPLE_SECONDS,
+        controlledOfflineInterruption: INTERRUPT_SOAK ? '20 seconds during sample 2 (browser-scoped CDP network emulation)' : null,
+        samples: soakSamples,
+        sampleCount: soakSamples.length,
+        minimumAdvancing: Math.min(...soakSamples.map((x) => x.advancing)),
+        maximumOfflineTiles: Math.max(...soakSamples.map((x) => x.offlineTiles)),
+        memoryGrowthMB: memories.length > 1 ? Number((memories[memories.length - 1] - memories[0]).toFixed(1)) : null,
+        stallCounts: Object.fromEntries(selected.map((ch, i) => [ch.id, soakSamples.filter((s) => s.notAdvancing.includes(ch.id)).length]).filter(([, n]) => n > 0)),
+      };
+    }
     console.log(JSON.stringify(report, null, 2));
   } finally {
     try { if (cdp) await cdp.send('Browser.close'); } catch {}

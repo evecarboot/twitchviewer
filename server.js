@@ -25,6 +25,13 @@ function getPort() {
   return Number(process.env.PORT) || 3000;
 }
 
+/** The application is a local television/control surface by default. Binding only to
+ *  loopback avoids exposing unauthenticated stream/proxy controls to the LAN. Set
+ *  TWITCHVIEWER_HOST=0.0.0.0 explicitly if LAN access is ever required. */
+function getBindHost() {
+  return process.env.TWITCHVIEWER_HOST || '127.0.0.1';
+}
+
 /**
  * Default: HTTPS (self-signed) so OAuth redirect URLs can use https:// (Twitch often
  * requires this for registered callbacks). Set USE_HTTP=true for plain HTTP only.
@@ -821,7 +828,15 @@ app.get('/api/streams', async (req, res) => {
 function isAllowedHttpUrl(s) {
   try {
     const u = new URL(s);
-    return u.protocol === 'http:' || u.protocol === 'https:';
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    if (process.env.ALLOW_LOCAL_STREAM_URLS === '1') return true;
+    const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (host === 'localhost' || host.endsWith('.localhost') || host === '::1') return false;
+    if (/^0\.|^127\.|^10\.|^169\.254\.|^192\.168\./.test(host)) return false;
+    const m172 = host.match(/^172\.(\d+)\./);
+    if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) return false;
+    if (/^(fc|fd)[0-9a-f]{2}:|^fe80:/.test(host)) return false;
+    return true;
   } catch {
     return false;
   }
@@ -854,6 +869,41 @@ function killAllTranscoders() {
   }
   transcodeState.clear();
 }
+
+function touchTranscoder(entry) {
+  if (entry) entry.lastAccess = Date.now();
+}
+
+function stopTranscoder(hash, reason) {
+  const entry = transcodeState.get(hash);
+  if (!entry || entry.stopping) return;
+  entry.stopping = true;
+  if (entry.producer && !entry.producer.killed) {
+    try { entry.producer.kill('SIGKILL'); } catch {}
+  }
+  if (entry.proc && !entry.proc.killed) {
+    try { entry.proc.kill('SIGKILL'); } catch {}
+  }
+  transcodeState.delete(hash);
+  setTimeout(() => {
+    fs.rm(entry.dir, { recursive: true, force: true }, () => {});
+  }, 1500).unref();
+  if (reason) console.warn(`[transcode] stopped idle transcoder ${hash.slice(0, 8)}…: ${reason}`);
+}
+
+/* ffmpeg transcoders are input-driven and otherwise never exit by themselves. If a
+   tile is removed, the browser crashes, or playback moves to a fallback, playlist/segment
+   polling stops. Use that absence of polling as the reliable lifecycle signal rather than
+   leaving abandoned encoder processes running for the whole day. */
+const TRANSCODE_IDLE_MS = Math.max(60_000, Number(process.env.TRANSCODE_IDLE_MS || 120_000));
+setInterval(() => {
+  const now = Date.now();
+  for (const [hash, entry] of transcodeState) {
+    if (!entry.stopping && now - (entry.lastAccess || entry.createdAt || 0) > TRANSCODE_IDLE_MS) {
+      stopTranscoder(hash, `no playlist/segment requests for ${Math.round(TRANSCODE_IDLE_MS / 1000)}s`);
+    }
+  }
+}, 30_000).unref();
 
 process.on('exit', killAllTranscoders);
 process.on('SIGINT', () => {
@@ -985,7 +1035,7 @@ function startFfmpegIfNeeded(hash, url, options) {
     { stdio: [producer ? 'pipe' : 'ignore', 'ignore', 'pipe'], windowsHide: true }
   );
 
-  const entry = { url: url || `streamlink:${streamlinkLogin}`, dir, proc, producer };
+  const entry = { url: url || `streamlink:${streamlinkLogin}`, dir, proc, producer, createdAt: Date.now(), lastAccess: Date.now() };
   transcodeState.set(hash, entry);
 
   if (producer) {
@@ -1098,6 +1148,7 @@ app.get('/api/transcode/:hash/playlist.m3u8', async (req, res) => {
   if (!entry) {
     return res.status(503).type('text').send('Transcoder not running.');
   }
+  touchTranscoder(entry);
 
   const playlistPath = path.join(entry.dir, 'playlist.m3u8');
   const ok = await waitForFile(playlistPath, 30000);
@@ -1121,6 +1172,7 @@ app.get('/api/transcode/:hash/:segment', (req, res) => {
   if (!entry || entry.error) {
     return res.status(404).end();
   }
+  touchTranscoder(entry);
   const filePath = path.join(entry.dir, segment);
   res.sendFile(filePath, (err) => {
     if (err) res.status(404).end();
@@ -2678,9 +2730,30 @@ function invalidateTwitchProxy(login, quality) {
   }
 }
 
+/** Twitch proxy fetches must remain confined to Twitch's own HLS infrastructure.
+ *  Segment URLs are statelessly encoded in playlist output, so without this check the
+ *  segment route would otherwise become an open local HTTP proxy/SSRF primitive. */
+function isAllowedTwitchHlsUrl(s) {
+  try {
+    const u = new URL(String(s));
+    return (
+      u.protocol === 'https:' &&
+      !u.username &&
+      !u.password &&
+      (u.hostname === 'usher.ttvnw.net' || u.hostname.endsWith('.hls.ttvnw.net'))
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Fetch a URL as text/buffer with redirect + timeout handling. Returns {status, headers, body}. */
 function fetchBuffer(url, maxRedirects = 5) {
   return new Promise((resolve, reject) => {
+    if (!isAllowedTwitchHlsUrl(url)) {
+      reject(new Error('URL is not an authorised Twitch HLS endpoint'));
+      return;
+    }
     const lib = url.startsWith('https:') ? https : http;
     const req = lib.get(
       url,
@@ -2711,6 +2784,10 @@ function fetchBuffer(url, maxRedirects = 5) {
 
 /** Stream a remote URL response straight into the Express `res` (zero buffering for segments). */
 function pipeRemoteTo(url, res, maxRedirects = 5) {
+  if (!isAllowedTwitchHlsUrl(url)) {
+    res.status(403).type('text').send('URL is not an authorised Twitch HLS endpoint');
+    return;
+  }
   const lib = url.startsWith('https:') ? https : http;
   const req = lib.get(
     url,
@@ -2774,9 +2851,9 @@ app.get('/api/twitch-live/:login/seg/:enc', async (req, res) => {
   let segUrl;
   try {
     segUrl = Buffer.from(String(req.params.enc), 'base64url').toString('utf8');
-    if (!/^https?:\/\//i.test(segUrl)) throw new Error('bad');
+    if (!/^https:\/\//i.test(segUrl) || !isAllowedTwitchHlsUrl(segUrl)) throw new Error('bad');
   } catch {
-    return res.status(400).type('text').send('Bad segment reference');
+    return res.status(400).type('text').send('Bad or unauthorised segment reference');
   }
   try {
     const probe = await fetchBuffer(segUrl);
@@ -2917,6 +2994,7 @@ app.get('/api/twitch-live/:login/:file', async (req, res) => {
     if (!entry) {
       return res.status(503).type('text').send('Transcoder not running.');
     }
+    touchTranscoder(entry);
     const playlistPath = path.join(entry.dir, 'playlist.m3u8');
     const ok = await waitForFile(playlistPath, 30000);
     if (!ok) {
@@ -2937,6 +3015,7 @@ app.get('/api/twitch-live/:login/:file', async (req, res) => {
   if (!entry || entry.error) {
     return res.status(404).end();
   }
+  touchTranscoder(entry);
   const filePath = path.join(entry.dir, file);
   res.sendFile(filePath, (err) => {
     if (err) res.status(404).end();
@@ -3006,6 +3085,7 @@ app.get('/hls.min.js', (_req, res) => {
 });
 
 const port = getPort();
+const bindHost = getBindHost();
 
 /** Resolve TLS file paths relative to the project directory (not process.cwd()). */
 function resolveTlsFilePath(p) {
@@ -3187,8 +3267,8 @@ async function startServer() {
   if (useHttpOnly()) {
     const server = http.createServer(app);
     server.on('error', onServerListenError);
-    server.listen(port, () => {
-      console.log(`Twitch viewer (HTTP): http://localhost:${port}`);
+    server.listen(port, bindHost, () => {
+      console.log(`Twitch viewer (HTTP): http://localhost:${port} (bound to ${bindHost})`);
       printStartupTips('http');
     });
     return;
@@ -3197,8 +3277,8 @@ async function startServer() {
   const tls = await createTlsOptions();
   const server = https.createServer({ key: tls.key, cert: tls.cert }, app);
   server.on('error', onServerListenError);
-  server.listen(port, () => {
-    console.log(`Twitch viewer (HTTPS): https://localhost:${port}`);
+  server.listen(port, bindHost, () => {
+    console.log(`Twitch viewer (HTTPS): https://localhost:${port} (bound to ${bindHost})`);
     printStartupTips('https', tls);
   });
 }
