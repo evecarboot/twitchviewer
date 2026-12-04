@@ -89,14 +89,20 @@ Browser fullscreen is deliberately user-controlled: ordinary web pages cannot re
 
 The editable catalog is **`financial-channels.json`**. At the current verification date (**2026-12-03**) it contains:
 
-- **77 researched broadcasters/institutional sources**
-- **49 verified playable live channels**
-- **15 additional scheduled/event channels** playable only while an official live broadcast is active
-- **11 subscription-restricted broadcasters** shown as unavailable with official links
-- **2 currently unavailable sources** shown with official links
-- **24 verified direct-HLS channels** and **25 verified dynamically resolved YouTube-live channels**
+- **292 researched broadcasters, publishers, institutions, companies and event sources**
+- **184 verified playable continuously or frequently live channels**
+- **95 additional scheduled/event channels** playable only while an official live broadcast is active
+- **9 subscription-restricted broadcasters** shown as unavailable with official links
+- **4 currently unreliable or unavailable sources** shown with official links rather than presented as working
+- **51 verified direct-HLS channels** and **133 verified dynamically resolved YouTube-live channels**
+- explicit country, region and language metadata across the catalog; **60 countries** are represented
+- **46 institutional/industry sources** with sector metadata covering finance, macroeconomics, energy, agriculture, aviation, aerospace, defence, shipping/logistics, retail, entertainment, gaming, semiconductors, artificial intelligence, science and other economically significant industries
 
-Catalog categories are Financial News, United Kingdom, Europe, North America, Asia-Pacific, International, Government and Central Banks, Weather, Science and Space, Travel and Aviation, Consumer and Entertainment, and Technology and Events.
+Catalog categories now include Financial News, World News, Business and Industry, Government and Central Banks, Weather, Science and Space, Travel and Aviation, Consumer and Entertainment, Technology and Events, Sports and Events, and Retail and Shopping, alongside the original regional groupings. Categories remain library organisation/search aids only; they never restrict mixing on the wall.
+
+A curated **Recommended Global Awareness 36** preset is included. It is a starting collection, not a workspace or quota: all 36 sources are English-language verified live sources, 22 use direct HLS, and the collection covers financial television, mainstream international news, regional English-language news, weather, science/space and consumer behaviour across 17 countries. The catalog additionally marks these entries as `recommended` in library search results. Foreign-language broadcasters remain available as optional library sources rather than being deleted.
+
+The expanded institutional/event library includes official YouTube live endpoints for Reuters, Associated Press, AFP, Financial Times, The Economist, Wall Street Journal, World Economic Forum, IMF, World Bank, OECD, IEA, WHO, NATO, CERAWeek, IATA, FlightGlobal, Skift, CES, CNET, TechCrunch, NVIDIA, AMD, Intel, Samsung, OpenAI, Variety, Deadline, The Hollywood Reporter, IGN, GameSpot, gamescom, The Game Awards, NRF, USDA, IRENA, CERN, ESO, Blue Origin, Airbus, Boeing, Caterpillar, John Deere, Maersk, DHL, FedEx and UPS. These are honestly marked scheduled/occasional rather than continuous channels; use per-tile fallbacks if a tile should show another live source while waiting for an event.
 
 The catalog includes continuous or frequently live sources such as Bloomberg Television, Yahoo Finance, Schwab Network, Sky News, BBC News, GB News, Euronews, DW News, France 24, ABC News Live, NBC News NOW, CBS News 24/7, LiveNOW from FOX, CBC News, CNA, NHK WORLD-JAPAN, ABC News Australia, Al Jazeera English, TRT World, WION, i24NEWS, CGTN, India Today, NDTV 24x7, Times Now, CNN-News18, Republic World, Mirror Now, Arirang News, Africanews, Channels TV Nigeria, Arise News, TVC News Nigeria, Al Arabiya, tagesschau24, FOX Weather, WeatherNation, NASA Live, NASASpaceflight, Travel Channel Live, EarthCam Times Square, Flightradar24 Heathrow, Food Network Live, QVC UK/US, and HSN. CNBC US/Europe/Asia, regional Bloomberg TV feeds, Fox Business, BNN Bloomberg, CNN, Fox News, and MS NOW remain subscription/provider restricted rather than presented as working integrations.
 
@@ -133,15 +139,20 @@ For large walls the app now:
 
 The measurements below used genuine live broadcast endpoints, not simulated files, in a 1920×1080 headless Chrome window with the low-quality preference and a mixed HLS/YouTube wall. "Advancing" means direct `<video>` time advanced or the tile's screenshot pixels visibly changed during the 14-second measurement window.
 
-| Tiles | Stream mix | Advancing | RAM working set | CPU average | Approx. network receive |
-|---:|---|---|---:|---:|---:|
-| 16 | 8 HLS + 8 YouTube | **15/16** (8/8 HLS, 7/8 YouTube) | 1,461 MB | 2.10 cores | 1.79 MB/s |
-| 25 | 13 HLS + 12 YouTube | **23/25** (13/13 HLS, 10/12 YouTube) | 1,835 MB | 2.51 cores | 2.12 MB/s |
-| 36 | 21 HLS + 15 YouTube | **35/36** (21/21 HLS, 14/15 YouTube) | 2,278 MB | 6.92 cores | 4.32 MB/s |
+| Tiles | Viewport | Stream mix | Advancing | RAM working set | CPU average | Approx. network receive |
+|---:|---|---|---|---:|---:|---:|
+| 16 | 1920×1080 | 8 HLS + 8 YouTube | **15/16** (8/8 HLS, 7/8 YouTube) | 1,461 MB | 2.10 cores | 1.79 MB/s |
+| 25 | 1920×1080 | 13 HLS + 12 YouTube | **23/25** (13/13 HLS, 10/12 YouTube) | 1,835 MB | 2.51 cores | 2.12 MB/s |
+| 36 | 1920×1080 | 21 HLS + 15 YouTube | **35/36** (21/21 HLS, 14/15 YouTube) | 2,278 MB | 6.92 cores | 4.32 MB/s |
+| 36 | **3840×2160 rendered viewport** | 21 HLS + 15 YouTube | **36/36** (21/21 HLS, 15/15 YouTube) | 2,388 MB | 4.74 cores | 4.40 MB/s |
+| 49 | 1920×1080 | 49 HLS | **48/49** | 2,476 MB | 4.74 cores | 8.81 MB/s |
+| 64 | 1920×1080 | 51 HLS + 13 YouTube | **64/64** (51/51 HLS, 13/13 YouTube) | 3,395 MB | 7.44 cores | 10.14 MB/s |
 
-There were no offline overlays, no uncaught page exceptions, and no tiles outside the viewport in the measured walls. Earlier runs exposed WION and ABC News Australia as non-advancing YouTube embeds, so both were converted to browser-compatible direct-HLS sources; in the final 36-stream run both advanced. The remaining non-advancing tile was the NASA Live YouTube embed, whose pixels were unchanged even though its live iframe mounted. Direct HLS advanced in **42/42 measured HLS tiles** across the three tabulated runs. The higher CPU in the final 36-tile run is largely the cost of decoding more genuine HLS streams simultaneously in a GPU-disabled headless browser.
+There were no offline overlays, no uncaught page exceptions, and no tiles outside the viewport in the final 36-stream 4K-viewport and 64-stream 1080p measurements. The 49-stream direct-HLS measurement had one non-advancing tile: the Turkish Jockey Club `TJK TV` endpoint remained reconnecting. Its master playlist was HTTP-accessible, but genuine browser playback did not advance, so the entry was downgraded to unavailable rather than claimed as verified. After removing it from the verified set, the subsequent 64-stream mixed wall advanced all 64 tiles.
 
-These are short measurements on the development machine, not a long unattended soak test. Network figures are approximate system-wide measurements rather than exact per-browser counters. GPU attribution is not meaningful because the headless test browser disables/limits GPU rendering; normal headed Chrome/Edge may offload some decode to hardware. 49- and 64-tile layouts are available but were **not** genuinely measured as complete live walls; they are layout options, not performance promises. Chrome's media-player and hardware-decoder limits, stream bitrates, PC hardware, and YouTube policy will determine the practical maximum.
+A separate normal headed-Chrome measurement with browser hardware acceleration enabled advanced **16/16 genuine streams** (10 HLS + 6 YouTube) at 1920×1080, using approximately 2,604 MB RAM, 3.42 CPU cores and 14.88 MB/s system-wide network receive. That measurement confirms normal headed-browser playback, but GPU utilisation was not separately instrumented; the network figure is high because several dense-wall validation runs occurred close together and system-wide counters cannot isolate browser traffic precisely.
+
+These are still short measurements on the development machine, not a long unattended soak test. Network figures are approximate system-wide measurements rather than exact per-browser counters. GPU attribution is not meaningful in the tabulated headless tests because the headless browser disables/limits GPU rendering. The 64/64 result demonstrates genuine simultaneous playback in this environment, but it is not a promise for every PC: Chrome's media-player and hardware-decoder limits, stream bitrates, PC hardware, and YouTube policy will determine the practical maximum.
 
 ### Verification status
 

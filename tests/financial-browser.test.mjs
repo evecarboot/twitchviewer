@@ -338,7 +338,7 @@ test('Financial News Viewer browser CRUD, persistence, and graceful failure', { 
     await cdp.eval('document.getElementById("toolbar-toggle").click()');
     assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).toolbarCollapsed'), true);
     await navigate(cdp, url);
-    assert.equal(await cdp.eval('document.getElementById("toolbar").classList.contains("collapsed")'), true);
+    await waitFor(() => cdp.eval('document.getElementById("toolbar")?.classList.contains("collapsed")'), 5000, 'toolbar collapsed after reload');
     assert.equal(await cdp.eval('document.getElementById("peek-tab").hidden'), false);
     await cdp.eval('document.getElementById("peek-tab").click()');
     assert.equal(await cdp.eval('document.getElementById("toolbar").classList.contains("collapsed")'), false);

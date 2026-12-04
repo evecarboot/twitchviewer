@@ -45,6 +45,15 @@ test('financial channel catalog is valid, non-duplicated, and presets only use p
       assert.equal(ch.availability, 'verified', `${preset.name} uses only verified playback for ${id}`);
     }
   }
+  const recommended = catalog.presets.find((x) => x.id === 'recommended-global-36');
+  assert.ok(recommended, 'curated recommended global-awareness preset exists');
+  assert.equal(recommended.channels.length, 36);
+  const recommendedChannels = recommended.channels.map((id) => catalog.channels.find((x) => x.id === id));
+  const englishCount = recommendedChannels.filter((ch) => ch.languages?.includes('en')).length;
+  assert.ok(englishCount / recommendedChannels.length >= 0.9, 'recommended collection is at least 90% English-language');
+  assert.ok(recommendedChannels.every((ch) => ch.recommended), 'recommended preset channels are explicitly flagged');
+  assert.ok(recommendedChannels.filter((ch) => ch.playback?.type === 'hls').length >= 18, 'recommended collection favours direct HLS where available');
+  assert.ok(catalog.channels.filter((ch) => ch.sectors?.length).length >= 40, 'institutional and industry sources carry sector metadata');
 });
 
 test('youtube live resolver parsing never treats replays or VOD as live', () => {

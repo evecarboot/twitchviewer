@@ -70,10 +70,11 @@ function channelFromCatalog(c) {
     transcode: false,
   };
 }
-const preferred = CANDIDATE_IDS
+const overrideIds = (process.env.WALL_IDS || '').split(',').map((x) => x.trim()).filter(Boolean);
+const preferred = (overrideIds.length ? overrideIds : CANDIDATE_IDS)
   .map((id) => catalog.channels.find((c) => c.id === id && c.playback))
   .filter(Boolean);
-const extras = catalog.channels.filter((c) => c.availability === 'verified' && c.playback && !preferred.includes(c));
+const extras = overrideIds.length ? [] : catalog.channels.filter((c) => c.availability === 'verified' && c.playback && !preferred.includes(c));
 const selected = [...preferred, ...extras]
   .slice(0, COUNT)
   .map(channelFromCatalog);

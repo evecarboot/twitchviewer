@@ -837,7 +837,11 @@
     n.textContent = c.name;
     const m = document.createElement('span');
     m.className = 'financial-library-meta';
-    m.textContent = `${c.category} · ${badge(c)}${c.continuity ? ' · ' + c.continuity : ''}`;
+    const origin = [c.countryName || c.country, c.languages?.length ? c.languages.join('/') : '', c.region]
+      .filter(Boolean)
+      .slice(0, 2)
+      .join(' · ');
+    m.textContent = `${c.category} · ${badge(c)}${c.recommended ? ' · recommended' : ''}${origin ? ' · ' + origin : ''}${c.continuity ? ' · ' + c.continuity : ''}`;
     main.append(n, m);
     if (c.notes) {
       const small = document.createElement('small');
@@ -912,7 +916,9 @@
     else if (cat !== 'All') rows = rows.filter((c) => c.category === cat);
     if (q)
       rows = rows.filter((c) =>
-        `${c.name} ${c.category} ${c.availability}`.toLowerCase().includes(q),
+        `${c.name} ${c.category} ${c.availability} ${c.recommended ? 'recommended' : ''} ${c.countryName || ''} ${c.country || ''} ${c.region || ''} ${(c.languages || []).join(' ')} ${(c.sectors || []).join(' ')}`
+          .toLowerCase()
+          .includes(q),
       );
     els.libList.innerHTML = '';
     rows.forEach((c) => els.libList.appendChild(libItem(c)));
