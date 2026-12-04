@@ -74,6 +74,111 @@ test('financial channel catalog is valid, non-duplicated, and presets only use p
   }
 });
 
+test('catalog identity metadata is complete and no two entries share one endpoint', () => {
+  // Canonical identity metadata powers duplicate/simulcast detection: every
+  // entry carries broadcaster, content focus and editorial regions covered.
+  for (const ch of catalog.channels) {
+    assert.ok(typeof ch.broadcaster === 'string' && ch.broadcaster.length > 1, `${ch.id} has a canonical broadcaster identity`);
+    assert.ok(Array.isArray(ch.contentFocus) && ch.contentFocus.length > 0, `${ch.id} has content focus tags`);
+    assert.ok(Array.isArray(ch.regionsCovered) && ch.regionsCovered.length > 0, `${ch.id} has editorial regions covered`);
+  }
+  // No two catalog entries may share the exact same playback endpoint — that
+  // would be an exact duplicate by construction. Simulcast feeds are linked
+  // deliberately through a shared feedId instead.
+  const seen = new Map();
+  for (const ch of catalog.channels) {
+    if (!ch.playback) continue;
+    const p = ch.playback;
+    const key = p.type === 'hls'
+      ? 'hls:' + String(p.url || '').replace(/[?#].*$/, '').toLowerCase()
+      : 'yt:' + String(p.videoId ? 'v:' + p.videoId : p.handle ? 'h:' + p.handle.toLowerCase() : 'p:' + String(p.livePath || '').toLowerCase());
+    const prior = seen.get(key);
+    assert.ok(!prior, `endpoint of ${ch.id} duplicates ${prior}`);
+    seen.set(key, ch.id);
+  }
+  // feedId links, when present, must be shared by at least two entries
+  // (a singleton feedId is a curation mistake).
+  const feedCounts = new Map();
+  for (const ch of catalog.channels) {
+    if (!ch.feedId) continue;
+    feedCounts.set(ch.feedId, (feedCounts.get(ch.feedId) || 0) + 1);
+  }
+  for (const [feedId, n] of feedCounts) {
+    assert.ok(n > 1, `feedId ${feedId} links at least two entries`);
+  }
+});
+
+test('curated Global News 16 preset is distinct, verified, tiered and bottom-first', () => {
+  const preset = catalog.presets.find((x) => x.id === 'global-news-16');
+  assert.ok(preset, 'curated preset exists');
+  assert.equal(preset.channels.length, 16, 'exactly 16 permanent slots');
+  assert.equal(new Set(preset.channels).size, 16, 'no repeated channels');
+  assert.equal(preset.autoArrange, true, 'preset enables bottom-first arrangement');
+  assert.equal(preset.layout, '16', 'preset selects the recommended 16-tile layout');
+  // Owner exclusions: no cameras, shopping or space content in the default 16.
+  for (const banned of ['earthcam-times-square', 'qvc-uk', 'qvc-us', 'nasa-live', 'nasa-spaceflight', 'hsn-live']) {
+    assert.ok(!preset.channels.includes(banned), `${banned} stays out of the default 16`);
+  }
+  const rows = preset.channels.map((id) => catalog.channels.find((ch) => ch.id === id));
+  for (const ch of rows) {
+    assert.ok(ch, 'preset channel exists in catalog');
+    assert.equal(ch.availability, 'verified', `${ch.id} is continuously/frequently verified — occasional channels stay out of permanent slots`);
+    assert.ok(ch.playback, `${ch.id} playable`);
+    assert.ok([1, 2, 3, 4].includes(preset.tiers?.[ch.id]), `${ch.id} has a valid viewing-priority tier`);
+  }
+  // English-first with visual-weather exceptions: every member is English or
+  // language-neutral imagery.
+  const englishOrNeutral = rows.filter((ch) => ch.languages?.includes('en') || (ch.languages || []).length === 0);
+  assert.ok(englishOrNeutral.length / rows.length >= 0.9, 'predominantly English or language-neutral');
+  // Exactly one North America weather slot.
+  const naWeather = rows.filter((ch) => ch.contentFocus?.includes('weather') && (ch.regionsCovered || []).includes('us'));
+  assert.equal(naWeather.length, 1, 'exactly one North America weather slot');
+  // Highest-priority bottom row: financial, UK news, US business, international breaking.
+  const bottomRow = preset.channels.filter((id) => preset.tiers[id] === 1);
+  assert.equal(bottomRow.length, 4, 'four highest-priority slots fill the bottom row of a 4x4');
+  assert.ok(bottomRow.includes('bloomberg-tv'), 'Bloomberg in the bottom row');
+  assert.ok(bottomRow.includes('sky-news') || bottomRow.includes('bbc-news'), 'a UK news voice in the bottom row');
+  assert.ok(bottomRow.includes('yahoo-finance') || bottomRow.includes('schwab-network'), 'a US business voice in the bottom row');
+  assert.ok(bottomRow.includes('al-jazeera') || bottomRow.includes('france-24'), 'an international breaking voice in the bottom row');
+  // Distinct geographic breadth: at least five different editorial regions.
+  const regions = new Set(rows.flatMap((ch) => ch.regionsCovered || []));
+  assert.ok(regions.size >= 5, 'broad editorial region coverage');
+  // Direct HLS is preferred for dense-wall performance: at least half the wall.
+  assert.ok(rows.filter((ch) => ch.playback.type === 'hls').length >= 8, 'direct HLS preferred for half or more of the wall');
+});
+
+test('legacy Global Awareness 16 excludes cameras, shopping, space and duplicate weather', () => {
+  const ga = catalog.presets.find((x) => x.id === 'global-awareness');
+  assert.ok(ga, 'legacy preset exists');
+  assert.equal(ga.channels.length, 16);
+  for (const banned of ['earthcam-times-square', 'qvc-uk', 'nasa-live']) {
+    assert.ok(!ga.channels.includes(banned), `${banned} removed from the default 16`);
+  }
+  const rows = ga.channels.map((id) => catalog.channels.find((ch) => ch.id === id));
+  const naWeather = rows.filter((ch) => ch.contentFocus?.includes('weather') && (ch.regionsCovered || []).includes('us'));
+  assert.ok(naWeather.length <= 1, 'at most one North America weather slot');
+  for (const ch of rows) assert.equal(ch.availability, 'verified', `${ch.id} remains verified`);
+});
+
+test('weather imagery streams are honestly labelled with their update cadence', () => {
+  for (const id of ['eumetsat-europe', 'eumetsat-africa']) {
+    const ch = catalog.channels.find((x) => x.id === id);
+    assert.ok(ch, `${id} exists in the catalog`);
+    assert.equal(ch.availability, 'verified', `${id} verified playable`);
+    assert.ok(ch.imageryCadence, `${id} carries an explicit imagery cadence label`);
+    assert.match(ch.continuity, /not a live camera/i, `${id} distinguishes imagery from a live camera`);
+    assert.equal(ch.playback.type, 'youtube-live', `${id} uses its official embeddable YouTube stream`);
+  }
+  const wn = catalog.channels.find((x) => x.id === 'weathernews-live');
+  assert.ok(wn, 'weathernews-live exists');
+  assert.equal(wn.availability, 'verified');
+  assert.ok(wn.languages.includes('ja'), 'Weathernews is honestly labelled Japanese-language');
+  const mo = catalog.channels.find((x) => x.id === 'met-office');
+  assert.ok(mo, 'met-office exists as a scheduled library entry');
+  assert.equal(mo.availability, 'scheduled', 'Met Office is honestly marked scheduled, not continuous');
+  assert.equal(mo.broadcastType, 'occasional');
+});
+
 test('youtube live resolver parsing never treats replays or VOD as live', () => {
   assert.equal(yt.usableLiveInfo({
     videoId: 'abcdefghijk', status: 'OK', playableInEmbed: true, isLive: true,

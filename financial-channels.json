@@ -42,7 +42,21 @@
       "region": "North America",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Bloomberg",
+      "contentFocus": [
+        "financial-news"
+      ],
+      "regionsCovered": [
+        "global",
+        "us"
+      ],
+      "relevance": [
+        "trading",
+        "markets",
+        "breaking-news",
+        "commodities"
+      ]
     },
     {
       "id": "yahoo-finance",
@@ -65,7 +79,20 @@
       "region": "North America",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Yahoo Finance",
+      "contentFocus": [
+        "financial-news"
+      ],
+      "regionsCovered": [
+        "us",
+        "global"
+      ],
+      "relevance": [
+        "trading",
+        "markets",
+        "us-business"
+      ]
     },
     {
       "id": "schwab-network",
@@ -88,7 +115,19 @@
       "region": "North America",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Schwab Network",
+      "contentFocus": [
+        "financial-news"
+      ],
+      "regionsCovered": [
+        "us"
+      ],
+      "relevance": [
+        "trading",
+        "markets",
+        "us-business"
+      ]
     },
     {
       "id": "cnbc-tv18",
@@ -112,7 +151,14 @@
       "region": "South Asia",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "CNBC-TV18 (Network18)",
+      "contentFocus": [
+        "financial-news"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "ndtv-profit",
@@ -134,7 +180,14 @@
       "country": "IN",
       "countryName": "India",
       "region": "South Asia",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "NDTV",
+      "contentFocus": [
+        "financial-news"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "tradertv-live",
@@ -156,7 +209,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "TraderTV",
+      "contentFocus": [
+        "financial-news"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "et-now",
@@ -178,7 +238,14 @@
       "country": "IN",
       "countryName": "India",
       "region": "South Asia",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "ET Now",
+      "contentFocus": [
+        "financial-news"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "bloomberg-europe",
@@ -203,7 +270,14 @@
       "region": "Western Europe",
       "broadcastType": "continuous",
       "recommended": true,
-      "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate live playback, editorial or specialist relevance and regional coverage."
+      "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate live playback, editorial or specialist relevance and regional coverage.",
+      "broadcaster": "Bloomberg",
+      "contentFocus": [
+        "financial-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "bloomberg-us",
@@ -222,7 +296,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "restricted"
+      "broadcastType": "restricted",
+      "broadcaster": "Bloomberg Television US",
+      "contentFocus": [
+        "financial-news"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "bloomberg-asia",
@@ -247,7 +328,14 @@
       "region": "International",
       "broadcastType": "continuous",
       "recommended": true,
-      "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate live playback, editorial or specialist relevance and regional coverage."
+      "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate live playback, editorial or specialist relevance and regional coverage.",
+      "broadcaster": "Bloomberg",
+      "contentFocus": [
+        "financial-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "cnbc-us",
@@ -266,7 +354,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "restricted"
+      "broadcastType": "restricted",
+      "broadcaster": "CNBC US",
+      "contentFocus": [
+        "financial-news"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "cnbc-europe",
@@ -285,7 +380,14 @@
       "country": "INT",
       "countryName": "International",
       "region": "International",
-      "broadcastType": "restricted"
+      "broadcastType": "restricted",
+      "broadcaster": "CNBC Europe",
+      "contentFocus": [
+        "financial-news"
+      ],
+      "regionsCovered": [
+        "global"
+      ]
     },
     {
       "id": "cnbc-asia",
@@ -304,7 +406,14 @@
       "country": "INT",
       "countryName": "International",
       "region": "International",
-      "broadcastType": "restricted"
+      "broadcastType": "restricted",
+      "broadcaster": "CNBC Asia",
+      "contentFocus": [
+        "financial-news"
+      ],
+      "regionsCovered": [
+        "global"
+      ]
     },
     {
       "id": "fox-business",
@@ -323,7 +432,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "restricted"
+      "broadcastType": "restricted",
+      "broadcaster": "Fox Business",
+      "contentFocus": [
+        "financial-news"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "bnn-bloomberg",
@@ -342,7 +458,14 @@
       "country": "CA",
       "countryName": "Canada",
       "region": "North America",
-      "broadcastType": "restricted"
+      "broadcastType": "restricted",
+      "broadcaster": "BNN Bloomberg",
+      "contentFocus": [
+        "financial-news"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "sky-news",
@@ -366,7 +489,19 @@
       "region": "United Kingdom and Ireland",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Sky",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "uk",
+        "global"
+      ],
+      "relevance": [
+        "uk-news",
+        "breaking-news"
+      ]
     },
     {
       "id": "bbc-news",
@@ -390,7 +525,20 @@
       "region": "United Kingdom and Ireland",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "BBC",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "uk",
+        "global"
+      ],
+      "relevance": [
+        "uk-news",
+        "breaking-news",
+        "global-news"
+      ]
     },
     {
       "id": "gb-news",
@@ -413,7 +561,14 @@
       "region": "United Kingdom and Ireland",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "GB News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "uk"
+      ]
     },
     {
       "id": "euronews",
@@ -437,7 +592,15 @@
       "region": "Western Europe",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Euronews",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe",
+        "global"
+      ]
     },
     {
       "id": "dw-news",
@@ -461,7 +624,19 @@
       "region": "Western Europe",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "DW News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "global",
+        "europe"
+      ],
+      "relevance": [
+        "global-news",
+        "europe"
+      ]
     },
     {
       "id": "france-24",
@@ -485,7 +660,19 @@
       "region": "Western Europe",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "France 24",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "global",
+        "europe"
+      ],
+      "relevance": [
+        "global-news",
+        "europe"
+      ]
     },
     {
       "id": "abc-news-live",
@@ -508,7 +695,18 @@
       "region": "North America",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "ABC News (US)",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "us"
+      ],
+      "relevance": [
+        "us-news",
+        "breaking-news"
+      ]
     },
     {
       "id": "nbc-news-now",
@@ -531,7 +729,14 @@
       "region": "North America",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "NBC News NOW",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "cbs-news",
@@ -555,7 +760,14 @@
       "region": "North America",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "CBS News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "livenow-fox",
@@ -579,7 +791,14 @@
       "region": "North America",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "LiveNOW from FOX",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "cbc-news",
@@ -602,7 +821,14 @@
       "region": "North America",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "CBC News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "cnn",
@@ -621,7 +847,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "restricted"
+      "broadcastType": "restricted",
+      "broadcaster": "CNN",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "fox-news",
@@ -640,7 +873,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "restricted"
+      "broadcastType": "restricted",
+      "broadcaster": "Fox News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "ms-now",
@@ -659,7 +899,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "restricted"
+      "broadcastType": "restricted",
+      "broadcaster": "MS NOW",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "cna",
@@ -683,7 +930,17 @@
       "region": "Southeast Asia",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Mediacorp CNA",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ],
+      "relevance": [
+        "asia-news"
+      ]
     },
     {
       "id": "nhk-world",
@@ -707,7 +964,18 @@
       "region": "Japan and South Korea",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "NHK WORLD-JAPAN",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia",
+        "global"
+      ],
+      "relevance": [
+        "asia-news"
+      ]
     },
     {
       "id": "abc-australia",
@@ -731,7 +999,14 @@
       "region": "Australia and New Zealand",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Australian Broadcasting Corporation",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "oceania"
+      ]
     },
     {
       "id": "cgtn",
@@ -753,7 +1028,14 @@
       "country": "CN",
       "countryName": "China",
       "region": "China, Hong Kong and Taiwan",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "CGTN",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "sky-news-australia",
@@ -772,7 +1054,14 @@
       "country": "AU",
       "countryName": "Australia",
       "region": "Australia and New Zealand",
-      "broadcastType": "unavailable"
+      "broadcastType": "unavailable",
+      "broadcaster": "Sky News Australia / News24",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "oceania"
+      ]
     },
     {
       "id": "al-jazeera",
@@ -796,7 +1085,20 @@
       "region": "Middle East",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Al Jazeera",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "global",
+        "mena"
+      ],
+      "relevance": [
+        "breaking-news",
+        "global-news",
+        "mena"
+      ]
     },
     {
       "id": "trt-world",
@@ -820,7 +1122,19 @@
       "region": "Middle East",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "TRT World",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "global",
+        "mena"
+      ],
+      "relevance": [
+        "global-news",
+        "mena"
+      ]
     },
     {
       "id": "wion",
@@ -844,7 +1158,15 @@
       "region": "South Asia",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "WION",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "south-asia",
+        "global"
+      ]
     },
     {
       "id": "i24news",
@@ -868,7 +1190,14 @@
       "region": "Middle East",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "i24NEWS",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "federal-reserve",
@@ -889,7 +1218,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Federal Reserve",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "ecb",
@@ -910,7 +1246,14 @@
       "country": "DE",
       "countryName": "Germany",
       "region": "Western Europe",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "European Central Bank",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "bank-of-england",
@@ -931,7 +1274,14 @@
       "country": "GB",
       "countryName": "United Kingdom",
       "region": "United Kingdom and Ireland",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Bank of England",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "uk"
+      ]
     },
     {
       "id": "bank-of-japan",
@@ -950,7 +1300,14 @@
       "country": "JP",
       "countryName": "Japan",
       "region": "Japan and South Korea",
-      "broadcastType": "unavailable"
+      "broadcastType": "unavailable",
+      "broadcaster": "Bank of Japan",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "white-house",
@@ -971,7 +1328,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "White House",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "uk-parliament",
@@ -993,7 +1357,14 @@
       "country": "GB",
       "countryName": "United Kingdom",
       "region": "United Kingdom and Ireland",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "UK Parliament",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "uk"
+      ]
     },
     {
       "id": "european-parliament",
@@ -1014,7 +1385,14 @@
       "country": "BE",
       "countryName": "Belgium",
       "region": "Western Europe",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "European Parliament",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "united-nations",
@@ -1035,7 +1413,14 @@
       "country": "US",
       "countryName": "International",
       "region": "International",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "United Nations",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "global"
+      ]
     },
     {
       "id": "opec",
@@ -1056,7 +1441,14 @@
       "country": "AT",
       "countryName": "Austria",
       "region": "Western Europe",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "OPEC Secretariat",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "times-now",
@@ -1078,7 +1470,14 @@
       "country": "IN",
       "countryName": "India",
       "region": "South Asia",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Times Now",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "cnn-news18",
@@ -1100,7 +1499,14 @@
       "country": "IN",
       "countryName": "India",
       "region": "South Asia",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "CNN-News18 (Network18)",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "republic-world",
@@ -1122,7 +1528,14 @@
       "country": "IN",
       "countryName": "India",
       "region": "South Asia",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Republic World",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "mirror-now",
@@ -1144,7 +1557,14 @@
       "country": "IN",
       "countryName": "India",
       "region": "South Asia",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Mirror Now",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "india-today",
@@ -1168,7 +1588,17 @@
       "region": "South Asia",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "India Today",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ],
+      "relevance": [
+        "south-asia-news"
+      ]
     },
     {
       "id": "ndtv-24x7",
@@ -1192,7 +1622,14 @@
       "region": "South Asia",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "NDTV",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "arirang-news",
@@ -1214,7 +1651,14 @@
       "country": "KR",
       "countryName": "South Korea",
       "region": "Japan and South Korea",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Arirang News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "channels-tv",
@@ -1238,7 +1682,14 @@
       "region": "Sub-Saharan Africa",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial relevance and Nigerian/S African regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Channels TV Nigeria",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "africa"
+      ]
     },
     {
       "id": "arise-news",
@@ -1260,7 +1711,14 @@
       "country": "NG",
       "countryName": "Nigeria",
       "region": "Sub-Saharan Africa",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Arise News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "africa"
+      ]
     },
     {
       "id": "tvc-news-nigeria",
@@ -1282,7 +1740,14 @@
       "country": "NG",
       "countryName": "Nigeria",
       "region": "Sub-Saharan Africa",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "TVC News Nigeria",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "africa"
+      ]
     },
     {
       "id": "africanews",
@@ -1306,7 +1771,17 @@
       "region": "International",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Africanews",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "africa"
+      ],
+      "relevance": [
+        "africa-news"
+      ]
     },
     {
       "id": "al-arabiya",
@@ -1328,7 +1803,14 @@
       "country": "AE",
       "countryName": "United Arab Emirates",
       "region": "Middle East",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Al Arabiya",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "tagesschau24",
@@ -1350,7 +1832,14 @@
       "country": "DE",
       "countryName": "Germany",
       "region": "Western Europe",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "tagesschau24",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "pbs-newshour-live",
@@ -1372,7 +1861,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "PBS NewsHour Live Events",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "fox-weather",
@@ -1396,7 +1892,19 @@
       "region": "North America",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "FOX Weather",
+      "contentFocus": [
+        "weather"
+      ],
+      "regionsCovered": [
+        "us"
+      ],
+      "relevance": [
+        "weather",
+        "severe-weather",
+        "us-weather"
+      ]
     },
     {
       "id": "weathernation",
@@ -1418,7 +1926,18 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "WeatherNation",
+      "contentFocus": [
+        "weather"
+      ],
+      "regionsCovered": [
+        "us"
+      ],
+      "relevance": [
+        "weather",
+        "us-weather"
+      ]
     },
     {
       "id": "nasa-live",
@@ -1442,7 +1961,14 @@
       "region": "North America",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "NASA",
+      "contentFocus": [
+        "science-space"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "nasa-spaceflight",
@@ -1464,7 +1990,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "NASASpaceflight Space Coast",
+      "contentFocus": [
+        "science-space"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "spacex-events",
@@ -1486,7 +2019,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "SpaceX Launch Events",
+      "contentFocus": [
+        "science-space"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "esa-events",
@@ -1508,7 +2048,14 @@
       "country": "INT",
       "countryName": "International",
       "region": "International",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "European Space Agency Events",
+      "contentFocus": [
+        "science-space"
+      ],
+      "regionsCovered": [
+        "global"
+      ]
     },
     {
       "id": "travel-channel-live",
@@ -1530,7 +2077,14 @@
       "country": "INT",
       "countryName": "International",
       "region": "International",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Travel Channel",
+      "contentFocus": [
+        "travel-aviation"
+      ],
+      "regionsCovered": [
+        "global"
+      ]
     },
     {
       "id": "earthcam-times-square",
@@ -1554,7 +2108,14 @@
       "region": "North America",
       "broadcastType": "continuous",
       "recommended": true,
-      "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate live playback, editorial or specialist relevance and regional coverage."
+      "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate live playback, editorial or specialist relevance and regional coverage.",
+      "broadcaster": "EarthCam Times Square",
+      "contentFocus": [
+        "travel-aviation"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "flightradar24-lhr",
@@ -1576,7 +2137,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "LHR Airport — Flightradar24",
+      "contentFocus": [
+        "travel-aviation"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "food-network-live",
@@ -1598,7 +2166,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Food Network",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "qvc-uk",
@@ -1622,7 +2197,14 @@
       "region": "United Kingdom and Ireland",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "QVC UK",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "uk"
+      ]
     },
     {
       "id": "qvc-us",
@@ -1644,7 +2226,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "QVC US",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "hsn-live",
@@ -1666,7 +2255,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "HSN",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "apple-events",
@@ -1688,7 +2284,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Apple Events",
+      "contentFocus": [
+        "technology-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "microsoft-events",
@@ -1710,7 +2313,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Microsoft Events",
+      "contentFocus": [
+        "technology-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "google-events",
@@ -1732,7 +2342,14 @@
       "country": "US",
       "countryName": "United States",
       "region": "North America",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Google Events",
+      "contentFocus": [
+        "technology-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "ae-alarabiyabusiness",
@@ -1756,7 +2373,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled direct-HLS endpoint selected for better large-wall reliability; browser CORS and adaptive playlist structure verified.",
       "sourceNote": "Official broadcaster-controlled HLS endpoint; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Al Arabiya Business",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "ae-cnbcarabia",
@@ -1781,7 +2405,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: عربية البث المباشر CNBC - CNBC Arabia Live.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q4115920",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "CNBC Arabia",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "ae-alhadath",
@@ -1806,7 +2437,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: البث المباشر لقناة الحدث AlHadath Live Stream.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q12190107",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Al Hadath",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "ae-almashhad",
@@ -1831,7 +2469,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: بث مباشر | آخر الأخبار وأفضل البرامج من قناة \"المشهد\" التلفزيونية.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q125496844",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Al Mashhad",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "ar-rava",
@@ -1856,7 +2501,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q141979476",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Rava Bursátil",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "ar-a24",
@@ -1881,7 +2533,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 🟥 A24 EN VIVO | Noticias de Argentina y el mundo las 24 horas.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q4749624",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "A24",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "ar-argentina12",
@@ -1906,7 +2565,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 🔴 ARGENTINA|12 EN VIVO.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q97369452",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Argentina 12",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "ar-canalciudad",
@@ -1931,7 +2597,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Canal de la Ciudad en VIVO.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q5770754",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Canal de la Ciudad",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "az-tvmusavat",
@@ -1956,7 +2629,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q12847974",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Tv Musavat",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "az-aztv",
@@ -1981,7 +2661,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: TƏCİLİ! Moskvaya AĞILASIĞMAZ HÜCUM: 24 saatda 500-dən çox PUA ATILDI - Rusiyada NƏ BAŞ VERİR?.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q616799",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "AZTV",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "az-bakutv",
@@ -2006,7 +2693,14 @@
       "notes": "Official broadcaster-controlled direct-HLS endpoint selected for better large-wall reliability; browser CORS and adaptive playlist structure verified.",
       "sourceNote": "Official broadcaster-controlled HLS endpoint; no DRM, subscription, or geographical restriction bypass.",
       "wikidata": "Q119252675",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Baku",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "bd-atnnews",
@@ -2031,7 +2725,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Live🔴 | ATN News Live Stream | এটিএন নিউজ লাইভ | ATN News Live | Live News Update | Live Streaming.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q4654772",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "ATN News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "bd-channel24",
@@ -2056,7 +2757,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Channel 24 Live | সরাসরি চ্যানেল ২৪ | Live TV | Live Streaming | Channel 24.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q13057879",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Channel 24",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "bd-bangladeshtelevision",
@@ -2081,7 +2789,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q3348663",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Bangladesh",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "br-bandjornalismo",
@@ -2106,7 +2821,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q137910166",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Band Jornalismo",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "br-cnnbrasil",
@@ -2131,7 +2853,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: AO VIVO: TRABUCO HERDA UMA CONTA QUE LULA NÃO QUER ENFRENTAR | WW.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q61037218",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "CNN Brasil",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "br-canalgov",
@@ -2156,7 +2885,14 @@
       "notes": "Official broadcaster-controlled direct-HLS endpoint selected for better large-wall reliability; browser CORS and adaptive playlist structure verified.",
       "sourceNote": "Official broadcaster-controlled HLS endpoint; no DRM, subscription, or geographical restriction bypass.",
       "wikidata": "Q120762994",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Canal Gov",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "br-riotvcamara",
@@ -2181,7 +2917,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: RIO TV CÂMARA AO VIVO.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q131721910",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Rio TV Câmara",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "ca-theweathernetwork",
@@ -2207,7 +2950,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Watch The Weather Network Live: Stay updated on national weather stories and local forecasts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q664520",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "The Weather Network",
+      "contentFocus": [
+        "weather"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "cl-24horas",
@@ -2232,7 +2982,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: NOTICIAS EN VIVO | 24 Horas Central - Jueves 3 de diciembre 2026.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q2935885",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "24 Horas (TVN)",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "cl-biobio",
@@ -2257,7 +3014,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 🔴 En vivo | Radiograma Vespertino | Jueves 3 de diciembre de 2026.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q6096198",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "BioBioChile",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "cl-camara",
@@ -2282,7 +3046,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q2119518",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Cámara de Diputados de Chile",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "cl-senado",
@@ -2307,7 +3078,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Televisión del Senado.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q2119458",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Senado de Chile",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "cn-cgtneurope",
@@ -2332,7 +3110,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: LIVE: Nvidia share price as CEO Huang speaks to US Senate committee.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q97238770",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "CGTN Europe",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "co-eltiempo",
@@ -2357,7 +3142,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: #Citynoticias8PM 3 de diciembre: Cae padrastro del niño dejado sin vida en Meissen | EL TIEMPO.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q1324658",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "El Tiempo",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "co-ntn24",
@@ -2382,7 +3174,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: SEÑAL EN VIVO DE NTN24, EL CANAL DE LAS AMÉRICAS.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q7068596",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "NTN24",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "co-caracoltv",
@@ -2407,7 +3206,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Caracol Televisión EN VIVO 🔴 – Señal digital.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q1035332",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Caracol Televisión",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "co-citytv",
@@ -2432,7 +3238,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 🔴 CityTv en vivo | Transmisión 24/7.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q4144940",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Citytv",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "de-dwespanol",
@@ -2457,7 +3270,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 🔴 DW Español | En vivo.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q3384036",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "DW",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "de-dw",
@@ -2482,7 +3302,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: DW на русском 24/7.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q153770",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "DW",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "de-sat1",
@@ -2507,7 +3334,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 24/7 DER SAT.1 CHECK: Urlaub, Kreuzfahrt & Fertiggerichte! | Livestream.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q313332",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "SAT.1",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "de-tvberlin",
@@ -2532,7 +3366,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: tv.berlin LIVE.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q1714624",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "tvberlin",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "eg-alqahera",
@@ -2557,7 +3398,15 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: القاهرة الإخبارية بث مباشر | AlQahera News Live Stream.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q114785261",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Al Qahera News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena",
+        "africa"
+      ]
     },
     {
       "id": "eg-alghad",
@@ -2582,7 +3431,15 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: وفاة طفل غرقا في غزة.. وترمب يتيح لسوريا تلقي مساعدات عسكرية| قناة الغد| البث المباشر.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q16126159",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Alghad",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena",
+        "africa"
+      ]
     },
     {
       "id": "eg-koraplus",
@@ -2607,7 +3464,15 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q132058274",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "kora plus",
+      "contentFocus": [
+        "sports-events"
+      ],
+      "regionsCovered": [
+        "mena",
+        "africa"
+      ]
     },
     {
       "id": "eg-alkaherawalnas",
@@ -2632,7 +3497,15 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: القاهرة والناس 2 بث مباشر - alkaherawalnas 2 live.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q3546991",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "القاهرة والناس",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "mena",
+        "africa"
+      ]
     },
     {
       "id": "es-elpais",
@@ -2658,7 +3531,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: EN VIVO | EDMUNDO GONZÁLEZ regresa a VENEZUELA del exilio en ESPAÑA | EL PAÍS.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q50009",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "EL PAÍS",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "es-3cat324",
@@ -2682,7 +3562,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 🔴 EN DIRECTE | El temps a Catalunya | Càmeres de 3CatInfo.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "3Cat Notícies (324)",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "es-tvg",
@@ -2707,7 +3594,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: EN DIRECTO TVG 🔴📺 Televisión de Galicia 24/7.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q1814720",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "CRTVG",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "es-canalsur",
@@ -2732,7 +3626,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Canal Sur Andalucía.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q2712921",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Canal Sur",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "fr-bsmart",
@@ -2757,7 +3658,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: B SMART - En direct.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q99205506",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "B SMART",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "fr-bfmtv",
@@ -2782,7 +3690,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 🟡 Affaire Nvidia: l'audition de son PDG Jensen Huang au Congrès américain #BFM2.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q517444",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "BFMTV",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "fr-assemblee",
@@ -2806,7 +3721,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Assemblée nationale",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "gb-express",
@@ -2830,7 +3752,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Daily Express",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "uk"
+      ]
     },
     {
       "id": "gb-manchestereveningnews",
@@ -2855,7 +3784,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q3070672",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Manchester Evening News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "uk"
+      ]
     },
     {
       "id": "gr-open",
@@ -2880,7 +3816,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q19571549",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "OPEN",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "gr-enachannelgreece",
@@ -2905,7 +3848,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q22026457",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "ENA CHANNEL GREECE",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "hk-nownews",
@@ -2930,7 +3880,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q10883984",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Now 新聞",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "hk-cablenews",
@@ -2954,7 +3911,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "有線新聞 Cable News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "id-cnnid",
@@ -2979,7 +3943,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: LIVE STREAMING 24 JAM CNN INDONESIA.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q18148009",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "CNN Indonesia",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "id-kompastv",
@@ -3004,7 +3975,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 🔴LIVE DELAY - Kesaksian Dosen hingga Kepala Perpustakaan UGM di Sidang Tifa, Kasus Ijazah Jokowi.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q6428601",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "KompasTV",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "il-i24he",
@@ -3029,7 +4007,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: שידורי הבוקר של i24NEWS 03-12-26.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q136932915",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "i24NEWS עברית",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "il-c14",
@@ -3054,7 +4039,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: עכשיו 14 I הצטרפו לשידור.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q16341431",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "ערוץ 14",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "in-theeconomictimes",
@@ -3079,7 +4071,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Trump LIVE | POTUS signs landmark energy permitting bill into law.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q1954757",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "The Economic Times",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "in-cnbcawaaz",
@@ -3104,7 +4103,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Stock Market Updates Live: आज कहां करें इन्वेस्ट | RBI MPC Meeting | Repo Rate | 4th December 2026.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q5013075",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "CNBC Awaaz",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "in-zeebusiness",
@@ -3129,7 +4135,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: First Trade 4th December 2026: Zee Business Live | Share Market Live Updates | Stock Market News.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q8068393",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Zee Business",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "in-ani",
@@ -3154,7 +4167,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: WATCH LIVE: President Trump Delivers Remarks at National Christmas Tree Lighting Ceremony.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q2613165",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "ANI News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "it-euronewsit",
@@ -3179,7 +4199,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Euronews in diretta.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q8478",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Euronews",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "it-camera",
@@ -3204,7 +4231,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Canale con sottotitoli automatici HD.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q841424",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Camera dei Deputati",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "it-senato",
@@ -3229,7 +4263,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: SENATO 2.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q3955188",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Senato della Repubblica",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "it-rai",
@@ -3254,7 +4295,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q19616",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Rai",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "jp-ann",
@@ -3279,7 +4327,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 【国会ライブ】参議院 消費税・支援金法案に関する特別委員会【LIVE】(2026年12月4日) ANN/テレ朝.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q843772",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "ANNnewsCH",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "jp-fnn",
@@ -3304,7 +4359,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 【イッキ見】最新ニュース 12月4日朝〈FNNプライムオンライン〉.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q124919956",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "FNNプライムオンライン",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "jp-abctv",
@@ -3328,7 +4390,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 【LIVE】関西のニュースを24時間配信 ～KansaiNews24～ 【ABCテレビニュース】.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "ABC TV News (Osaka)",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "jp-chukyo",
@@ -3352,7 +4421,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 【ライブ配信】中部国際空港（セントレア）・国際線（CHUBU CENTRAIR International Airport）#空港 #LIVEカメラ #中京テレビLIVE.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Chukyo TV News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "ke-k24",
@@ -3377,7 +4453,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: CATCH K24TV LIVE.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "K24",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "africa"
+      ]
     },
     {
       "id": "ke-ktn",
@@ -3402,7 +4485,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: KTN Kenya | Live.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "KTN News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "africa"
+      ]
     },
     {
       "id": "ke-parliament",
@@ -3426,7 +4516,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Parliament of Kenya",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "africa"
+      ]
     },
     {
       "id": "ke-kbc",
@@ -3452,7 +4549,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q6392548",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "KBC Channel 1",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "africa"
+      ]
     },
     {
       "id": "kr-edaily",
@@ -3476,7 +4580,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: [LIVE🔴] 믿을 수 있는 경제방송 이데일리TV.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Edaily",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "kr-wowtv",
@@ -3500,7 +4611,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: AI·양자컴 '이중 보안위협' 쇼크…가상자산 관련주 '불똥' #보안주강세 #반도체전망 #마이크론.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Korea Economic",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "kr-mtn",
@@ -3524,7 +4642,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: [LIVE] 부자되는 좋은습관 MTN 머니투데이방송 (뉴스&증권 경제방송).",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "MTN Money Today",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "kr-mbn-economy",
@@ -3548,7 +4673,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: [라이브] 대한민국 대표 재테크 채널 매일경제TV.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Maeil Business",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "kz-24kz",
@@ -3574,7 +4706,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 24KZ LIVE.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q4030316",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "24KZ",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "kz-qazsporttvtv",
@@ -3600,7 +4739,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q15779281",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "QAZSPORT",
+      "contentFocus": [
+        "sports-events"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "kz-qazaqstantv",
@@ -3625,7 +4771,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: QAZAQSTAN TV. LIVE (INTERNATIONAL).",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q1388078",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Qazaqstan",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "ma-m24tv",
@@ -3651,7 +4804,15 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Diffusion en direct de M24TV.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q110741266",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "M24TV",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena",
+        "africa"
+      ]
     },
     {
       "id": "mx-aristegui",
@@ -3676,7 +4837,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q61998946",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Aristegui Noticias",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "mx-aztecanoticias",
@@ -3700,7 +4868,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Azteca Noticias EN VIVO | Infórmate de los hechos más relevantes de este 02 de diciembre de 2026.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Azteca Noticias",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "mx-canalonce",
@@ -3724,7 +4899,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: ¡Canal Once te acompaña en tu día! Disfruta de la mejor programación en vivo.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Canal Once",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "my-awani",
@@ -3749,7 +4931,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: [LANGSUNG] #NiagaAWANI | 4 Disember 2026.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q4264804",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Astro AWANI",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "my-beritartm",
@@ -3774,7 +4963,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: BERITA RTM [ LANGSUNG ].",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q96679596",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Berita RTM",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "my-suriamalaysia",
@@ -3799,7 +4995,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: SURIA FM-LIVE Radio 📻 Lagu-Lagu Hits Dahulu Hingga Yang Terkini 🎶🎤🎸.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q7646260",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Suria Malaysia",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "ng-ntalive",
@@ -3823,7 +5026,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: NTA Live.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "NTA",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "africa"
+      ]
     },
     {
       "id": "ng-ait",
@@ -3848,7 +5058,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: AITLIVE STREAM | 3RD DECEMBER 2026 | AIT LIVE.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q979027",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Africa Independent",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "africa"
+      ]
     },
     {
       "id": "ng-nta",
@@ -3872,7 +5089,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: NTA Network.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "NTA Network",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "africa"
+      ]
     },
     {
       "id": "ni-canal4nicaragua",
@@ -3897,7 +5121,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: JUEGO INAUGURAL 🔥 - Gigantes de Rivas 🆚 Leones de León | 🤩 LA PROFESIONAL 2026-2027 ⚾.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q2935898",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Canal 4 Nicaragua",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "pe-atv",
@@ -3921,7 +5152,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: ALERTA POR LEPTOSPIROSIS: BASURA ACUMULADA AGRAVA RIESGO EN LIMA  - OCURRE AHORA | 03/12/2026.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "ATV Noticias",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "pe-elcomercio",
@@ -3946,7 +5184,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q1324020",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "El Comercio",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "pe-panamericana",
@@ -3971,7 +5216,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q586523",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Panamericana",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "ph-abscbn",
@@ -3997,7 +5249,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Balitapatan | DZMM Teleradyo | (4 December 2026).",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q4261635",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "ABS-CBN News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "ph-dzxlnews",
@@ -4023,7 +5282,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Ang Say ng Taumbayan, Alams Na! | DECEMBER 4, 2026.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q3551666",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "DZXL News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "ph-onesports",
@@ -4049,7 +5315,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: LIVE: VNS vs UP | NEXT LEVEL NLV CUP SEASON 2 | DEC 4, 2026.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q60769590",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "One Sports",
+      "contentFocus": [
+        "sports-events"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "pk-arynews",
@@ -4075,7 +5348,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 🔴 ARY NEWS LIVE | Latest Pakistan News 𝟐𝟒/𝟕 | Headlines - Bulletins - Breaking News - Latest Updates.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q4653979",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "ARY News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "pk-24newshd",
@@ -4100,7 +5380,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q20647024",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "24 News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "pl-tvpworld",
@@ -4127,7 +5414,14 @@
       "wikidata": "Q109637211",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "TVP World",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "pl-tvpinfo",
@@ -4152,7 +5446,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: TVP INFO | OGLĄDAJ NA ŻYWO.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q1724518",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "TVP Info",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "pl-sejm",
@@ -4177,7 +5478,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q98964",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Sejm RP",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "pt-euronewspt",
@@ -4202,7 +5510,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Euronews em direto.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q8478",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Euronews em português",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "py-abctv",
@@ -4226,7 +5541,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "ABC TV Paraguay",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "py-telefuturo",
@@ -4251,7 +5573,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: EL REACT DEL BAILA 2026.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q3140411",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Telefuturo",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "qa-aja",
@@ -4276,7 +5605,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: قناة الجزيرة - البث الحي.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q13477",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Al Jazeera",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "qa-alkass",
@@ -4301,7 +5637,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: البث المباشر لسباق صمله 2026.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q4702673",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Alkass",
+      "contentFocus": [
+        "sports-events"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "qa-qatartv",
@@ -4326,7 +5669,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: #تلفزيون_قطر.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q18643752",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Qatar",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "ro-gandul",
@@ -4351,7 +5701,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q954232",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Gândul",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "ro-romaniatv",
@@ -4376,7 +5733,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: LIVE Romania TV 3 decembrie! Cele mai importante informatii ale zilei le afli de aici!.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q7363432",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Romania",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "ru-euronewsru",
@@ -4401,7 +5765,15 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Прямой эфир Euronews.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q106823021",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Euronews по-русски",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia",
+        "europe"
+      ]
     },
     {
       "id": "ru-currenttime",
@@ -4426,7 +5798,15 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Прямой эфир телеканала Настоящее Время.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q55663942",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Настоящее Время (Current Time)",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia",
+        "europe"
+      ]
     },
     {
       "id": "sa-asharqbusiness",
@@ -4451,7 +5831,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: راديو الشرق مباشر - Radio Asharq Live.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q109299592",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Asharq Bloomberg",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "sa-alekhbariya",
@@ -4476,7 +5863,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: قناة الإخبارية | البث المباشر.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q4703778",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Al Ekhbariya",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "sa-ksasports",
@@ -4500,7 +5894,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: القناة الرياضية السعودية الثالثة ... عيش اللحظة من جديد.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "KSA Sports",
+      "contentFocus": [
+        "sports-events"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "sg-cnainsider",
@@ -4524,7 +5925,14 @@
       "lastVerified": "2026-12-03",
       "notes": "CNA Insider carries occasional live documentaries, explainers and events rather than the continuous CNA television news service. Classified as occasional/scheduled.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Mediacorp CNA",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "sg-mediacorp",
@@ -4548,7 +5956,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: [VIDCAST 24/7!] Real Talk, Local Voices 🎙️💬 | Mediacorp Entertainment.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Mediacorp Entertainment",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "sy-syriatv",
@@ -4573,7 +5988,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: البث المباشر تلفزيون سوريا | Syria TV Live.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q60572782",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Syria",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "sy-syriannewschannel",
@@ -4598,7 +6020,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: الإخبارية السورية - البث المباشر | Alikhbariah - Live Stream.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q11641908",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "قناة الإخبارية السورية",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "th-topnews",
@@ -4622,7 +6051,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Live ภาคเช้า | 04 ธันวาคม 2569.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "TOP NEWS",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "th-thaipbs",
@@ -4647,7 +6083,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q2603792",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Thai PBS",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "tr-apara",
@@ -4672,7 +6115,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: A Para Canlı TV | Ekonomide Neler Oluyor? | #Haberler #Canlı TV İzle.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q110658499",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "A Para",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "tr-bloomberght",
@@ -4697,7 +6147,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Bloomberg HT Canlı Yayın.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q6087645",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Bloomberg HT",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "tr-24tv",
@@ -4722,7 +6179,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 🔴 24 TV Canlı İzle.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q6098008",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "24",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "tr-ahaber",
@@ -4747,7 +6211,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Gemide Mahsur Kalan 10 Denizci 36 Saat Sonra Kurtarıldı! 🔴 #Canlı Yayın ᴴᴰ.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q6089384",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "A Haber",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "tw-ustv",
@@ -4772,7 +6243,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 【@投資看非凡 】 非凡財經節目新聞24小時直播｜台股盤中即時分析｜股市現場｜全球財經世界報導 @ustvbiz.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q7886932",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "USTV 非凡電視",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "tw-57",
@@ -4797,7 +6275,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: EBC 東森財經新聞24小時線上直播｜Taiwan EBC Financial News｜台湾 EBC 金融ニュース｜대만 뉴스 생방송.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q11103579",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "東森財經新聞",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "tw-q15942762",
@@ -4822,7 +6307,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 【@投資看非凡  】非凡財經節目新聞24小時直播｜台股盤中即時分析｜股市現場｜全球財經世界報導 @ustv.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q15942762",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "非凡商業台",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "tw-ctitvnews",
@@ -4847,7 +6339,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 【🔴LIVE直播中】黃仁勳：晶片遭走私流入中國川普喊話國會查無問題就收手｜普發2萬有望?政院擬今日攤牌藍營遭賴輾壓警訊?等她救援?｜劉又嘉/黃韵筑 報新聞 20261204 @中天新聞CtiNews.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q5014664",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "CTITV NEWS",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "tz-itvtanzania",
@@ -4873,7 +6372,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q124391607",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "ITV Tanzania",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "africa"
+      ]
     },
     {
       "id": "ua-obozua",
@@ -4900,7 +6406,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q4329488",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "OBOZ UA",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "ua-united24",
@@ -4928,7 +6441,14 @@
       "wikidata": "Q111841082",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "UNITED24",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "ua-rada",
@@ -4953,7 +6473,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 🔴 РАДА | Пряма трансляція | Головні Новини України | Телемарафон #UAразом.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q7279927",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Телеканал Рада",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "ua-ictv2",
@@ -4978,7 +6505,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: На що здатний той, у кого ворог жорстоко відібрав абсолютно все — СЕРІАЛИ ПРО ВІЙНУ.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q115736277",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "ICTV2",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "us-cnbc",
@@ -5003,7 +6537,14 @@
       "notes": "Official CNBC YouTube channel sometimes carries free live events, but the full CNBC television service is provider-restricted. Classified as occasional rather than continuous.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q1023912",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "CNBC",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "uy-elpaisuy",
@@ -5027,7 +6568,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "El País Uruguay",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "uy-ladiaria",
@@ -5052,7 +6600,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q1292957",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "la diaria",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "uy-parlamento",
@@ -5077,7 +6632,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q1501988",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Parlamento del Uruguay",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "uy-carve",
@@ -5102,7 +6664,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: LIVERPOOL VS PEÑAROL | FINAL (IDA) | LIGA AUF URUGUAYA | Carve Deportiva 1010 AM 03/12.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q16953379",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Carve Deportiva",
+      "contentFocus": [
+        "sports-events"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "ve-telesurenglish",
@@ -5126,7 +6695,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Live streaming TeleSUR English.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "teleSUR",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "ve-laiguanatv",
@@ -5151,7 +6727,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: EN VIVO: Presidenta Delcy Rodríguez ofrece importantes declaraciones al país.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q141914802",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "La Iguana",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "ve-vtv",
@@ -5175,7 +6758,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Mensaje de la Presidenta Delcy Rodríguez a la nación.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "VTV",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "vn-antv",
@@ -5199,7 +6789,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: Giang hồ mạng Sơn Mặt Quỷ, Hiệp đen - quyền lực ảo, tội phạm thật | Hành trình phá án | ANTV.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "ANTV",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "vn-thanhnien",
@@ -5224,7 +6821,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q7710368",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Báo Thanh Niên",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "vn-htvthethao",
@@ -5249,7 +6853,14 @@
       "notes": "Official YouTube channel; independently resolved as an embeddable live broadcast on 2026-12-03. Resolved title: 🔴TRỰC TIẾP: XE ĐẠP ĐỊA HÌNH | ĐHTT TOÀN QUỐC LẦN THỨ X - 2026 | SÁNG 04/12.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q16480856",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "HTV Thể Thao",
+      "contentFocus": [
+        "sports-events"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "vn-htvnews",
@@ -5273,7 +6884,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "HTV Tin Tức",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "za-cnbcafrica",
@@ -5300,7 +6918,14 @@
       "wikidata": "Q4259574",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "CNBC Africa",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "africa"
+      ]
     },
     {
       "id": "za-parliament",
@@ -5325,7 +6950,14 @@
       "notes": "Official YouTube channel; no embeddable live broadcast was active at validation time. The dynamic live endpoint is retained so the tile can recover when broadcasting starts.",
       "sourceNote": "Official broadcaster/publisher YouTube channel using YouTube’s supported live endpoint and official iframe embedding; no stream copying, DRM bypass, or subscription bypass.",
       "wikidata": "Q2185780",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Parliament of South Africa",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "africa"
+      ]
     },
     {
       "id": "afghanistan-international",
@@ -5350,7 +6982,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official Afghanistan International fixed-format HLS stream; browser CORS verified. The source does not expose an adaptive master playlist in the indexed endpoint.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Afghanistan International",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "uk"
+      ]
     },
     {
       "id": "asharq-news",
@@ -5374,7 +7013,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Asharq News",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "sky-news-arabia",
@@ -5398,7 +7044,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Sky News Arabia",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "cctv-plus-1",
@@ -5422,7 +7075,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "CCTV+ 1",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "cgtn-arabic",
@@ -5446,7 +7106,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "CGTN",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "cgtn-spanish",
@@ -5470,7 +7137,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "CGTN",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "cgtn-french",
@@ -5494,7 +7168,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "CGTN",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "cgtn-russian",
@@ -5518,7 +7199,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "CGTN",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "cgtn-documentary",
@@ -5542,7 +7230,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "CGTN Documentary",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "al-arabiya-programs",
@@ -5566,7 +7261,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Al Arabiya Programs",
+      "contentFocus": [
+        "consumer-entertainment"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "rudaw-tv",
@@ -5590,7 +7292,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Rudaw",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "channel8-iraq",
@@ -5616,7 +7325,14 @@
       "lastVerified": "2026-12-03",
       "notes": "The indexed official HLS endpoint was technically reachable but did not advance and showed a reconnecting/offline state during genuine browser playback validation on 2026-12-03. Retained as an unverified research entry rather than presented as working.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "unavailable"
+      "broadcastType": "unavailable",
+      "broadcaster": "Channel8 Iraq",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "prag-news",
@@ -5640,7 +7356,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Prag News",
+      "contentFocus": [
+        "general-news"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "sansad-tv-2",
@@ -5665,7 +7388,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "frequent"
+      "broadcastType": "frequent",
+      "broadcaster": "Sansad TV 2",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "south-asia"
+      ]
     },
     {
       "id": "ktv-korea",
@@ -5689,7 +7419,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "KTV Korea",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "ard-alpha",
@@ -5713,7 +7450,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "ARD-alpha",
+      "contentFocus": [
+        "science-space"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "lotte-home-shopping",
@@ -5737,7 +7481,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Lotte Home Shopping",
+      "contentFocus": [
+        "shopping"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "tjk-tv",
@@ -5761,7 +7512,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official Turkish Jockey Club HLS playlists were HTTP-accessible, but the stream failed to advance and remained reconnecting in a genuine 49-channel browser wall on 2026-12-04. Retained as a research entry rather than presented as working.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "unavailable"
+      "broadcastType": "unavailable",
+      "broadcaster": "TJK",
+      "contentFocus": [
+        "sports-events"
+      ],
+      "regionsCovered": [
+        "mena"
+      ]
     },
     {
       "id": "ebs-1tv",
@@ -5785,7 +7543,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "EBS 1TV",
+      "contentFocus": [
+        "science-space"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "tv-buap",
@@ -5809,7 +7574,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "TV BUAP",
+      "contentFocus": [
+        "science-space"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "ecovision",
@@ -5833,7 +7605,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Ecovision",
+      "contentFocus": [
+        "weather"
+      ],
+      "regionsCovered": [
+        "latam"
+      ]
     },
     {
       "id": "tweede-kamer-actualiteiten",
@@ -5857,7 +7636,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official parliamentary HLS endpoint is accessible, but the browser-validated tile showed no advancing video outside active proceedings. Treat as an occasional institutional source, not continuous television.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Tweede Kamer Actualiteiten",
+      "contentFocus": [
+        "government-centralbanks"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "bloomberg-australia",
@@ -5881,7 +7667,14 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Bloomberg",
+      "contentFocus": [
+        "financial-news"
+      ],
+      "regionsCovered": [
+        "oceania"
+      ]
     },
     {
       "id": "bloomberg-originals",
@@ -5905,7 +7698,15 @@
       "lastVerified": "2026-12-03",
       "notes": "Official broadcaster-controlled HLS endpoint; HTTP playlist, browser CORS permission, and H.264/AAC playlist structure were verified before inclusion. Browser playback is separately exercised in dense-wall measurements.",
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Bloomberg",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "global",
+        "us"
+      ]
     },
     {
       "id": "bloomberg-quicktake",
@@ -5931,7 +7732,15 @@
       "sourceNote": "Official broadcaster/public-service HLS endpoint on broadcaster-controlled infrastructure; no DRM, subscription, or geographical restriction bypass.",
       "recommended": true,
       "recommendationNote": "Included in the curated predominantly English-language global awareness collection because it combines legitimate continuous live playback, editorial or specialist relevance and regional coverage.",
-      "broadcastType": "continuous"
+      "broadcastType": "continuous",
+      "broadcaster": "Bloomberg",
+      "contentFocus": [
+        "business-industry"
+      ],
+      "regionsCovered": [
+        "global",
+        "us"
+      ]
     },
     {
       "id": "reuters-live",
@@ -5959,7 +7768,15 @@
       "notes": "News agency live events, breaking-news briefings and institutional interviews. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Reuters",
+      "contentFocus": [
+        "general-news",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "uk"
+      ]
     },
     {
       "id": "associated-press-live",
@@ -5987,7 +7804,15 @@
       "notes": "Associated Press live events, briefings and breaking-news coverage. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Associated Press",
+      "contentFocus": [
+        "general-news",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "afp-live",
@@ -6015,7 +7840,15 @@
       "notes": "Agence France-Presse live events and news coverage. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "AFP News Agency",
+      "contentFocus": [
+        "general-news",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "financial-times-live",
@@ -6043,7 +7876,15 @@
       "notes": "Financial Times live interviews, conferences and market analysis. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Financial Times",
+      "contentFocus": [
+        "financial-news",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "uk"
+      ]
     },
     {
       "id": "economist-live",
@@ -6072,7 +7913,15 @@
       "notes": "Economist live discussions and occasional event coverage. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "The Economist",
+      "contentFocus": [
+        "financial-news",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "uk"
+      ]
     },
     {
       "id": "wsj-live",
@@ -6100,7 +7949,15 @@
       "notes": "Wall Street Journal live interviews, conferences and market coverage. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Wall Street Journal",
+      "contentFocus": [
+        "financial-news",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "world-economic-forum",
@@ -6131,7 +7988,15 @@
       "recommendedForFallback": true,
       "broadcastType": "occasional",
       "recommended": true,
-      "recommendationNote": "Recommended institutional event tile for major WEF sessions; use the preset fallback when no live broadcast is active."
+      "recommendationNote": "Recommended institutional event tile for major WEF sessions; use the preset fallback when no live broadcast is active.",
+      "broadcaster": "World Economic Forum",
+      "contentFocus": [
+        "government-centralbanks",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "imf-live",
@@ -6162,7 +8027,15 @@
       "recommendedForFallback": true,
       "broadcastType": "occasional",
       "recommended": true,
-      "recommendationNote": "Recommended institutional event tile; use the preset fallback when no IMF live broadcast is active."
+      "recommendationNote": "Recommended institutional event tile; use the preset fallback when no IMF live broadcast is active.",
+      "broadcaster": "International Monetary Fund",
+      "contentFocus": [
+        "government-centralbanks",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "global"
+      ]
     },
     {
       "id": "world-bank-live",
@@ -6193,7 +8066,15 @@
       "recommendedForFallback": true,
       "broadcastType": "occasional",
       "recommended": true,
-      "recommendationNote": "Recommended institutional event tile; use the preset fallback when no World Bank live broadcast is active."
+      "recommendationNote": "Recommended institutional event tile; use the preset fallback when no World Bank live broadcast is active.",
+      "broadcaster": "World Bank Group",
+      "contentFocus": [
+        "government-centralbanks",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "global"
+      ]
     },
     {
       "id": "oecd-live",
@@ -6221,7 +8102,15 @@
       "notes": "OECD economic briefings, launches and institutional events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "OECD",
+      "contentFocus": [
+        "government-centralbanks",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "global"
+      ]
     },
     {
       "id": "iea-live",
@@ -6252,7 +8141,15 @@
       "recommendedForFallback": true,
       "broadcastType": "occasional",
       "recommended": true,
-      "recommendationNote": "Recommended energy-institution event tile; use the preset fallback when no IEA live broadcast is active."
+      "recommendationNote": "Recommended energy-institution event tile; use the preset fallback when no IEA live broadcast is active.",
+      "broadcaster": "International Energy Agency",
+      "contentFocus": [
+        "business-industry",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "global"
+      ]
     },
     {
       "id": "who-live",
@@ -6281,7 +8178,15 @@
       "notes": "WHO press conferences and public-health briefings. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "World Health Organization",
+      "contentFocus": [
+        "government-centralbanks",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "global"
+      ]
     },
     {
       "id": "nato-live",
@@ -6310,7 +8215,15 @@
       "notes": "NATO press conferences, summits and defence-policy events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "NATO",
+      "contentFocus": [
+        "government-centralbanks",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "global"
+      ]
     },
     {
       "id": "ceraweek",
@@ -6339,7 +8252,15 @@
       "notes": "CERAWeek energy and industrial conference broadcasts. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "CERAWeek",
+      "contentFocus": [
+        "business-industry",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "iata-live",
@@ -6368,7 +8289,15 @@
       "notes": "International Air Transport Association briefings and aviation-industry events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "IATA",
+      "contentFocus": [
+        "travel-aviation",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "global"
+      ]
     },
     {
       "id": "flightglobal",
@@ -6397,7 +8326,15 @@
       "notes": "FlightGlobal aviation and aerospace industry events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "FlightGlobal",
+      "contentFocus": [
+        "travel-aviation",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "uk"
+      ]
     },
     {
       "id": "skift",
@@ -6427,7 +8364,15 @@
       "notes": "Skift travel, tourism and hospitality industry events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Skift",
+      "contentFocus": [
+        "travel-aviation",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "ces-live",
@@ -6456,7 +8401,15 @@
       "notes": "Consumer Electronics Show keynotes, announcements and industry coverage. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "CES",
+      "contentFocus": [
+        "technology-events",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "cnet-live",
@@ -6484,7 +8437,15 @@
       "notes": "CNET technology launches, reviews and occasional live events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "CNET",
+      "contentFocus": [
+        "technology-events",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "techcrunch-live",
@@ -6512,7 +8473,15 @@
       "notes": "TechCrunch technology, startup and venture-industry events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "TechCrunch",
+      "contentFocus": [
+        "technology-events",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "nvidia-live",
@@ -6541,7 +8510,15 @@
       "notes": "NVIDIA product announcements, keynotes and developer events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "NVIDIA",
+      "contentFocus": [
+        "technology-events",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "amd-live",
@@ -6569,7 +8546,15 @@
       "notes": "AMD product announcements and technology events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "AMD",
+      "contentFocus": [
+        "technology-events",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "intel-live",
@@ -6597,7 +8582,15 @@
       "notes": "Intel product announcements and technology events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Intel",
+      "contentFocus": [
+        "technology-events",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "samsung-live",
@@ -6627,7 +8620,15 @@
       "notes": "Samsung product launches and corporate technology events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Samsung",
+      "contentFocus": [
+        "technology-events",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "asia"
+      ]
     },
     {
       "id": "openai-live",
@@ -6655,7 +8656,15 @@
       "notes": "OpenAI product announcements and developer events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "OpenAI",
+      "contentFocus": [
+        "technology-events",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "variety-live",
@@ -6684,7 +8693,15 @@
       "notes": "Variety entertainment-industry interviews, festivals and live events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Variety",
+      "contentFocus": [
+        "consumer-entertainment",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "deadline-live",
@@ -6713,7 +8730,15 @@
       "notes": "Deadline Hollywood film, television and entertainment-industry coverage. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Deadline Hollywood",
+      "contentFocus": [
+        "consumer-entertainment",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "hollywood-reporter-live",
@@ -6742,7 +8767,15 @@
       "notes": "Hollywood Reporter entertainment-industry interviews and events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "The Hollywood Reporter",
+      "contentFocus": [
+        "consumer-entertainment",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "ign-live",
@@ -6771,7 +8804,15 @@
       "notes": "IGN gaming and entertainment live events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "IGN",
+      "contentFocus": [
+        "consumer-entertainment",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "gamespot-live",
@@ -6800,7 +8841,15 @@
       "notes": "GameSpot gaming industry coverage and occasional live events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "GameSpot",
+      "contentFocus": [
+        "consumer-entertainment",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "gamescom-live",
@@ -6830,7 +8879,15 @@
       "notes": "gamescom industry broadcasts and game announcements. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "gamescom",
+      "contentFocus": [
+        "consumer-entertainment",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "game-awards",
@@ -6858,7 +8915,15 @@
       "notes": "The Game Awards and major gaming-announcement events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "The Game Awards",
+      "contentFocus": [
+        "consumer-entertainment",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "nrf-live",
@@ -6887,7 +8952,15 @@
       "notes": "National Retail Federation retail-industry conferences and announcements. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "NRF",
+      "contentFocus": [
+        "shopping",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "usda-live",
@@ -6916,7 +8989,15 @@
       "notes": "US Department of Agriculture briefings, reports and agricultural-policy events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "USDA",
+      "contentFocus": [
+        "business-industry",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "irena-live",
@@ -6945,7 +9026,15 @@
       "notes": "International Renewable Energy Agency conferences and energy-transition events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "IRENA",
+      "contentFocus": [
+        "business-industry",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "global"
+      ]
     },
     {
       "id": "cern-live",
@@ -6973,7 +9062,15 @@
       "notes": "CERN scientific announcements, lectures and occasional events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "CERN",
+      "contentFocus": [
+        "science-space",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "eso-live",
@@ -7003,7 +9100,15 @@
       "notes": "ESO astronomy announcements and science events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "European Southern Observatory",
+      "contentFocus": [
+        "science-space",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "blue-origin",
@@ -7032,7 +9137,15 @@
       "notes": "Blue Origin launches and aerospace events. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Blue Origin",
+      "contentFocus": [
+        "science-space",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "airbus-live",
@@ -7062,7 +9175,15 @@
       "notes": "Airbus aerospace, aviation and defence announcements. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Airbus",
+      "contentFocus": [
+        "travel-aviation",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "boeing-live",
@@ -7092,7 +9213,15 @@
       "notes": "Boeing aerospace, aviation and defence announcements. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Boeing",
+      "contentFocus": [
+        "travel-aviation",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "caterpillar-live",
@@ -7122,7 +9251,15 @@
       "notes": "Caterpillar industrial, construction and mining-equipment announcements. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Caterpillar",
+      "contentFocus": [
+        "business-industry",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "john-deere-live",
@@ -7151,7 +9288,15 @@
       "notes": "John Deere agricultural equipment and technology announcements. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "John Deere",
+      "contentFocus": [
+        "business-industry",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "maersk-live",
@@ -7180,7 +9325,15 @@
       "notes": "Maersk shipping, logistics and supply-chain announcements. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "Maersk",
+      "contentFocus": [
+        "business-industry",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "dhl-live",
@@ -7209,7 +9362,15 @@
       "notes": "DHL logistics and supply-chain announcements. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "DHL",
+      "contentFocus": [
+        "business-industry",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "europe"
+      ]
     },
     {
       "id": "fedex-live",
@@ -7238,7 +9399,15 @@
       "notes": "FedEx logistics, aviation and corporate announcements. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "FedEx",
+      "contentFocus": [
+        "business-industry",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
     },
     {
       "id": "ups-live",
@@ -7266,7 +9435,151 @@
       "notes": "UPS logistics and corporate announcements. Channel existence and ownership metadata were verified; continuous live playback is not claimed.",
       "sourceNote": "Official institution/company/publisher YouTube channel using YouTube’s supported dynamic live endpoint; no subscription, DRM or geographical restriction bypass.",
       "recommendedForFallback": true,
-      "broadcastType": "occasional"
+      "broadcastType": "occasional",
+      "broadcaster": "UPS",
+      "contentFocus": [
+        "business-industry",
+        "industry-events"
+      ],
+      "regionsCovered": [
+        "us"
+      ]
+    },
+    {
+      "id": "eumetsat-europe",
+      "name": "EUMETSAT Earth view — Europe",
+      "category": "Weather",
+      "playback": {
+        "type": "youtube-live",
+        "videoId": "nigtvuOspmM"
+      },
+      "availability": "verified",
+      "continuity": "Continuous satellite imagery stream — imagery updated every 10 minutes (30-minute processing delay), not a live camera",
+      "uk": true,
+      "officialUrl": "https://www.eumetsat.int/real-time-imagery/earth-view",
+      "lastVerified": "2026-12-04",
+      "notes": "Official EUMETSAT Meteosat-12 stream, explicitly offered by EUMETSAT for embedding. GeoColour with lightning by day, infrared over NASA Black Marble at night. Cadence: one new image every 10 minutes; visual change between frames is gradual.",
+      "languages": [],
+      "country": "EU",
+      "countryName": "European Union",
+      "region": "Europe",
+      "broadcastType": "continuous",
+      "broadcaster": "EUMETSAT",
+      "contentFocus": [
+        "weather",
+        "satellite-imagery"
+      ],
+      "regionsCovered": [
+        "europe",
+        "uk"
+      ],
+      "relevance": [
+        "weather",
+        "satellite-imagery",
+        "europe-weather"
+      ],
+      "imageryCadence": "10 minutes (30-minute processing delay); infrared at night"
+    },
+    {
+      "id": "eumetsat-africa",
+      "name": "EUMETSAT Earth view — Africa",
+      "category": "Weather",
+      "playback": {
+        "type": "youtube-live",
+        "videoId": "U3jRSL3y8Vc"
+      },
+      "availability": "verified",
+      "continuity": "Continuous satellite imagery stream — imagery updated every 10 minutes (30-minute processing delay), not a live camera",
+      "uk": true,
+      "officialUrl": "https://www.eumetsat.int/real-time-imagery/earth-view",
+      "lastVerified": "2026-12-04",
+      "notes": "Official EUMETSAT Meteosat-12 stream, explicitly offered by EUMETSAT for embedding. Same imagery cadence as the Europe view.",
+      "languages": [],
+      "country": "EU",
+      "countryName": "European Union",
+      "region": "Europe",
+      "broadcastType": "continuous",
+      "broadcaster": "EUMETSAT",
+      "contentFocus": [
+        "weather",
+        "satellite-imagery"
+      ],
+      "regionsCovered": [
+        "africa"
+      ],
+      "relevance": [
+        "weather",
+        "satellite-imagery",
+        "africa-weather"
+      ],
+      "imageryCadence": "10 minutes (30-minute processing delay); infrared at night"
+    },
+    {
+      "id": "weathernews-live",
+      "name": "Weathernews LiVE (Japan)",
+      "category": "Weather",
+      "playback": {
+        "type": "youtube-live",
+        "livePath": "channel/UCNsidkYpIAQ4QaufptQBPHQ/live"
+      },
+      "availability": "verified",
+      "continuity": "Continuous 24-hour live weather channel (live presenters 05:00–23:00 JST, graphics overnight)",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/channel/UCNsidkYpIAQ4QaufptQBPHQ",
+      "lastVerified": "2026-12-04",
+      "notes": "Official Weathernews Inc. channel. Japanese-language weather and disaster-prevention programming — weather is the primary content; earthquake/typhoon coverage is part of the weather remit, not a separate earthquake-only stream. Highly visual maps/radar make it usable without Japanese audio.",
+      "languages": [
+        "ja"
+      ],
+      "country": "JP",
+      "countryName": "Japan",
+      "region": "Japan and South Korea",
+      "broadcastType": "continuous",
+      "broadcaster": "Weathernews Inc.",
+      "contentFocus": [
+        "weather"
+      ],
+      "regionsCovered": [
+        "asia"
+      ],
+      "relevance": [
+        "weather",
+        "asia-weather",
+        "severe-weather"
+      ]
+    },
+    {
+      "id": "met-office",
+      "name": "Met Office Weather Studio Live",
+      "category": "Weather",
+      "playback": {
+        "type": "youtube-live",
+        "handle": "metoffice"
+      },
+      "availability": "scheduled",
+      "continuity": "Scheduled live show — Fridays 12:15 UK time; not a continuous channel",
+      "uk": true,
+      "officialUrl": "https://www.youtube.com/metoffice",
+      "lastVerified": "2026-12-04",
+      "notes": "Official UK Met Office channel. Weather Studio Live airs weekly on Fridays at 12:15pm. Outside the show window the tile shows offline — assign a continuous fallback if used in a permanent slot.",
+      "languages": [
+        "en"
+      ],
+      "country": "GB",
+      "countryName": "United Kingdom",
+      "region": "United Kingdom and Ireland",
+      "broadcastType": "occasional",
+      "broadcaster": "Met Office",
+      "contentFocus": [
+        "weather"
+      ],
+      "regionsCovered": [
+        "uk"
+      ],
+      "relevance": [
+        "weather",
+        "uk-weather"
+      ]
     }
   ],
   "presets": [
@@ -7334,10 +9647,10 @@
         "india-today",
         "africanews",
         "fox-weather",
-        "weathernation",
-        "nasa-live",
-        "earthcam-times-square",
-        "qvc-uk"
+        "trt-world",
+        "gb-news",
+        "abc-news-live",
+        "abc-australia"
       ]
     },
     {
@@ -7555,6 +9868,48 @@
         "world-economic-forum": "hsn-live",
         "world-bank-live": "mirror-now"
       }
+    },
+    {
+      "id": "global-news-16",
+      "name": "Global News 16 — Trading Awareness",
+      "channels": [
+        "euronews",
+        "cna",
+        "africanews",
+        "eumetsat-europe",
+        "india-today",
+        "dw-news",
+        "nhk-world",
+        "fox-weather",
+        "bbc-news",
+        "france-24",
+        "schwab-network",
+        "abc-news-live",
+        "bloomberg-tv",
+        "sky-news",
+        "yahoo-finance",
+        "al-jazeera"
+      ],
+      "tiers": {
+        "euronews": 4,
+        "cna": 4,
+        "africanews": 4,
+        "eumetsat-europe": 4,
+        "india-today": 3,
+        "dw-news": 3,
+        "nhk-world": 3,
+        "fox-weather": 3,
+        "bbc-news": 2,
+        "france-24": 2,
+        "schwab-network": 2,
+        "abc-news-live": 2,
+        "bloomberg-tv": 1,
+        "sky-news": 1,
+        "yahoo-finance": 1,
+        "al-jazeera": 1
+      },
+      "autoArrange": true,
+      "layout": "16"
     }
   ]
 }
