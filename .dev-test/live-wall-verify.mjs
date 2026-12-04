@@ -176,12 +176,12 @@ function powerShell(script) {
   });
 }
 async function browserMetrics(profileToken) {
-  const script = `$procs=Get-CimInstance Win32_Process -Filter "name='chrome.exe' or name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${profileToken}*' }; $mem=[double](($procs | Measure-Object WorkingSetSize -Sum).Sum); $cpu=[double](($procs | Measure-Object KernelModeTime -Sum).Sum) + [double](($procs | Measure-Object UserModeTime -Sum).Sum); [pscustomobject]@{mem=[double]$mem; cpu100ns=[double]$cpu; count=@($procs).Count} | ConvertTo-Json -Compress`;
+  const script = `$procs=Get-CimInstance Win32_Process -Filter "name='chrome.exe' or name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${profileToken}*' }; $mem=[double](($procs | Measure-Object WorkingSetSize -Sum).Sum); $cpu=[double](($procs | Measure-Object KernelModeTime -Sum).Sum) + [double](($procs | Measure-Object UserModeTime -Sum).Sum); [pscustomobject]@{mem=[double]$mem; cpu100ns=[double]$cpu; count=@($procs).Count; pids=[string](($procs | Select-Object -ExpandProperty ProcessId) -join ',')} | ConvertTo-Json -Compress`;
   const out = await powerShell(script);
   if (!out) return null;
   try {
     const x = JSON.parse(out);
-    return { memMB: (x.mem || 0) / 1048576, cpuSeconds: (x.cpu100ns || 0) / 1e7, processes: x.count || 0 };
+    return { memMB: (x.mem || 0) / 1048576, cpuSeconds: (x.cpu100ns || 0) / 1e7, processes: x.count || 0, pids: String(x.pids || '') };
   } catch { return null; }
 }
 async function networkBytes() {
@@ -189,14 +189,42 @@ async function networkBytes() {
   const n = Number(out);
   return Number.isFinite(n) ? n : null;
 }
-async function gpuMetrics() {
-  const script = "$s=(Get-Counter '\\GPU Engine(*)\\Utilization Percentage' -ErrorAction SilentlyContinue).CounterSamples | Where-Object {$_.Status -eq 0}; $dec=(($s | Where-Object {$_.InstanceName -like '*engtype_VideoDecode'} | Measure-Object CookedValue -Sum).Sum); $d3=(($s | Where-Object {$_.InstanceName -like '*engtype_3D'} | Measure-Object CookedValue -Sum).Sum); [pscustomobject]@{videoDecode=[double]$dec;gpu3d=[double]$d3} | ConvertTo-Json -Compress";
-  const out = await powerShell(script);
+const GPU_PS1 = path.join(ROOT, '.dev-test', 'ps1', 'gpu-process-metrics.ps1');
+/* GPU counters isolated to the measurement browser's processes (the engine and
+   process-memory instance names embed the owning pid), plus system-wide adapter
+   dedicated-memory usage for context against the hardware VRAM budget. */
+async function gpuMetrics(pids) {
+  const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', GPU_PS1];
+  if (pids) args.push('-pids', pids);
+  const out = await new Promise((resolve) => {
+    execFile('powershell.exe', args, { timeout: 15000 }, (err, stdout) => resolve(err ? null : stdout.trim()));
+  });
   if (!out) return null;
   try {
-    const x = JSON.parse(out);
-    return { videoDecodePercent: Number((x.videoDecode || 0).toFixed(1)), gpu3dPercent: Number((x.gpu3d || 0).toFixed(1)) };
+    const x = JSON.parse(out.split('\n').pop());
+    return {
+      videoDecodePercent: x.videoDecodePercent ?? null,
+      gpu3dPercent: x.gpu3dPercent ?? null,
+      vramMB: x.vramMB ?? null,
+      adapterVramMBMax: x.adapterVramMBMax ?? null,
+    };
   } catch { return null; }
+}
+function aggregateGpu(samples) {
+  const nums = (k) => samples.map((s) => s?.[k]).filter((v) => typeof v === 'number');
+  const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+  const round = (v) => (v === null ? null : Number(v.toFixed(1)));
+  const dec = nums('videoDecodePercent'), d3 = nums('gpu3dPercent'), vram = nums('vramMB'), adap = nums('adapterVramMBMax');
+  return {
+    gpuVideoDecodePercentAvg: round(avg(dec)),
+    gpuVideoDecodePercentPeak: dec.length ? round(Math.max(...dec)) : null,
+    gpu3dPercentAvg: round(avg(d3)),
+    gpu3dPercentPeak: d3.length ? round(Math.max(...d3)) : null,
+    browserVramMBAvg: round(avg(vram)),
+    browserVramMBPeak: vram.length ? round(Math.max(...vram)) : null,
+    systemAdapterVramMBMax: adap.length ? round(Math.max(...adap)) : null,
+    gpuSamples: samples.length,
+  };
 }
 async function killProcessTree(child) {
   if (!child || child.exitCode !== null) return;
@@ -227,8 +255,11 @@ async function videoSnapshot(cdp) {
   return cdp.eval(`[...document.querySelectorAll('.financial-cell')].map((cell) => {
     const v=cell.querySelector('video');
     const r=cell.getBoundingClientRect();
-    return {id:cell.dataset.channelId,label:cell.querySelector('.financial-cell-label')?.textContent||'',hasVideo:!!v,time:v?.currentTime||0,paused:v?.paused??null,droppedFrames:v?.getVideoPlaybackQuality?.().droppedVideoFrames??null,totalFrames:v?.getVideoPlaybackQuality?.().totalVideoFrames??null,hasIframe:!!cell.querySelector('iframe'),offline:!!cell.querySelector('.financial-offline'),status:cell.querySelector('.financial-status')?.textContent||'',rect:{x:r.x,y:r.y,width:r.width,height:r.height},inBounds:r.right<=window.innerWidth+1&&r.bottom<=window.innerHeight+1&&r.left>=-1&&r.top>=-1};
+    return {id:cell.dataset.channelId,label:cell.querySelector('.financial-cell-label')?.textContent||'',hasVideo:!!v,time:v?.currentTime||0,paused:v?.paused??null,decodeWidth:v?.videoWidth||0,decodeHeight:v?.videoHeight||0,readyState:v?.readyState??null,droppedFrames:v?.getVideoPlaybackQuality?.().droppedVideoFrames??null,totalFrames:v?.getVideoPlaybackQuality?.().totalVideoFrames??null,hasIframe:!!cell.querySelector('iframe'),offline:!!cell.querySelector('.financial-offline'),status:cell.querySelector('.financial-status')?.textContent||'',rect:{x:r.x,y:r.y,width:r.width,height:r.height},inBounds:r.right<=window.innerWidth+1&&r.bottom<=window.innerHeight+1&&r.left>=-1&&r.top>=-1};
   })`);
+}
+async function viewportInfo(cdp) {
+  return cdp.eval('({width:window.innerWidth,height:window.innerHeight,devicePixelRatio:window.devicePixelRatio,screenWidth:window.screen.width,screenHeight:window.screen.height})');
 }
 async function screenshot(cdp) {
   const r = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
@@ -278,19 +309,37 @@ async function main() {
     await navigate(cdp, url);
     await waitFor(() => cdp.eval(`document.querySelectorAll('.financial-cell').length === ${COUNT}`), 15000, 'wall cells');
     const startupMs = Date.now() - browserStartMs;
-    console.log(`measuring ${COUNT} genuine live streams at ${WIDTH}x${HEIGHT} (${HEADED?"headed":"headless"}): settling ${SETTLE}s, then comparing ${MEASURE_SECONDS}s`);
+    const viewport = await viewportInfo(cdp);
+    console.log(`measuring ${COUNT} genuine live streams at ${WIDTH}x${HEIGHT} window (viewport ${viewport.width}x${viewport.height} dpr ${viewport.devicePixelRatio}, ${HEADED?"headed":"headless"}): settling ${SETTLE}s, then comparing ${MEASURE_SECONDS}s`);
     await new Promise((r) => setTimeout(r, SETTLE * 1000));
     const metrics0 = await browserMetrics(profileToken);
     const net0 = await networkBytes();
-    const gpu0 = await gpuMetrics();
+    const gpuSamples = [];
+    let sampling = true;
+    const sampler = (async () => {
+      let pids = metrics0?.pids || '';
+      for (let n = 0; sampling; n++) {
+        if (n % 5 === 0) {
+          const m = await browserMetrics(profileToken);
+          if (m?.pids) pids = m.pids;
+        }
+        const s = await gpuMetrics(pids);
+        if (s) gpuSamples.push(s);
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    })();
     const snap0 = await videoSnapshot(cdp);
     const shot0 = await screenshot(cdp);
     await new Promise((r) => setTimeout(r, MEASURE_SECONDS * 1000));
+    sampling = false;
+    await sampler.catch(() => {});
     const snap1 = await videoSnapshot(cdp);
     const shot1 = await screenshot(cdp);
     const metrics1 = await browserMetrics(profileToken);
     const net1 = await networkBytes();
-    const gpu1 = await gpuMetrics();
+    const finalGpu = await gpuMetrics(metrics1?.pids || '');
+    if (finalGpu) gpuSamples.push(finalGpu);
+    const gpuAgg = aggregateGpu(gpuSamples);
     const diffs = await visualDiff(cdp, shot0, shot1, snap0.map((x) => x.rect));
     const rows = snap0.map((a, i) => {
       const b = snap1[i] || a, d = diffs.find((x) => x.index === i) || { changedRatio: 0, meanDiff: 0 };
@@ -305,8 +354,11 @@ async function main() {
         advancing: !!(timeAdvance || visualAdvance),
         changedRatio: Number(d.changedRatio.toFixed(4)),
         meanDiff: Number(d.meanDiff.toFixed(2)),
+        decodeWidth: b.decodeWidth || a.decodeWidth || 0,
+        decodeHeight: b.decodeHeight || a.decodeHeight || 0,
         droppedFramesDelta: typeof a.droppedFrames === 'number' && typeof b.droppedFrames === 'number' ? Math.max(0, b.droppedFrames - a.droppedFrames) : null,
         totalFramesDelta: typeof a.totalFrames === 'number' && typeof b.totalFrames === 'number' ? Math.max(0, b.totalFrames - a.totalFrames) : null,
+        droppedRatio: typeof a.droppedFrames === 'number' && typeof b.droppedFrames === 'number' && b.totalFrames > a.totalFrames ? Number(((b.droppedFrames - a.droppedFrames) / (b.totalFrames - a.totalFrames)).toFixed(4)) : null,
         offline: b.offline,
         status: b.status,
         inBounds: b.inBounds !== false,
@@ -336,11 +388,10 @@ async function main() {
       cpuSecondsStart: metrics0?.cpuSeconds ?? null,
       cpuSecondsEnd: metrics1?.cpuSeconds ?? null,
       networkMBpsApproxSystem: netMBs === null ? null : Number(netMBs.toFixed(2)),
-      gpuVideoDecodePercentStart: gpu0?.videoDecodePercent ?? null,
-      gpuVideoDecodePercentEnd: gpu1?.videoDecodePercent ?? null,
-      gpu3dPercentStart: gpu0?.gpu3dPercent ?? null,
-      gpu3dPercentEnd: gpu1?.gpu3dPercent ?? null,
-      gpuMeasurementScope: 'system-wide Windows GPU engine counters; not isolated to the browser',
+      ...gpuAgg,
+      gpuMeasurementScope: 'Windows GPU engine/process-memory counters filtered to measurement-browser PIDs; adapter total is system-wide',
+      networkMeasurementScope: 'system-wide adapter receive bytes, not isolated to the browser',
+      actualViewport: viewport,
       rows,
     };
     if (SOAK_MINUTES > 0) {
