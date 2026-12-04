@@ -9881,14 +9881,14 @@
         "dw-news",
         "nhk-world",
         "fox-weather",
-        "bbc-news",
+        "al-jazeera",
         "france-24",
-        "schwab-network",
+        "abc-australia",
         "abc-news-live",
-        "bloomberg-tv",
         "sky-news",
-        "yahoo-finance",
-        "al-jazeera"
+        "bloomberg-tv",
+        "schwab-network",
+        "bbc-news"
       ],
       "tiers": {
         "euronews": 4,
@@ -9899,17 +9899,18 @@
         "dw-news": 3,
         "nhk-world": 3,
         "fox-weather": 3,
-        "bbc-news": 2,
+        "al-jazeera": 2,
         "france-24": 2,
-        "schwab-network": 2,
+        "abc-australia": 2,
         "abc-news-live": 2,
-        "bloomberg-tv": 1,
         "sky-news": 1,
-        "yahoo-finance": 1,
-        "al-jazeera": 1
+        "bloomberg-tv": 1,
+        "schwab-network": 1,
+        "bbc-news": 1
       },
       "autoArrange": true,
-      "layout": "16"
+      "layout": "16",
+      "description": "Curated 16-channel trading-awareness wall: distinct editorial and geographic voices across live financial and general news plus global weather. Bottom row (highest priority, P1): Sky News, Bloomberg Television, Schwab Network, BBC News. Best used with bottom-first arrangement on screens mounted above eye level; every choice remains editable."
     }
   ]
 }

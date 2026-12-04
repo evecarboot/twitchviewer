@@ -28,7 +28,7 @@ const browserPath = chromeCandidates.find((p) => fs.existsSync(p));
 function spawnServer(port) {
   const child = spawn(process.execPath, ['server.js'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port), USE_HTTP: 'true', TWITCH_PLAYBACK: 'proxy' },
+    env: { ...process.env, SESSION_FILE_PATH: fs.mkdtempSync(path.join(os.tmpdir(), 'tv-sess-')), PORT: String(port), USE_HTTP: 'true', TWITCH_PLAYBACK: 'proxy' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
@@ -225,6 +225,70 @@ test('priority tiers, bottom-first arrangement, non-destructive reorder, preset 
     assert.deepEqual(await domOrder(), ['c-gamma', 'd-delta', 'a-alpha', 'b-beta'], 'arrangement persisted across reload');
     assert.equal(await cdp.eval('document.getElementById("auto-arrange").checked'), true, 'bottom-first toggle persisted');
 
+    // ---- Captions (CC All) ----
+    // Default is OFF for a wall that has never opted in.
+    assert.equal(await cdp.eval('document.getElementById("cc-all").checked'), false, 'captions default off');
+    assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).captions ?? false'), false, 'caption default persists as off');
+
+    // Toggling on persists immediately.
+    await cdp.eval(`(() => {
+      const t=document.getElementById('cc-all'); t.checked=true; t.dispatchEvent(new Event('change'));
+    })()`);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).captions'), true, 'caption toggle persists');
+
+    // A caption track arriving late on an existing video (live manifests often
+    // publish subtitle renditions seconds into playback) is conformed to the
+    // enabled state; a second track never double-renders.
+    await cdp.eval(`(() => {
+      const v=document.querySelector('.financial-cell video');
+      window.__ccVideo=v;
+      v.addTextTrack('captions','English','en');
+    })()`);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(await cdp.eval('window.__ccVideo.textTracks[0].mode'), 'showing', 'late-arriving first caption track shows when captions on');
+    await cdp.eval('window.__ccVideo.addTextTrack("subtitles","German","de")');
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(await cdp.eval('window.__ccVideo.textTracks[1].mode'), 'disabled', 'only one caption track renders at a time');
+
+    // Captions are audio-independent: muting state is untouched by the toggle.
+    const mutedBefore = await cdp.eval('window.__ccVideo.muted');
+    assert.equal(mutedBefore, true, 'wall starts muted; caption toggle must not change that');
+
+    // Toggling off disables every track.
+    await cdp.eval(`(() => {
+      const t=document.getElementById('cc-all'); t.checked=false; t.dispatchEvent(new Event('change'));
+    })()`);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(await cdp.eval('window.__ccVideo.textTracks[0].mode'), 'disabled', 'caption track disabled when toggled off');
+    assert.equal(await cdp.eval('window.__ccVideo.muted'), true, 'mute state independent of captions');
+
+    // Reconnect conformance: refreshing a tile remounts a fresh video element,
+    // and the persistent caption state applies to it without any further input.
+    await cdp.eval(`(() => {
+      const t=document.getElementById('cc-all'); t.checked=true; t.dispatchEvent(new Event('change'));
+    })()`);
+    await new Promise((r) => setTimeout(r, 200));
+    await cdp.eval(`(() => {
+      const cell=[...document.querySelectorAll('.financial-cell')].find((x)=>x.querySelector('video')===window.__ccVideo)
+        || document.querySelector('.financial-cell');
+      window.__ccCell=cell;
+      [...cell.querySelectorAll('button')].find((b)=>b.title==='Refresh channel')?.click();
+    })()`);
+    await waitFor(() => cdp.eval('Boolean(window.__ccCell.querySelector("video")) && window.__ccCell.querySelector("video") !== window.__ccVideo'), 8000, 'tile remount with fresh video element');
+    await cdp.eval(`(() => {
+      window.__ccVideo2=window.__ccCell.querySelector('video');
+      window.__ccVideo2.addTextTrack('captions','English','en');
+    })()`);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(await cdp.eval('window.__ccVideo2.textTracks[0].mode'), 'showing', 'reconnected tile conforms to persistent caption state');
+
+    // Caption persistence survives a full reload.
+    await navigate(cdp, url);
+    await waitFor(() => cdp.eval('document.querySelectorAll(".financial-cell").length === 4'), 8000, 'cells after caption reload');
+    assert.equal(await cdp.eval('document.getElementById("cc-all").checked'), true, 'caption toggle persisted across reload');
+    assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).captions'), true, 'caption state persisted across reload');
+
     // Apply the curated preset: layout, arrangement and tiers come with it.
     await cdp.eval(`(() => {
       const p=document.getElementById('preset-select'); p.value='builtin:global-news-16'; p.dispatchEvent(new Event('change'));
@@ -235,16 +299,51 @@ test('priority tiers, bottom-first arrangement, non-destructive reorder, preset 
     assert.equal(applied.gridLayout, '16', 'curated preset selects the 16 layout');
     assert.equal(applied.autoArrange, true, 'curated preset enables bottom-first arrangement');
     assert.equal(applied.channels.length, 16);
+    assert.equal(new Set(applied.channels.map((c) => c.id)).size, 16, 'all 16 slots unique');
+    assert.equal(applied.channels.find((c) => c.id === 'sky-news')?.tier, 1, 'Sky News is highest tier');
     assert.equal(applied.channels.find((c) => c.id === 'bloomberg-tv')?.tier, 1, 'Bloomberg is highest tier');
-    assert.equal(applied.channels.find((c) => c.id === 'sky-news')?.tier, 1, 'UK news is highest tier');
-    assert.equal(applied.channels.find((c) => c.id === 'yahoo-finance')?.tier, 1, 'US business is highest tier');
-    assert.equal(applied.channels.find((c) => c.id === 'al-jazeera')?.tier, 1, 'international breaking is highest tier');
+    assert.equal(applied.channels.find((c) => c.id === 'schwab-network')?.tier, 1, 'Schwab is highest tier');
+    assert.equal(applied.channels.find((c) => c.id === 'bbc-news')?.tier, 1, 'BBC is highest tier');
+    assert.equal(applied.channels.find((c) => c.id === 'al-jazeera')?.tier, 2, 'Al Jazeera moved to the third row');
+    assert.equal(applied.channels.find((c) => c.id === 'abc-australia')?.tier, 2, 'ABC News Australia fills the third row');
+    assert.equal(applied.channels.some((c) => c.id === 'yahoo-finance'), false, 'Yahoo Finance removed per owner direction');
+    // Exactly the channels mapped P1 are the owner-specified four.
+    assert.deepEqual(
+      applied.channels.filter((c) => c.tier === 1).map((c) => c.id),
+      ['sky-news', 'bloomberg-tv', 'schwab-network', 'bbc-news'],
+      'P1 tier mapping is exactly Sky, Bloomberg, Schwab, BBC',
+    );
     const presetDom = await domOrder();
     assert.deepEqual(presetDom.slice(0, 4), ['euronews', 'cna', 'africanews', 'eumetsat-europe'], 'top row is the tier-4 breadth row');
-    assert.deepEqual(presetDom.slice(12), ['bloomberg-tv', 'sky-news', 'yahoo-finance', 'al-jazeera'], 'bottom row is the highest-priority row');
+    assert.deepEqual(presetDom.slice(4, 8), ['india-today', 'dw-news', 'nhk-world', 'fox-weather'], 'second row preserved');
+    assert.deepEqual(presetDom.slice(8, 12), ['al-jazeera', 'france-24', 'abc-australia', 'abc-news-live'], 'third row is Al Jazeera, France 24, ABC Australia, ABC News Live');
+    assert.deepEqual(presetDom.slice(12), ['sky-news', 'bloomberg-tv', 'schwab-network', 'bbc-news'], 'bottom row left-to-right is exactly Sky News, Bloomberg Television, Schwab Network, BBC News');
     assert.equal(presetDom.includes('earthcam-times-square'), false, 'no camera content in the curated preset');
     assert.equal(presetDom.includes('qvc-uk'), false, 'no shopping content in the curated preset');
     assert.equal(presetDom.includes('nasa-live'), false, 'no space content in the curated preset');
+
+    // Built-in curated presets suppress routine soft editorial-overlap notes:
+    // mild overlap in a deliberately curated composition is by design. Hard
+    // warnings would still surface, but this curated wall has none, so the
+    // applied-preset message must not be displaced by overlap noise.
+    const metaAfterPreset = await cdp.eval('document.getElementById("toolbar-meta").textContent');
+    assert.equal(metaAfterPreset.includes('editorial overlap'), false, 'built-in preset application does not raise routine overlap notes');
+
+    // Cross-origin player behavior is honest and non-fatal: with captions
+    // enabled, YouTube embeds mount with the documented cc_load_policy
+    // contract, and toggling captions with embeds present never throws.
+    assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).captions'), true, 'captions still on from earlier section');
+    await waitFor(() => cdp.eval('document.querySelectorAll(".financial-cell iframe").length > 0'), 15000, 'YouTube embeds mounted');
+    const iframeSrcs = await cdp.eval('[...document.querySelectorAll(".financial-cell iframe")].map((f) => f.src)');
+    assert.ok(iframeSrcs.length > 0, 'preset wall includes YouTube embeds');
+    assert.ok(iframeSrcs.every((s) => s.includes('cc_load_policy=1')), 'all YouTube embeds mount with cc_load_policy=1 when captions enabled');
+    await cdp.eval(`(() => {
+      const t=document.getElementById('cc-all'); t.checked=false; t.dispatchEvent(new Event('change'));
+      t.checked=true; t.dispatchEvent(new Event('change'));
+    })()`);
+    await new Promise((r) => setTimeout(r, 300));
+    const ccMeta = await cdp.eval('document.getElementById("toolbar-meta").textContent');
+    assert.equal(ccMeta.includes('not guaranteed'), true, 'caption messaging is truthful about partial cross-origin support');
 
     // Pinning must remain independent of tiers and must not remount tiles.
     const beforePin = await cdp.eval('[...document.querySelectorAll(".financial-cell")].map((x) => x.dataset.channelId).join(",")');
@@ -293,6 +392,20 @@ test('priority tiers, bottom-first arrangement, non-destructive reorder, preset 
     })()`);
     await waitFor(() => cdp.eval('document.getElementById("toolbar-meta").textContent.includes("duplicates the already visible tile")'), 5000, 'fallback duplication warning');
     assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).channels.find((c) => c.id === "cna").fallbackId'), 'dw-news', 'fallback choice is still honoured');
+
+    // Manual diagnostics retain soft editorial-overlap notes: adding GB News
+    // alongside Sky News (both UK English general-news voices, genuinely
+    // distinct feeds) warns as overlap only — never as a duplicate.
+    await cdp.eval('document.getElementById("open-library").click()');
+    await waitFor(() => cdp.eval('document.querySelectorAll(".financial-library-item").length > 0'), 8000, 'library rows for overlap test');
+    await cdp.eval(`(() => {
+      const row=[...document.querySelectorAll('.financial-library-item')].find((x)=>x.textContent.includes('GB News'));
+      if(!row) throw new Error('GB News row missing');
+      [...row.querySelectorAll('button')].find((b)=>b.textContent==='Add')?.click();
+    })()`);
+    await waitFor(() => cdp.eval('document.getElementById("toolbar-meta").textContent.includes("editorial overlap")'), 8000, 'manual add surfaces editorial overlap notes');
+    assert.equal(await cdp.eval('document.getElementById("toolbar-meta").textContent.includes("Nothing was removed")'), true, 'overlap warnings never remove anything');
+    await cdp.eval('document.querySelector("[data-close=\\"library\\"]")?.click()').catch(() => {});
 
     // Classic mode isolation is unaffected by the new state fields.
     await navigate(cdp, `http://127.0.0.1:${SERVER_PORT}/`);

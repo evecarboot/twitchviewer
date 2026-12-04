@@ -120,6 +120,18 @@ The wall continuously analyses your selection and **warns** — it never auto-re
 
 The catalog carries canonical **broadcaster identity**, **content focus**, **editorial regions covered** (not only origin), language, schedule/broadcast type, verification date and relevance tags to power this detection.
 
+Applying a **built-in curated preset** suppresses the routine soft-overlap notes in the toolbar (a curated composition is deliberately built from complementary voices), while hard duplicate/simulcast/fallback warnings always surface; the complete report including overlap detail remains in the browser console diagnostics either way. Manual actions — adding a channel, changing a fallback — always produce the complete messaging.
+
+### Captions (CC All)
+
+The **CC All** toolbar toggle requests closed captions/subtitles on every tile. It is **OFF by default**, persists across restarts, and applies to current, future and reconnected tiles without restarting playback. It is entirely independent of volume/mute. Support is truthful and partial by nature:
+
+- **Native/HLS tiles** respond immediately through the video element's text tracks, including caption tracks that **arrive late** (live manifests often publish subtitle renditions seconds into playback) and after reconnects. hls.js players additionally receive the supported `subtitleDisplay` control. Only one track renders at a time.
+- **YouTube embeds are cross-origin players.** Enabling applies the documented `cc_load_policy` at embed load time, plus a best-effort runtime request to playing embeds — but runtime control is **not guaranteed**, and there is no embed parameter that force-disables captions.
+- **Captions burned into the video image** (common on news channels) cannot be controlled at all — they are part of the picture.
+
+Many live news streams carry no caption tracks at all, so an enabled CC All may legitimately produce no visible captions on some tiles.
+
 ### Channel library contents
 
 The editable catalog is **`financial-channels.json`**. At the current verification date (**2026-12-04**) it contains:
@@ -138,7 +150,7 @@ Weather coverage includes the continuous studio channels **FOX Weather**, **Weat
 
 Catalog categories now include Financial News, World News, Business and Industry, Government and Central Banks, Weather, Science and Space, Travel and Aviation, Consumer and Entertainment, Technology and Events, Sports and Events, and Retail and Shopping, alongside the original regional groupings. Categories remain library organisation/search aids only; they never restrict mixing on the wall.
 
-The headline preset is **Global News 16 — Trading Awareness**: sixteen continuously-verified channels chosen for distinct geographic/editorial coverage of live financial and general news, global weather, and trading-relevant coverage. It carries viewing-priority tiers and bottom-first arrangement metadata, selects the recommended 4×4 layout, and places **Bloomberg Television, Sky News, Yahoo Finance and Al Jazeera English** in the high-priority bottom row (financial, UK news, US business, international breaking) — every choice remains owner-editable afterwards. It contains no cameras, shopping or space content, exactly one North America weather slot (FOX Weather), and the language-neutral EUMETSAT Europe imagery stream as its visual-weather exception; direct HLS carries half or more of the wall for dense-grid performance.
+The headline preset is **Global News 16 — Trading Awareness**: sixteen continuously-verified channels chosen for distinct geographic/editorial coverage of live financial and general news, global weather, and trading-relevant coverage. It carries viewing-priority tiers and bottom-first arrangement metadata, selects the recommended 4×4 layout, and its high-priority bottom row is exactly **Sky News, Bloomberg Television, Schwab Network and BBC News** left-to-right — every choice remains owner-editable afterwards. It contains no cameras, shopping or space content, exactly one North America weather slot (FOX Weather), and the language-neutral EUMETSAT Europe imagery stream as its visual-weather exception; direct HLS carries the majority of the wall for dense-grid performance.
 
 Curated **Recommended Global Awareness 25/36/49/64** presets are included. They are starting collections, not workspaces or quotas. The core 36 is the most selective high-value wall; the 25 version is a lighter subset, while 49/64 expand regional and specialist awareness with diminishing marginal uniqueness. All four are predominantly English-language and favour direct HLS where a suitable continuous source exists. They also include a small number of institutional event tiles (IMF, IEA, World Economic Forum and World Bank in the larger presets); each such tile is preconfigured with a strong continuous English-language fallback so the wall remains live when no institutional event is active. The core 36 entries are marked `recommended` in library search results. Foreign-language broadcasters remain available as optional library sources rather than being deleted.
 

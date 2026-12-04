@@ -22,6 +22,7 @@
     customRows: $('custom-rows'),
     quality: $('quality-select'),
     autoArrange: $('auto-arrange'),
+    ccAll: $('cc-all'),
     preset: $('preset-select'),
     applyPreset: $('apply-preset'),
     savePreset: $('save-preset'),
@@ -57,6 +58,7 @@
     quality: 'auto',
     toolbarCollapsed: false,
     autoArrange: false,
+    captions: false,
     volumes: {},
     muted: {},
     customSeq: 1,
@@ -303,7 +305,14 @@
     }
     return warnings;
   }
-  function warnDuplication(context) {
+  /* overlapInMeta controls whether routine soft editorial-overlap notes reach
+     the toolbar message. Built-in curated presets are deliberately composed
+     of complementary voices whose mild overlap is by design, so applying one
+     suppresses those routine notes — hard duplicate/simulcast/fallback
+     warnings always surface, and the full report (including overlap) remains
+     available in the console diagnostics either way. Manual actions such as
+     adding a channel or changing a fallback keep the complete messaging. */
+  function warnDuplication(context, { overlapInMeta = true } = {}) {
     const w = duplicationReport();
     if (!w.length) return;
     const hard = w.filter((x) => x.kind !== 'overlap');
@@ -318,7 +327,11 @@
           .map((x) => x.message)
           .join('; ') + (hard.length > 2 ? ` (+${hard.length - 2} more)` : ''),
       );
-    if (soft.length) parts.push(`${soft.length} editorial overlap note${soft.length === 1 ? '' : 's'}`);
+    if (overlapInMeta && soft.length) parts.push(`${soft.length} editorial overlap note${soft.length === 1 ? '' : 's'}`);
+    if (!parts.length) {
+      console.warn('[video-wall duplication]', w);
+      return;
+    }
     meta(`${context}: ${parts.join('; ')}. Nothing was removed automatically.`, true);
     console.warn('[video-wall duplication]', w);
   }
@@ -427,6 +440,10 @@
       origin: location.origin,
       rel: '0',
     });
+    /* The documented caption contract for cross-origin embeds: captions-on is
+       requested at load time only. There is no load parameter to force them
+       off, so the default-off state simply omits the parameter. */
+    if (state.captions) p.set('cc_load_policy', '1');
     return `https://www.youtube.com/embed/${encodeURIComponent(id)}?${p}`;
   }
   function ytCmd(fr, fn, args) {
@@ -436,6 +453,78 @@
         '*',
       );
     } catch {}
+  }
+  /* Closed-caption support. Native/HLS video elements are controlled directly
+     through their text tracks — including tracks that arrive late, since live
+     manifests often publish subtitle renditions only after the first segments
+     — and hls.js players additionally receive the supported subtitleDisplay
+     control. YouTube embeds are cross-origin players: cc_load_policy applies
+     at embed load time and a best-effort runtime setOption command is sent,
+     but runtime control is not guaranteed, and captions burned into the video
+     image can never be controlled. The toolbar control says exactly that.
+     Captions default OFF, apply to current/future/reconnected tiles, and are
+     entirely independent of volume/mute. */
+  function captionTrackApply(video, enabled) {
+    const tracks = video?.textTracks;
+    if (!tracks) return;
+    let shown = false;
+    /* Index-based access: TextTrackList is not reliably iterable with
+       for-of across browsers. The control contract is a strict
+       disabled/showing binary: exactly the first usable caption/subtitle
+       track renders, everything else is fully disabled — never merely
+       hidden, so non-selected tracks do not keep loading cue data on a
+       dense wall. */
+    for (let i = 0; i < tracks.length; i++) {
+      const track = tracks[i];
+      const usable = track.kind === 'subtitles' || track.kind === 'captions';
+      if (enabled && usable && !shown) {
+        track.mode = 'showing';
+        shown = true;
+      } else if (track.mode !== 'disabled') {
+        track.mode = 'disabled';
+      }
+    }
+  }
+  function captionWatch(video) {
+    if (!video || video.__ccWatch) return;
+    video.__ccWatch = true;
+    /* Late-arriving tracks (live HLS manifests frequently add subtitle
+       renditions seconds into playback, and each reconnect builds a fresh
+       video element) are conformed to the current caption state as they
+       appear rather than only when the toggle is used. */
+    try {
+      video.textTracks?.addEventListener?.('addtrack', () =>
+        captionTrackApply(video, !!state.captions),
+      );
+    } catch {}
+    captionTrackApply(video, !!state.captions);
+  }
+  function ytCaptionCmd(fr) {
+    /* Best-effort runtime caption control for the YouTube iframe player. The
+       captions-module setOption command is widely used but not a guaranteed
+       cross-origin API, so the persistent contract is cc_load_policy at
+       embed load plus this opportunistic nudge — never a promise. */
+    ytCmd(fr, 'setOption', [
+      'captions',
+      'track',
+      state.captions ? { languageCode: 'en' } : {},
+    ]);
+  }
+  function applyCaptions() {
+    for (const rt of cells.values()) {
+      const v = rt.el.querySelector('video');
+      if (v) {
+        captionWatch(v);
+        captionTrackApply(v, !!state.captions);
+      }
+      if (rt.hls) {
+        try {
+          rt.hls.subtitleDisplay = !!state.captions;
+        } catch {}
+      }
+      const fr = rt.el.querySelector('iframe');
+      if (fr) ytCaptionCmd(fr);
+    }
   }
   function playbackSource(id) {
     const custom = state.customChannels.find((c) => c.id === id);
@@ -792,6 +881,11 @@
       rt.timers.push(setTimeout(() => ytCmd(f, 'setPlaybackQuality', [ytQuality]), 2500));
       rt.timers.push(setTimeout(() => ytCmd(f, 'setPlaybackQuality', [ytQuality]), 8000));
     }
+    /* Best-effort runtime caption nudge once the player is likely ready; the
+       command reads the caption state at fire time, so a toggle off before
+       the timer fires can never incorrectly enable captions. */
+    rt.timers.push(setTimeout(() => ytCaptionCmd(f), 3000));
+    rt.timers.push(setTimeout(() => ytCaptionCmd(f), 9000));
   }
   async function mountYTL(ch, rt, manual) {
     const gen = rt.generation;
@@ -852,6 +946,10 @@
     v.playsInline = true;
     v.autoplay = true;
     rt.el.insertBefore(v, rt.el.firstChild);
+    /* Caption state applies to every freshly mounted video — initial mount,
+       manual refresh, and automatic reconnect alike — without restarting
+       playback of any other tile. */
+    captionWatch(v);
     const pb = window.TwitchPlayback?.create(
       {
         get paused() {
@@ -924,6 +1022,12 @@
         fragLoadingRetryDelay: 1000,
       });
       rt.hls = hls;
+      /* hls.js renders subtitles through the video element's native text
+         tracks; the supported subtitleDisplay control follows the wall-wide
+         caption state (its default is off, matching ours). */
+      try {
+        hls.subtitleDisplay = !!state.captions;
+      } catch {}
       hls.on(Hls.Events.ERROR, (_e, d) => {
         if (!d?.fatal) return;
         if (d.type === Hls.ErrorTypes.MEDIA_ERROR) {
@@ -1387,7 +1491,11 @@
     save();
     renderAll();
     meta(`Applied preset: ${arr.length} live channels.`);
-    warnDuplication('Preset check');
+    /* Built-in curated presets are intentionally composed of complementary
+       voices, so routine soft-overlap notes are noise there; hard warnings
+       still surface. Custom presets are the owner's own composition and keep
+       the complete messaging. */
+    warnDuplication('Preset check', { overlapInMeta: !builtin });
   }
   function saveCurrentPreset() {
     if (!state.channels.length) {
@@ -1428,6 +1536,7 @@
     els.customRows.value = String(state.customGridRows || 6);
     if (els.quality) els.quality.value = state.quality;
     if (els.autoArrange) els.autoArrange.checked = !!state.autoArrange;
+    if (els.ccAll) els.ccAll.checked = !!state.captions;
     els.toolbar.classList.toggle('collapsed', state.toolbarCollapsed);
     els.peek.hidden = !state.toolbarCollapsed;
     presetOptions();
@@ -1527,6 +1636,16 @@
         state.autoArrange
           ? 'Bottom-first arrangement on: priority tier P1 sits in the bottom rows. Reordering tiles does not restart streams.'
           : 'Bottom-first arrangement off: tiles use your manual order.',
+      );
+    });
+    els.ccAll?.addEventListener('change', () => {
+      state.captions = !!els.ccAll.checked;
+      save();
+      applyCaptions();
+      meta(
+        state.captions
+          ? 'Captions on where supported: native/HLS tiles respond immediately, YouTube embeds best-effort (cross-origin control is not guaranteed), burned-in captions cannot be controlled. Volume/mute unchanged.'
+          : 'Captions off. Volume/mute unchanged.',
       );
     });
     els.applyPreset.addEventListener('click', applyPreset);

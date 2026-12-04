@@ -10,6 +10,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
+import fs from 'node:fs';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -18,7 +20,7 @@ const TEST_PORT = 34771; // uncommon port to avoid colliding with a real instanc
 function spawnServer(port) {
   const child = spawn(process.execPath, ['server.js'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port), TWITCH_PLAYBACK: 'proxy' },
+    env: { ...process.env, SESSION_FILE_PATH: fs.mkdtempSync(path.join(os.tmpdir(), 'tv-sess-')), PORT: String(port), TWITCH_PLAYBACK: 'proxy' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
@@ -79,7 +81,7 @@ test('/api/status exposes safe server identity for diagnostics', async () => {
   const port = TEST_PORT + 2;
   const child = spawn(process.execPath, ['server.js'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port), USE_HTTP: 'true', TWITCH_PLAYBACK: 'proxy' },
+    env: { ...process.env, SESSION_FILE_PATH: fs.mkdtempSync(path.join(os.tmpdir(), 'tv-sess-')), PORT: String(port), USE_HTTP: 'true', TWITCH_PLAYBACK: 'proxy' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';

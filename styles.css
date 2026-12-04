@@ -1150,7 +1150,8 @@ body.grid-dragging .cell video.cell-video {
   border-radius: 3px;
   pointer-events: auto;
 }
-.auto-arrange-label {
+.auto-arrange-label,
+.cc-all-label {
   white-space: nowrap;
   cursor: pointer;
 }

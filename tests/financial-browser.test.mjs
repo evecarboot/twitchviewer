@@ -29,7 +29,7 @@ const browserPath = chromeCandidates.find((p) => fs.existsSync(p));
 function spawnServer(port) {
   const child = spawn(process.execPath, ['server.js'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port), USE_HTTP: 'true', TWITCH_PLAYBACK: 'proxy' },
+    env: { ...process.env, SESSION_FILE_PATH: fs.mkdtempSync(path.join(os.tmpdir(), 'tv-sess-')), PORT: String(port), USE_HTTP: 'true', TWITCH_PLAYBACK: 'proxy' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';

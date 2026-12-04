@@ -87,7 +87,7 @@ if (selected.length < COUNT)
 function spawnServer() {
   const child = spawn(process.execPath, ['server.js'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(SERVER_PORT), USE_HTTP: 'true', TWITCH_PLAYBACK: 'proxy' },
+    env: { ...process.env, SESSION_FILE_PATH: fs.mkdtempSync(path.join(os.tmpdir(), 'tv-sess-')), PORT: String(SERVER_PORT), USE_HTTP: 'true', TWITCH_PLAYBACK: 'proxy' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';

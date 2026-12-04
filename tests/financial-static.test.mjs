@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
@@ -133,13 +134,21 @@ test('curated Global News 16 preset is distinct, verified, tiered and bottom-fir
   // Exactly one North America weather slot.
   const naWeather = rows.filter((ch) => ch.contentFocus?.includes('weather') && (ch.regionsCovered || []).includes('us'));
   assert.equal(naWeather.length, 1, 'exactly one North America weather slot');
-  // Highest-priority bottom row: financial, UK news, US business, international breaking.
+  // Highest-priority bottom row: the owner's exact left-to-right order —
+  // Sky News, Bloomberg Television, Schwab Network, BBC News — and nothing else.
   const bottomRow = preset.channels.filter((id) => preset.tiers[id] === 1);
-  assert.equal(bottomRow.length, 4, 'four highest-priority slots fill the bottom row of a 4x4');
-  assert.ok(bottomRow.includes('bloomberg-tv'), 'Bloomberg in the bottom row');
-  assert.ok(bottomRow.includes('sky-news') || bottomRow.includes('bbc-news'), 'a UK news voice in the bottom row');
-  assert.ok(bottomRow.includes('yahoo-finance') || bottomRow.includes('schwab-network'), 'a US business voice in the bottom row');
-  assert.ok(bottomRow.includes('al-jazeera') || bottomRow.includes('france-24'), 'an international breaking voice in the bottom row');
+  assert.deepEqual(bottomRow, ['sky-news', 'bloomberg-tv', 'schwab-network', 'bbc-news'], 'bottom row is exactly Sky, Bloomberg, Schwab, BBC left-to-right');
+  assert.equal(bottomRow.length, 4, 'exactly four highest-priority slots fill the bottom row of a 4x4');
+  assert.ok(!preset.channels.includes('yahoo-finance'), 'Yahoo Finance removed per owner direction');
+  assert.ok(preset.channels.includes('abc-australia'), 'ABC News Australia fills the vacated third-row slot');
+  assert.equal(preset.tiers['abc-australia'], 2, 'ABC News Australia sits in the third row');
+  assert.equal(preset.tiers['al-jazeera'], 2, 'Al Jazeera moved to the third row');
+  // ABC News Australia complements rather than duplicates: Oceania coverage
+  // from a different broadcaster than the US ABC News Live streaming channel.
+  const abcAu = catalog.channels.find((ch) => ch.id === 'abc-australia');
+  assert.equal(abcAu.availability, 'verified', 'ABC News Australia verified');
+  assert.equal(abcAu.playback.type, 'hls', 'ABC News Australia uses direct HLS');
+  assert.notDeepEqual(abcAu.regionsCovered, catalog.channels.find((ch) => ch.id === 'abc-news-live').regionsCovered, 'ABC Australia and ABC News Live cover different regions — not duplicates');
   // Distinct geographic breadth: at least five different editorial regions.
   const regions = new Set(rows.flatMap((ch) => ch.regionsCovered || []));
   assert.ok(regions.size >= 5, 'broad editorial region coverage');
@@ -242,7 +251,7 @@ test('server serves financial mode assets and validates resolver input', async (
   const port = 34891;
   const child = spawn(process.execPath, ['server.js'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port), USE_HTTP: 'true', TWITCH_PLAYBACK: 'proxy' },
+    env: { ...process.env, SESSION_FILE_PATH: fs.mkdtempSync(path.join(os.tmpdir(), 'tv-sess-')), PORT: String(port), USE_HTTP: 'true', TWITCH_PLAYBACK: 'proxy' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
