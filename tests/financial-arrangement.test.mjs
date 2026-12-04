@@ -1,0 +1,308 @@
+/*
+ * Browser regression for viewing-priority tiers, bottom-first arrangement,
+ * non-destructive reordering, preset tier/layout application, and duplication
+ * warnings. Uses local (intentionally unavailable) or library streams so no
+ * third-party network availability is needed.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SERVER_PORT = 34884;
+const CDP_PORT = 21333 + Math.floor(Math.random() * 1000);
+const chromeCandidates = [
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+  '/usr/bin/google-chrome',
+  '/usr/bin/microsoft-edge',
+];
+const browserPath = chromeCandidates.find((p) => fs.existsSync(p));
+
+function spawnServer(port) {
+  const child = spawn(process.execPath, ['server.js'], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(port), USE_HTTP: 'true', TWITCH_PLAYBACK: 'proxy' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  return { child, output: () => out };
+}
+
+async function waitFor(fn, timeout = 15000, label = 'condition') {
+  const start = Date.now();
+  for (;;) {
+    try {
+      const value = await fn();
+      if (value) return value;
+    } catch {
+      /* retry until timeout */
+    }
+    if (Date.now() - start > timeout) throw new Error(`Timed out waiting for ${label}`);
+    await new Promise((r) => setTimeout(r, 150));
+  }
+}
+
+class CDP {
+  constructor(wsUrl) {
+    this.ws = new WebSocket(wsUrl);
+    this.id = 0;
+    this.pending = new Map();
+    this.listeners = new Map();
+    this.exceptions = [];
+    this.opened = new Promise((resolve, reject) => {
+      this.ws.addEventListener('open', resolve, { once: true });
+      this.ws.addEventListener('error', reject, { once: true });
+    });
+    this.ws.addEventListener('message', (ev) => {
+      const msg = JSON.parse(String(ev.data));
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message));
+        else resolve(msg.result);
+        return;
+      }
+      if (msg.method === 'Runtime.exceptionThrown') this.exceptions.push(msg.params);
+      for (const fn of this.listeners.get(msg.method) || []) fn(msg.params);
+    });
+  }
+  async send(method, params = {}) {
+    await this.opened;
+    const id = ++this.id;
+    this.ws.send(JSON.stringify({ id, method, params }));
+    return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
+  }
+  once(method) {
+    return new Promise((resolve) => {
+      const list = this.listeners.get(method) || [];
+      const fn = (params) => {
+        this.listeners.set(method, list.filter((x) => x !== fn));
+        resolve(params);
+      };
+      list.push(fn);
+      this.listeners.set(method, list);
+    });
+  }
+  async eval(expression) {
+    const r = await this.send('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (r.exceptionDetails) throw new Error('Evaluation failed: ' + JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  }
+  close() { try { this.ws.close(); } catch { /* ignore */ } }
+}
+
+async function navigate(cdp, url) {
+  const loaded = cdp.once('Page.loadEventFired');
+  await cdp.send('Page.navigate', { url });
+  await loaded;
+}
+
+test('priority tiers, bottom-first arrangement, non-destructive reorder, preset application, duplication warnings', { skip: !browserPath, timeout: 120000 }, async () => {
+  let server = spawnServer(SERVER_PORT);
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tv-arrange-chrome-'));
+  let browser;
+  let cdp;
+  try {
+    await waitFor(() => server.output().includes('Twitch viewer ('), 20000, 'server startup');
+    const browserArgs = [
+      '--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', '--mute-audio',
+      `--user-data-dir=${profile}`, `--remote-debugging-port=${CDP_PORT}`, 'about:blank',
+    ];
+    browser = spawn(browserPath, browserArgs, { stdio: 'ignore' });
+    await waitFor(async () => (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).ok, 15000, 'Chrome CDP');
+    const targets = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
+    const page = targets.find((t) => t.type === 'page');
+    assert.ok(page, 'browser page target exists');
+    cdp = new CDP(page.webSocketDebuggerUrl);
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+
+    const url = `http://127.0.0.1:${SERVER_PORT}/financial`;
+    await navigate(cdp, url);
+    await waitFor(() => cdp.eval('document.getElementById("toolbar-meta")?.textContent.length > 0'), 5000, 'application initialisation');
+
+    // Seed a 4-channel wall with tier assignments and bottom-first arrangement
+    // enabled. The persisted manual order deliberately differs from the
+    // tier-sorted arrangement so the arrangement effect is visible. HLS URLs
+    // are deliberately local/unavailable — arrangement logic is independent
+    // of stream success.
+    await cdp.eval(`(() => {
+      const mk=(id,name,tier)=>({id,name,category:'Test',type:'hls',url:'http://127.0.0.1:${SERVER_PORT}/not-found-'+id+'.m3u8',favorite:false,custom:true,transcode:false,...(tier?{tier}:{})});
+      const state={
+        channels:[mk('b-beta','Beta',1),mk('d-delta','Delta',3),mk('a-alpha','Alpha',4),mk('c-gamma','Gamma',2)],
+        customChannels:[mk('b-beta','Beta',1),mk('d-delta','Delta',3),mk('a-alpha','Alpha',4),mk('c-gamma','Gamma',2)],
+        favourites:[],priority:[],customPresets:[],gridLayout:'4',customGridColumns:6,customGridRows:6,
+        quality:'auto',toolbarCollapsed:false,autoArrange:true,volumes:{},muted:{},customSeq:5,
+      };
+      localStorage.setItem('twitchviewer:financial:v1', JSON.stringify(state));
+    })()`);
+    await navigate(cdp, url);
+    await waitFor(() => cdp.eval('document.querySelectorAll(".financial-cell").length === 4'), 8000, 'seeded cells');
+
+    // Bottom-first arrangement: tier 4 fills the top, tier 1 sits last (bottom
+    // row of a wall mounted above eye level) — regardless of the manual order.
+    const domOrder = async () => cdp.eval('[...document.querySelectorAll(".financial-cell")].map((x) => x.dataset.channelId)');
+    assert.deepEqual(await domOrder(), ['a-alpha', 'd-delta', 'c-gamma', 'b-beta'], 'tier 4 top … tier 1 bottom');
+
+    // Reordering by drag-and-drop must not reinitialise streams: the media
+    // element object identity is preserved across the reorder.
+    await cdp.eval(`(() => {
+      const v=document.querySelector('.financial-cell video')||document.querySelector('.financial-cell iframe')||document.querySelector('.financial-cell');
+      window.__orderProbe = document.querySelectorAll('.financial-cell')[0];
+      window.__orderMedia = new WeakMap();
+      [...document.querySelectorAll('.financial-cell')].forEach((cell)=>window.__orderMedia.set(cell, cell.querySelector('video,iframe')||null));
+    })()`);
+    await cdp.eval(`(() => {
+      const cells=[...document.querySelectorAll('.financial-cell')];
+      const dt=new DataTransfer();
+      cells[0].querySelector('.financial-drag').dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt}));
+      cells[1].dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dt}));
+    })()`);
+    await new Promise((r) => setTimeout(r, 400));
+    const preserved = await cdp.eval(`(() => {
+      const cells=[...document.querySelectorAll('.financial-cell')];
+      return cells.every((cell) => {
+        const before = window.__orderMedia.get(cell);
+        // The cell object itself must be the same DOM node — proof no rebuild happened.
+        return before !== undefined && (cell.querySelector('video,iframe')||null) === before;
+      });
+    })()`);
+    assert.equal(preserved, true, 'drag reorder must not reinitialise any tile media');
+
+    // The cross-tier drag adopted the target tier so automatic arrangement did
+    // not undo the drop: Alpha (was tier 4) dropped onto Delta (tier 3) becomes tier 3.
+    const afterDrag = await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1"))');
+    const alpha = afterDrag.channels.find((c) => c.id === 'a-alpha');
+    assert.equal(alpha.tier, 3, 'cross-tier drag adopts the target tier in bottom-first mode');
+    assert.deepEqual(await domOrder(), ['d-delta', 'a-alpha', 'c-gamma', 'b-beta'], 'visual order persists within tiers');
+
+    // Tier reassignment through the tile selector rearranges without remounting:
+    // demoting Gamma (tier 2 → 4) moves it to the very top of the wall.
+    await cdp.eval(`(() => {
+      const cell=[...document.querySelectorAll('.financial-cell')].find((x)=>x.dataset.channelId==='c-gamma');
+      const sel=cell.querySelector('.financial-tier');
+      sel.value='4'; sel.dispatchEvent(new Event('change'));
+    })()`);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.deepEqual(await domOrder(), ['c-gamma', 'd-delta', 'a-alpha', 'b-beta'], 'demoted tile jumps to the top row');
+    assert.equal(await cdp.eval('document.querySelectorAll(".financial-cell video, .financial-cell iframe").length'), 4, 'all tiles still mounted after tier change');
+    const stillPreserved = await cdp.eval(`(() => {
+      return [...document.querySelectorAll('.financial-cell')].every((cell) => {
+        const before = window.__orderMedia.get(cell);
+        return before !== undefined && (cell.querySelector('video,iframe')||null) === before;
+      });
+    })()`);
+    assert.equal(stillPreserved, true, 'tier reassignment must not reinitialise media either');
+
+    // Turning bottom-first off restores the exact manual order.
+    await cdp.eval(`(() => {
+      const t=document.getElementById('auto-arrange'); t.checked=false; t.dispatchEvent(new Event('change'));
+    })()`);
+    await new Promise((r) => setTimeout(r, 300));
+    const manualOrder = await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).channels.map((c) => c.id)');
+    assert.deepEqual(await domOrder(), manualOrder, 'manual mode uses the persisted order exactly');
+    assert.deepEqual(manualOrder, ['d-delta', 'a-alpha', 'c-gamma', 'b-beta'], 'manual order is the drag-written sequence');
+
+    // Arrangement, tiers and the toggle survive a full reload.
+    await cdp.eval(`(() => {
+      const t=document.getElementById('auto-arrange'); t.checked=true; t.dispatchEvent(new Event('change'));
+    })()`);
+    await navigate(cdp, url);
+    await waitFor(() => cdp.eval('document.querySelectorAll(".financial-cell").length === 4'), 8000, 'cells after reload');
+    assert.deepEqual(await domOrder(), ['c-gamma', 'd-delta', 'a-alpha', 'b-beta'], 'arrangement persisted across reload');
+    assert.equal(await cdp.eval('document.getElementById("auto-arrange").checked'), true, 'bottom-first toggle persisted');
+
+    // Apply the curated preset: layout, arrangement and tiers come with it.
+    await cdp.eval(`(() => {
+      const p=document.getElementById('preset-select'); p.value='builtin:global-news-16'; p.dispatchEvent(new Event('change'));
+      document.getElementById('apply-preset').click();
+    })()`);
+    await waitFor(() => cdp.eval('document.querySelectorAll(".financial-cell").length === 16'), 10000, 'curated preset cells');
+    const applied = await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1"))');
+    assert.equal(applied.gridLayout, '16', 'curated preset selects the 16 layout');
+    assert.equal(applied.autoArrange, true, 'curated preset enables bottom-first arrangement');
+    assert.equal(applied.channels.length, 16);
+    assert.equal(applied.channels.find((c) => c.id === 'bloomberg-tv')?.tier, 1, 'Bloomberg is highest tier');
+    assert.equal(applied.channels.find((c) => c.id === 'sky-news')?.tier, 1, 'UK news is highest tier');
+    assert.equal(applied.channels.find((c) => c.id === 'yahoo-finance')?.tier, 1, 'US business is highest tier');
+    assert.equal(applied.channels.find((c) => c.id === 'al-jazeera')?.tier, 1, 'international breaking is highest tier');
+    const presetDom = await domOrder();
+    assert.deepEqual(presetDom.slice(0, 4), ['euronews', 'cna', 'africanews', 'eumetsat-europe'], 'top row is the tier-4 breadth row');
+    assert.deepEqual(presetDom.slice(12), ['bloomberg-tv', 'sky-news', 'yahoo-finance', 'al-jazeera'], 'bottom row is the highest-priority row');
+    assert.equal(presetDom.includes('earthcam-times-square'), false, 'no camera content in the curated preset');
+    assert.equal(presetDom.includes('qvc-uk'), false, 'no shopping content in the curated preset');
+    assert.equal(presetDom.includes('nasa-live'), false, 'no space content in the curated preset');
+
+    // Pinning must remain independent of tiers and must not remount tiles.
+    const beforePin = await cdp.eval('[...document.querySelectorAll(".financial-cell")].map((x) => x.dataset.channelId).join(",")');
+    await cdp.eval(`(() => {
+      const cell=[...document.querySelectorAll('.financial-cell')].find((x)=>x.dataset.channelId==='sky-news');
+      cell.querySelector('[data-pin-for]').click();
+    })()`);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.deepEqual(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).priority'), ['sky-news']);
+    assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).channels.find((c) => c.id === "sky-news").tier'), 1, 'pin does not change tier');
+    const afterPinOrder = await cdp.eval('[...document.querySelectorAll(".financial-cell")].map((x) => x.dataset.channelId).join(",")');
+    assert.equal(afterPinOrder, beforePin, 'pin does not rearrange and does not rebuild tiles');
+
+    // Duplication warnings: a custom channel reusing an existing catalog endpoint
+    // produces an exact-duplicate warning without removing anything.
+    await cdp.eval(`(async () => {
+      const catalog = await fetch('/financial-channels.json').then((r) => r.json());
+      const sky = catalog.channels.find((x) => x.id === 'sky-news');
+      document.getElementById('add-custom').click();
+      document.getElementById('custom-name').value='Sky duplicate';
+      document.getElementById('custom-url').value=sky.playback.url;
+      document.getElementById('custom-form').requestSubmit();
+    })()`);
+    await waitFor(() => cdp.eval('document.getElementById("toolbar-meta").textContent.includes("exact duplicate")'), 8000, 'exact duplicate warning');
+    assert.equal(await cdp.eval('document.querySelectorAll(".financial-cell").length'), 17, 'duplicates are never auto-removed');
+    assert.equal(await cdp.eval('document.getElementById("toolbar-meta").textContent.includes("Nothing was removed")'), true);
+
+    // YouTube /channel/UC…/live URLs are accepted and stored in livePath form.
+    await cdp.eval(`(() => {
+      document.getElementById('add-custom').click();
+      document.getElementById('custom-name').value='Channel live form';
+      document.getElementById('custom-url').value='https://www.youtube.com/channel/UCabcdefghij1234567890ab/live';
+      document.getElementById('custom-form').requestSubmit();
+    })()`);
+    await waitFor(() => cdp.eval('document.querySelectorAll(".financial-cell").length === 18'), 8000, 'channel/live custom channel added');
+    const savedCustom = await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).channels.find((c) => c.name === "Channel live form")');
+    assert.equal(savedCustom.type, 'youtube-live', 'channel/live URL detects as youtube-live');
+    assert.equal(savedCustom.livePath, 'channel/UCabcdefghij1234567890ab/live', 'channel/live URL stores the livePath form');
+
+    // Fallback duplication: pointing a tile fallback at a feed already visible
+    // warns but never blocks the selection.
+    await cdp.eval(`(() => {
+      const cell=[...document.querySelectorAll('.financial-cell')].find((x)=>x.dataset.channelId==='cna');
+      const f=cell.querySelector('.financial-fallback');
+      f.value='dw-news'; f.dispatchEvent(new Event('change'));
+    })()`);
+    await waitFor(() => cdp.eval('document.getElementById("toolbar-meta").textContent.includes("duplicates the already visible tile")'), 5000, 'fallback duplication warning');
+    assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).channels.find((c) => c.id === "cna").fallbackId'), 'dw-news', 'fallback choice is still honoured');
+
+    // Classic mode isolation is unaffected by the new state fields.
+    await navigate(cdp, `http://127.0.0.1:${SERVER_PORT}/`);
+    assert.equal(await cdp.eval('localStorage.getItem("twitchviewer:v1")'), null, 'Classic storage namespace untouched');
+
+    assert.deepEqual(cdp.exceptions, [], 'no uncaught browser exceptions');
+  } finally {
+    try { cdp?.close(); } catch { /* ignore */ }
+    try { browser?.kill('SIGKILL'); } catch { /* ignore */ }
+    server.child.kill('SIGKILL');
+    try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
+});

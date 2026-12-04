@@ -90,27 +90,55 @@ A physical reboot was deliberately not performed on the development PC.
 ### Unified wall, layouts, and screen use
 
 - Use **Channel library** to search, filter, favourite, add, and remove channels. Category filters only help find channels; they never impose quotas or prevent mixing.
-- Use **Add Channel** for a custom YouTube `/live` channel URL, current YouTube live-video URL, HLS/M3U8 URL, or Twitch channel. Type detection is automatic but can be overridden. HLS channels can opt into the existing server-side FFmpeg transcode path.
+- Use **Add Channel** for a custom YouTube `/live` channel URL (including `/channel/UC…/live` form), current YouTube live-video URL, HLS/M3U8 URL, or Twitch channel. Type detection is automatic but can be overridden. HLS channels can opt into the existing server-side FFmpeg transcode path.
 - Custom channels are stored in a persistent custom-channel library even when temporarily removed from the grid. They can be edited, renamed, favourited, re-added, reordered, or permanently deleted from the library UI.
-- Drag a tile's handle to reorder it. Use the diamond button for a larger priority tile, the volume slider/mute button for per-channel audio, the refresh button for a single stream, **Refresh all** for the wall, and the fullscreen buttons for a tile or the whole wall.
-- Layouts: adaptive, 1, 2, 4, 6, 9, 12, 16, 25, 36, 49, 64, or custom columns × rows (up to 12 × 12). If more channels are selected than the chosen layout's nominal capacity, rows are added so every selected channel remains visible without scrolling. Priority tiles occupy 2×2 slots, so the calculated row count also accounts for those extra slots.
+- Drag a tile's handle to reorder it. **Reordering never restarts playback**: existing tiles are moved in the DOM without reinitialising their streams, so arranging a 16-tile wall does not interrupt a single frame. Use the volume slider/mute button for per-channel audio, the refresh button for a single stream, **Refresh all** for the wall, and the fullscreen buttons for a tile or the whole wall.
+- Layouts: adaptive, 1, 2, 4, 6, 9, 12, **16**, 25, 36, 49, 64, or custom columns × rows (up to 12 × 12). **16 (4×4) is the primary recommended layout** for a 4K television — it is a recommendation, not a maximum: if more channels are selected than the chosen layout's nominal capacity, rows are added so every selected channel remains visible without scrolling. Pinned tiles occupy 2×2 slots, so the calculated row count also accounts for those extra slots.
 - The wall starts muted so browser autoplay policy can permit playback. The whole-wall fullscreen button fullscreens only the video-grid area, excluding the toolbar. The toolbar can also be collapsed persistently.
 - The grid is viewport-relative rather than fixed-pixel, so the same layouts fit 1080p and 4K televisions. Higher-resolution screens require more scaling/compositing work; no physical 4K television measurement was performed.
 
+### Viewing priority tiers and pinning — separate concerns
+
+**Pinning** (the diamond button) is purely protective: a pinned tile is larger and cannot be removed until unpinned. It says nothing about where the tile sits.
+
+**Viewing-priority tiers** control arrangement. Each tile has an optional tier selector in its hover controls — **P1** (highest) to **P4** (lowest, the default). Tiers exist for screens **mounted above eye level**: with the **Bottom-first** toolbar toggle enabled, the wall arranges itself so the highest-priority **P1** tiles sit in the **bottom row** (the most comfortable viewing angle), P2 in the row above it, P3 next, and the lowest-priority tiles fill the top rows.
+
+- Within a tier, tiles keep your **manual ordering** — drag tiles to adjust it; the order persists across browser, server and Windows restarts.
+- Dragging a tile **across** tier boundaries while Bottom-first is on adopts the target tile's tier, so the drop is not silently undone by the arrangement.
+- Turning Bottom-first **off** restores your exact manual order. Nothing is ever rearranged invisibly: existing walls keep their manual order until you enable the toggle or apply a preset that carries arrangement metadata.
+- Tier assignment is independent of pinning: a pinned tile can be any tier, and a P1 tile need not be pinned.
+- Reordering, tier changes, pinning and layout changes are all non-destructive — unaffected tiles keep playing.
+
+### Duplicate and overlap detection
+
+The wall continuously analyses your selection and **warns** — it never auto-removes anything, and pinned or manually added channels are never auto-deleted:
+
+- **Exact duplicates**: two tiles using the same playback endpoint.
+- **Simulcasts**: two endpoints carrying the same editorial feed (catalog entries can share a canonical `feedId` linking them).
+- **Fallback duplication**: a tile's fallback feed already visible elsewhere on the wall, a fallback identical to its own tile, or two tiles sharing one fallback (simultaneous failures would produce identical tiles).
+- **Soft editorial overlap**: distinct feeds with overlapping subject matter (same primary content focus, same specific region, shared language). This is informational only — distinct regional voices such as BBC/Sky or DW/France 24 are reported as soft overlap at most, never as duplicates; overlapping subject matter is explicitly separated from same-feed simulcasts.
+
+The catalog carries canonical **broadcaster identity**, **content focus**, **editorial regions covered** (not only origin), language, schedule/broadcast type, verification date and relevance tags to power this detection.
+
 ### Channel library contents
 
-The editable catalog is **`financial-channels.json`**. At the current verification date (**2026-12-03**) it contains:
+The editable catalog is **`financial-channels.json`**. At the current verification date (**2026-12-04**) it contains:
 
-- **292 researched broadcasters, publishers, institutions, companies and event sources**
-- **182 verified playable continuously or frequently live channels**: **71 audited continuous** and **111 frequent/live-broadcast** sources
-- **97 additional scheduled/event channels** playable only while an official live broadcast is active
+- **296 researched broadcasters, publishers, institutions, companies and event sources**
+- **185 verified playable continuously or frequently live channels**: **74 audited continuous** and **111 frequent/live-broadcast** sources
+- **98 additional scheduled/event channels** playable only while an official live broadcast is active
 - **9 subscription-restricted broadcasters** shown as unavailable with official links
 - **4 currently unreliable or unavailable sources** shown with official links rather than presented as working
-- **51 verified direct-HLS channels** and **131 verified dynamically resolved YouTube-live channels**
-- explicit country, region and language metadata across the catalog; **60 countries** are represented
+- **51 verified direct-HLS channels** and **134 verified dynamically resolved YouTube-live channels**
+- explicit country, region and language metadata across the catalog; **61 countries** are represented
 - **46 institutional/industry sources** with sector metadata covering finance, macroeconomics, energy, agriculture, aviation, aerospace, defence, shipping/logistics, retail, entertainment, gaming, semiconductors, artificial intelligence, science and other economically significant industries
+- canonical broadcaster identity, content focus, editorial regions covered, and relevance tags across the catalog, powering the duplicate/simulcast detection described above
+
+Weather coverage includes the continuous studio channels **FOX Weather**, **WeatherNation**, **The Weather Network** and **Ecovision**, the 24-hour Japanese **Weathernews LiVE** channel (weather-primary including typhoon/earthquake coverage, highly visual), the official **EUMETSAT Earth view — Europe/Africa** satellite streams, and the **Met Office** as a honestly-labelled scheduled entry (Friday 12:15 UK show only). The EUMETSAT streams are **satellite imagery, not live cameras**: new imagery every **10 minutes** with a 30-minute processing delay, offered by EUMETSAT explicitly for embedding — the cadence is labelled in the catalog rather than implied to be live video. No continuous official Australian government weather live stream was found at verification time: the Bureau of Meteorology publishes severe-weather videos as prerecorded updates, so no Australian weather entry is claimed playable.
 
 Catalog categories now include Financial News, World News, Business and Industry, Government and Central Banks, Weather, Science and Space, Travel and Aviation, Consumer and Entertainment, Technology and Events, Sports and Events, and Retail and Shopping, alongside the original regional groupings. Categories remain library organisation/search aids only; they never restrict mixing on the wall.
+
+The headline preset is **Global News 16 — Trading Awareness**: sixteen continuously-verified channels chosen for distinct geographic/editorial coverage of live financial and general news, global weather, and trading-relevant coverage. It carries viewing-priority tiers and bottom-first arrangement metadata, selects the recommended 4×4 layout, and places **Bloomberg Television, Sky News, Yahoo Finance and Al Jazeera English** in the high-priority bottom row (financial, UK news, US business, international breaking) — every choice remains owner-editable afterwards. It contains no cameras, shopping or space content, exactly one North America weather slot (FOX Weather), and the language-neutral EUMETSAT Europe imagery stream as its visual-weather exception; direct HLS carries half or more of the wall for dense-grid performance.
 
 Curated **Recommended Global Awareness 25/36/49/64** presets are included. They are starting collections, not workspaces or quotas. The core 36 is the most selective high-value wall; the 25 version is a lighter subset, while 49/64 expand regional and specialist awareness with diminishing marginal uniqueness. All four are predominantly English-language and favour direct HLS where a suitable continuous source exists. They also include a small number of institutional event tiles (IMF, IEA, World Economic Forum and World Bank in the larger presets); each such tile is preconfigured with a strong continuous English-language fallback so the wall remains live when no institutional event is active. The core 36 entries are marked `recommended` in library search results. Foreign-language broadcasters remain available as optional library sources rather than being deleted.
 
@@ -124,7 +152,7 @@ Built-in presets remain simple starting points only. **Global Awareness 16** dem
 
 Every tile has an optional **fallback** selector in its hover controls. It is disabled by default. If the preferred source is offline or fails fatally, the tile can temporarily display the user-selected fallback live channel. The tile label shows `preferred → fallback`. For YouTube `/live` sources the wall probes the preferred source in the background without repeatedly interrupting the fallback; for other stream types it periodically remounts the primary tile to test recovery. Fallback never rotates channels automatically, never switches categories, and is never enabled merely because a channel is scheduled.
 
-Pinned/priority tiles remain in the wall and must be unpinned before they can be removed. Channels without a fallback show a minimal offline/reconnecting indicator rather than substitute content.
+Pinned tiles remain in the wall and must be unpinned before they can be removed; pinning is a protective control only and is independent of the viewing-priority tier arrangement described above. Channels without a fallback show a minimal offline/reconnecting indicator rather than substitute content.
 
 YouTube `/live` channels are resolved dynamically through **`/api/youtube-live`** because broadcasters rotate live video IDs. The resolver accepts only YouTube endpoints, caches results briefly, and requires the returned embed to be marked currently live and embeddable; ended live replays/VOD are rejected rather than silently substituted. Tiles periodically re-resolve and update when the live video ID changes. HLS tiles use bounded retry intervals, stalled-stream remounting, resource cleanup, and online-event refresh.
 

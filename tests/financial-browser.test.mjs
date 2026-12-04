@@ -176,8 +176,8 @@ test('Financial News Viewer browser CRUD, persistence, and graceful failure', { 
       const s=document.getElementById('layout-select'); s.value='4'; s.dispatchEvent(new Event('change'));
     })()`);
 
-    // Priority flag persists.
-    await cdp.eval('document.querySelector(".financial-cell [title=\\"Priority tile\\"]").click()');
+    // Pin/removal protection persists.
+    await cdp.eval('document.querySelector(".financial-cell [data-pin-for]").click()');
     assert.equal(await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).priority.length'), 1);
 
     // Pinned tiles are protected from accidental removal until they are unpinned.

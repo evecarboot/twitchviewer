@@ -21,6 +21,7 @@
     customCols: $('custom-cols'),
     customRows: $('custom-rows'),
     quality: $('quality-select'),
+    autoArrange: $('auto-arrange'),
     preset: $('preset-select'),
     applyPreset: $('apply-preset'),
     savePreset: $('save-preset'),
@@ -55,6 +56,7 @@
     customGridRows: 6,
     quality: 'auto',
     toolbarCollapsed: false,
+    autoArrange: false,
     volumes: {},
     muted: {},
     customSeq: 1,
@@ -86,6 +88,11 @@
     o.custom = !!o.custom;
     o.transcode = !!o.transcode;
     if (o.fallbackId) o.fallbackId = String(o.fallbackId);
+    if (o.tier != null) {
+      const t = Math.round(Number(o.tier));
+      if (t >= 1 && t <= 4) o.tier = t;
+      else delete o.tier;
+    }
     return o;
   }
   function merge(x) {
@@ -133,6 +140,188 @@
     draggedId = null;
   const byId = (id) => state.channels.find((c) => c.id === id),
     catById = (id) => catalog.channels.find((c) => c.id === id);
+  /* Viewing-priority tiers are arrangement metadata only — they are separate
+     from pinning (removal protection/larger tile). Tier 1 is the highest
+     priority and belongs in the bottom row of a wall mounted above eye level;
+     unset/tier 4 is the lowest and fills from the top row down. */
+  function tierOf(ch) {
+    const t = Math.round(Number(ch?.tier));
+    return t >= 1 && t <= 4 ? t : 4;
+  }
+  /* The order tiles should appear in the grid. With automatic bottom-first
+     arrangement enabled, lower-priority tiers sort earlier (towards the top
+     rows) and higher-priority tiers sort later (towards the bottom rows);
+     the sort is stable, so the persisted manual order controls ordering
+     within each tier. With it disabled the manual order is used exactly. */
+  function displayOrder() {
+    const list = state.channels.slice();
+    if (!state.autoArrange) return list;
+    return list
+      .map((c, i) => [c, i])
+      .sort((a, b) => tierOf(b[0]) - tierOf(a[0]) || a[1] - b[1])
+      .map((x) => x[0]);
+  }
+  /* Canonical content-feed identity used for duplicate detection. Catalog
+     entries can declare a shared feedId when two endpoints carry the same
+     editorial feed (for example a direct HLS endpoint and a YouTube mirror);
+     otherwise the playback endpoint identity is used. YouTube handles and
+     resolved video IDs cannot be unified without a network resolve, so they
+     remain distinct identities by design. */
+  function feedIdentity(ch) {
+    if (!ch) return 'none';
+    const cat = catById(ch.id);
+    if (cat?.feedId) return 'feed:' + String(cat.feedId).toLowerCase();
+    if (ch.type === 'hls') return 'hls:' + String(ch.url || '').replace(/[?#].*$/, '').toLowerCase();
+    if (ch.type === 'youtube-live') {
+      if (ch.videoId) return 'ytv:' + ch.videoId;
+      if (ch.handle) return 'yth:' + String(ch.handle).toLowerCase();
+      if (ch.livePath) return 'ytp:' + String(ch.livePath).toLowerCase();
+    }
+    if (ch.type === 'twitch') return 'tw:' + String(ch.login || '').toLowerCase();
+    return 'id:' + ch.id;
+  }
+  function endpointIdentity(ch) {
+    if (!ch) return 'none';
+    if (ch.type === 'hls') return 'hls:' + String(ch.url || '').replace(/[?#].*$/, '').toLowerCase();
+    if (ch.type === 'youtube-live') {
+      if (ch.videoId) return 'ytv:' + ch.videoId;
+      if (ch.handle) return 'yth:' + String(ch.handle).toLowerCase();
+      if (ch.livePath) return 'ytp:' + String(ch.livePath).toLowerCase();
+    }
+    if (ch.type === 'twitch') return 'tw:' + String(ch.login || '').toLowerCase();
+    return 'id:' + ch.id;
+  }
+  /* Duplicate/overlap analysis for the current wall. Detection only ever
+     warns — nothing is removed automatically, and pinned or manually added
+     channels are never auto-deleted. Exact duplicates share one playback
+     endpoint; simulcasts share one declared editorial feed through different
+     endpoints; soft editorial overlap means overlapping subject matter
+     (same primary content focus, same specific region, shared language)
+     between genuinely different feeds — distinct regional voices such as
+     BBC/Sky or DW/France 24 are reported as soft overlap at most, never as
+     duplicates. */
+  function duplicationReport(channels) {
+    const warnings = [];
+    const list = (channels || state.channels).filter(Boolean);
+    const byEndpoint = new Map(), byFeed = new Map();
+    for (const ch of list) {
+      const ep = endpointIdentity(ch), feed = feedIdentity(ch);
+      if (!byEndpoint.has(ep)) byEndpoint.set(ep, []);
+      byEndpoint.get(ep).push(ch);
+      if (!byFeed.has(feed)) byFeed.set(feed, []);
+      byFeed.get(feed).push(ch);
+    }
+    for (const group of byEndpoint.values()) {
+      if (group.length > 1)
+        warnings.push({
+          kind: 'exact',
+          message: `exact duplicate: ${group.map((c) => c.name).join(' and ')} use the same playback endpoint`,
+        });
+    }
+    for (const group of byFeed.values()) {
+      if (group.length > 1 && new Set(group.map(endpointIdentity)).size > 1)
+        warnings.push({
+          kind: 'simulcast',
+          message: `simulcast: ${group.map((c) => c.name).join(' and ')} carry the same feed through different endpoints`,
+        });
+    }
+    /* Runtime-resolved YouTube live video IDs: two tiles resolving to the same
+       current live video are definitively the same feed even when their
+       endpoint forms differ statically (a @handle/live URL versus a
+       channel/UC…/live URL versus a current-video URL cannot be unified
+       without the resolve each tile already performs). */
+    const byResolved = new Map();
+    for (const ch of list) {
+      if (ch.type !== 'youtube-live') continue;
+      const vid = cells.get(ch.id)?.videoId;
+      if (!vid) continue;
+      if (!byResolved.has(vid)) byResolved.set(vid, []);
+      byResolved.get(vid).push(ch);
+    }
+    for (const group of byResolved.values()) {
+      if (group.length > 1 && new Set(group.map(feedIdentity)).size > 1)
+        warnings.push({
+          kind: 'simulcast',
+          message: `simulcast: ${group.map((c) => c.name).join(' and ')} currently resolve to the same live video`,
+        });
+    }
+    for (const ch of list) {
+      if (!ch.fallbackId) continue;
+      const fb = playbackSource(ch.fallbackId);
+      if (!fb) continue;
+      if (feedIdentity(fb) === feedIdentity(ch))
+        warnings.push({
+          kind: 'fallback-self',
+          message: `${ch.name}: its fallback ${fb.name} is the same feed and cannot cover an outage`,
+        });
+      for (const other of list) {
+        if (other.id === ch.id) continue;
+        if (feedIdentity(fb) === feedIdentity(other))
+          warnings.push({
+            kind: 'fallback-duplicate',
+            message: `${ch.name}: fallback ${fb.name} duplicates the already visible tile ${other.name}`,
+          });
+      }
+    }
+    /* Two tiles sharing the same fallback feed would both switch to it during
+       a wider outage and become identical tiles exactly when resilience is
+       needed most. */
+    const fallbackUse = new Map();
+    for (const ch of list) {
+      if (!ch.fallbackId) continue;
+      const fb = playbackSource(ch.fallbackId);
+      if (!fb) continue;
+      const k = feedIdentity(fb);
+      if (!fallbackUse.has(k)) fallbackUse.set(k, { fb, users: [] });
+      fallbackUse.get(k).users.push(ch);
+    }
+    for (const { fb, users } of fallbackUse.values()) {
+      if (users.length > 1)
+        warnings.push({
+          kind: 'fallback-shared',
+          message: `${users.map((c) => c.name).join(' and ')} share the fallback ${fb.name} — simultaneous failures would show identical tiles`,
+        });
+    }
+    const focusOf = (ch) => catById(ch.id)?.contentFocus || [];
+    const regionsOf = (ch) => catById(ch.id)?.regionsCovered || [];
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i], b = list[j];
+        if (feedIdentity(a) === feedIdentity(b)) continue;
+        const fa = focusOf(a), fb = focusOf(b);
+        if (!fa.length || !fb.length || fa[0] !== fb[0]) continue;
+        const ra = regionsOf(a).filter((r) => r !== 'global'),
+          rb = regionsOf(b).filter((r) => r !== 'global');
+        if (!ra.length || !ra.some((r) => rb.includes(r))) continue;
+        const la = catById(a.id)?.languages || [], lb = catById(b.id)?.languages || [];
+        if (la.length && lb.length && !la.some((l) => lb.includes(l))) continue;
+        warnings.push({
+          kind: 'overlap',
+          message: `editorial overlap: ${a.name} and ${b.name} both focus on ${fa[0]} in ${ra.filter((r) => rb.includes(r)).join('/')}`,
+        });
+      }
+    }
+    return warnings;
+  }
+  function warnDuplication(context) {
+    const w = duplicationReport();
+    if (!w.length) return;
+    const hard = w.filter((x) => x.kind !== 'overlap');
+    const soft = w.filter((x) => x.kind === 'overlap');
+    const parts = [];
+    /* Surface up to two hard warnings so a newly introduced duplication is
+       not masked by a pre-existing one; anything further is summarised. */
+    if (hard.length)
+      parts.push(
+        hard
+          .slice(0, 2)
+          .map((x) => x.message)
+          .join('; ') + (hard.length > 2 ? ` (+${hard.length - 2} more)` : ''),
+      );
+    if (soft.length) parts.push(`${soft.length} editorial overlap note${soft.length === 1 ? '' : 's'}`);
+    meta(`${context}: ${parts.join('; ')}. Nothing was removed automatically.`, true);
+    console.warn('[video-wall duplication]', w);
+  }
   function meta(t, bad) {
     els.meta.textContent = t || '';
     els.meta.style.color = bad ? '#ff8a8a' : '';
@@ -178,6 +367,8 @@
       if (p[0]?.startsWith('@')) return { handle: p[0].slice(1) };
       if ((p[0] === 'user' || p[0] === 'c') && p[1])
         return { livePath: `${p[0]}/${p[1]}/live` };
+      if (p[0] === 'channel' && /^UC[A-Za-z0-9_-]{10,40}$/.test(p[1] || ''))
+        return { livePath: `channel/${p[1]}/live` };
     } catch {}
     return null;
   }
@@ -333,6 +524,24 @@
     const st = document.createElement('span');
     st.className = 'financial-status';
     st.dataset.statusFor = ch.id;
+    const tier = document.createElement('select');
+    tier.className = 'financial-tier';
+    tier.title =
+      'Viewing priority tier: P1 bottom row (highest) … P4 top row (lowest). Separate from pinning.';
+    tier.appendChild(new Option('—', ''));
+    for (const t of [1, 2, 3, 4]) tier.appendChild(new Option('P' + t, String(t)));
+    tier.value = ch.tier ? String(ch.tier) : '';
+    tier.addEventListener('change', () => {
+      if (tier.value) ch.tier = Number(tier.value);
+      else delete ch.tier;
+      save();
+      syncGrid();
+      meta(
+        ch.tier
+          ? `${ch.name}: priority tier P${ch.tier}${state.autoArrange ? ' — arranged bottom-first.' : ' (enable Bottom-first to arrange by tier).'}`
+          : `${ch.name}: priority tier cleared.`,
+      );
+    });
     const fallback = document.createElement('select');
     fallback.className = 'financial-fallback';
     fallback.title = 'Optional temporary channel while this source is offline';
@@ -344,6 +553,7 @@
       save();
       const fb = playbackSource(ch.fallbackId);
       meta(ch.fallbackId && fb ? `${ch.name}: fallback set to ${fb.name}.` : `${ch.name}: fallback disabled.`);
+      if (ch.fallbackId) warnDuplication('Fallback check');
     });
     const vol = document.createElement('input');
     vol.type = 'range';
@@ -357,10 +567,16 @@
         'Mute/unmute',
       ),
       ref = btn('↻', 'Refresh channel'),
-      pin = btn(state.priority.includes(ch.id) ? '◆' : '◇', 'Priority tile'),
+      pin = btn(
+        state.priority.includes(ch.id) ? '◆' : '◇',
+        'Pin tile — larger tile and removal protection (separate from priority tier)',
+      ),
       full = btn('⛶', 'Fullscreen channel'),
       rem = btn('×', 'Remove from grid');
-    [drag, lab, st, fallback, vol, mute, ref, pin, full, rem].forEach((x) =>
+    pin.dataset.pinFor = ch.id;
+    tier.dataset.tierFor = ch.id;
+    fallback.dataset.fallbackFor = ch.id;
+    [drag, lab, st, tier, fallback, vol, mute, ref, pin, full, rem].forEach((x) =>
       bar.appendChild(x),
     );
     vol.addEventListener('input', () => {
@@ -380,7 +596,7 @@
       if (i >= 0) state.priority.splice(i, 1);
       else state.priority.push(ch.id);
       save();
-      renderGrid();
+      syncGrid();
     });
     full.addEventListener('click', () => {
       const cell = cells.get(ch.id)?.el;
@@ -503,13 +719,27 @@
     cell.addEventListener('drop', (ev) => {
       ev.preventDefault();
       if (!draggedId || draggedId === ch.id) return;
-      const a = state.channels.findIndex((c) => c.id === draggedId),
-        b = state.channels.findIndex((c) => c.id === ch.id);
+      /* Reorder within the visual (display) order, then write that order back
+         as the persisted manual order. Existing DOM nodes are only moved by
+         syncGrid — streams are never reinitialised by a reorder. When
+         bottom-first arrangement is active and the drop crosses tier
+         boundaries, the dragged tile adopts the target tile's tier so the
+         move is not silently undone by the tier sort. */
+      const order = displayOrder();
+      const a = order.findIndex((c) => c.id === draggedId),
+        b = order.findIndex((c) => c.id === ch.id);
       if (a >= 0 && b >= 0) {
-        const [m] = state.channels.splice(a, 1);
-        state.channels.splice(b, 0, m);
+        const dragged = order[a], target = order[b];
+        if (state.autoArrange && tierOf(dragged) !== tierOf(target)) {
+          if (target.tier) dragged.tier = target.tier;
+          else dragged.tier = 4;
+        }
+        const reordered = order.slice();
+        const [m] = reordered.splice(a, 1);
+        reordered.splice(b, 0, m);
+        state.channels = reordered;
         save();
-        renderAll();
+        syncGrid();
       }
       draggedId = null;
     });
@@ -812,16 +1042,68 @@
     els.grid.style.gridTemplateColumns = `repeat(${c},minmax(0,1fr))`;
     els.grid.style.gridTemplateRows = `repeat(${r},minmax(0,1fr))`;
   }
-  function renderGrid() {
-    const list = state.channels;
-    destroyAll();
-    els.grid.innerHTML = '';
-    els.empty.hidden = list.length !== 0;
-    const [c, r] = dims(gridUnits());
-    els.grid.style.gridTemplateColumns = `repeat(${c},minmax(0,1fr))`;
-    els.grid.style.gridTemplateRows = `repeat(${r},minmax(0,1fr))`;
-    list.forEach(createCell);
+  /* Lightweight per-cell control refresh — updates pin glyph, tier and
+     fallback selectors and the label in place so grid synchronisation never
+     needs to reinitialise a stream for chrome-only changes. */
+  function refreshCellOverlay(ch, rt) {
+    const pinBtn = rt.el.querySelector(`[data-pin-for="${ch.id}"]`);
+    if (pinBtn) pinBtn.textContent = state.priority.includes(ch.id) ? '◆' : '◇';
+    const tierSel = rt.el.querySelector(`[data-tier-for="${ch.id}"]`);
+    if (tierSel && tierSel.value !== (ch.tier ? String(ch.tier) : ''))
+      tierSel.value = ch.tier ? String(ch.tier) : '';
+    const fbSel = rt.el.querySelector(`[data-fallback-for="${ch.id}"]`);
+    if (fbSel && fbSel.value !== (ch.fallbackId || '')) fbSel.value = ch.fallbackId || '';
+    if (rt.mode !== 'fallback') {
+      const lab = rt.el.querySelector('.financial-cell-label');
+      if (lab && lab.textContent !== ch.name) {
+        lab.textContent = ch.name;
+        lab.title = ch.name;
+      }
+    }
+  }
+  /* Synchronise the grid with the current arrangement order. Cells whose
+     channels are unchanged keep their live media elements — only genuinely
+     new channels are mounted and only removed channels are torn down.
+     Reordering, pinning, tier changes and layout changes therefore never
+     restart playback of unaffected tiles. */
+  /* Cells are long-lived (reordering no longer rebuilds them), so fallback
+     choices are refreshed here on every structural sync — custom channels may
+     have been added or deleted since the cell was created. Refreshing during
+     sync rather than on pointer/focus interaction avoids rebuilding the
+     selector at the exact moment the browser is opening its dropdown. A
+     signature comparison makes the refresh a no-op when nothing changed. */
+  function refreshFallbackChoices(ch, root) {
+    const sel = root.querySelector('.financial-fallback');
+    if (!sel) return;
+    const options = fallbackOptions(ch);
+    const sig = options.map((c) => c.id).join('|') + '#' + (ch.fallbackId || '');
+    if (sel.dataset.sig === sig) return;
+    sel.dataset.sig = sig;
+    const cur = ch.fallbackId || '';
+    sel.innerHTML = '';
+    sel.appendChild(new Option('No fallback', ''));
+    options.forEach((c) => sel.appendChild(new Option(c.name, c.id)));
+    sel.value = cur;
+  }
+  function syncGrid() {
+    const order = displayOrder();
+    const want = new Set(order.map((c) => c.id));
+    for (const id of [...cells.keys()]) if (!want.has(id)) destroyCell(id);
+    for (const ch of order) if (!cells.has(ch.id)) createCell(ch);
+    for (const ch of order) {
+      const rt = cells.get(ch.id);
+      if (!rt) continue;
+      rt.el.classList.toggle('priority-cell', state.priority.includes(ch.id));
+      els.grid.appendChild(rt.el);
+      refreshCellOverlay(ch, rt);
+      refreshFallbackChoices(ch, rt.el);
+    }
+    els.empty.hidden = order.length !== 0;
+    paintLayout();
     paintMutes();
+  }
+  function renderGrid() {
+    syncGrid();
   }
   function badge(c) {
     if (!c.playback)
@@ -949,6 +1231,7 @@
     if (ch && !byId(ch.id)) state.channels.push(ch);
     save();
     renderAll();
+    warnDuplication('Channel added');
   }
   function removeChannel(id) {
     state.channels = state.channels.filter((c) => c.id !== id);
@@ -1044,6 +1327,7 @@
     save();
     closeCustom();
     renderAll();
+    if (!editingId || i >= 0) warnDuplication('Channel saved');
   }
   function presetOptions() {
     const cur = els.preset.value;
@@ -1066,8 +1350,10 @@
     const v = els.preset.value;
     if (!v) return;
     let arr = [];
+    let builtin = null;
     if (v.startsWith('builtin:')) {
       const p = (catalog.presets || []).find((x) => 'builtin:' + x.id === v);
+      builtin = p;
       arr = (p?.channels || [])
         .map(catById)
         .filter((c) => c?.playback)
@@ -1077,6 +1363,10 @@
       arr.forEach((ch) => {
         const fb = fallbacks[ch.id] ? playbackSource(fallbacks[ch.id]) : null;
         if (fb) ch.fallbackId = fb.id;
+      });
+      const tiers = p?.tiers || {};
+      arr.forEach((ch) => {
+        if (tiers[ch.id]) ch.tier = tiers[ch.id];
       });
     } else {
       const p = state.customPresets.find((x) => 'custom:' + x.name === v);
@@ -1090,9 +1380,14 @@
       if (!state.customChannels.some((x) => x.id === c.id))
         state.customChannels.push({ ...c });
     state.channels = arr;
+    if (builtin && typeof builtin.autoArrange === 'boolean')
+      state.autoArrange = builtin.autoArrange;
+    if (builtin?.layout && document.querySelector(`#layout-select option[value="${builtin.layout}"]`))
+      state.gridLayout = builtin.layout;
     save();
     renderAll();
     meta(`Applied preset: ${arr.length} live channels.`);
+    warnDuplication('Preset check');
   }
   function saveCurrentPreset() {
     if (!state.channels.length) {
@@ -1132,6 +1427,7 @@
     els.customCols.value = String(state.customGridColumns || 6);
     els.customRows.value = String(state.customGridRows || 6);
     if (els.quality) els.quality.value = state.quality;
+    if (els.autoArrange) els.autoArrange.checked = !!state.autoArrange;
     els.toolbar.classList.toggle('collapsed', state.toolbarCollapsed);
     els.peek.hidden = !state.toolbarCollapsed;
     presetOptions();
@@ -1221,6 +1517,16 @@
         state.quality === 'low'
           ? 'Low quality preference saved; it applies to newly mounted HLS streams.'
           : 'Automatic quality preference saved.',
+      );
+    });
+    els.autoArrange?.addEventListener('change', () => {
+      state.autoArrange = !!els.autoArrange.checked;
+      save();
+      syncGrid();
+      meta(
+        state.autoArrange
+          ? 'Bottom-first arrangement on: priority tier P1 sits in the bottom rows. Reordering tiles does not restart streams.'
+          : 'Bottom-first arrangement off: tiles use your manual order.',
       );
     });
     els.applyPreset.addEventListener('click', applyPreset);
