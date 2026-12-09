@@ -1557,6 +1557,7 @@
         if (!updated) return ch;
         updated.favorite = ch.favorite;
         updated.fallbackId = ch.fallbackId || null;
+        if (ch.tier != null) updated.tier = ch.tier;
         if (
           ch.type !== updated.type ||
           ch.url !== updated.url ||

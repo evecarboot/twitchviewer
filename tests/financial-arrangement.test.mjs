@@ -407,6 +407,25 @@ test('priority tiers, bottom-first arrangement, non-destructive reorder, preset 
     assert.equal(await cdp.eval('document.getElementById("toolbar-meta").textContent.includes("Nothing was removed")'), true, 'overlap warnings never remove anything');
     await cdp.eval('document.querySelector("[data-close=\\"library\\"]")?.click()').catch(() => {});
 
+    // Catalog-refresh tier preservation (regression: refreshCatalogChannels
+    // rebuilt catalog channel objects and dropped tier metadata on every
+    // load). The preset's catalog tiers and any user-set tiers must survive a
+    // full reload INCLUDING the async catalog refresh that follows it.
+    await navigate(cdp, url);
+    await waitFor(() => cdp.eval('document.querySelectorAll(".financial-cell").length >= 16'), 10000, 'cells after tier-preservation reload');
+    // the catalog fetch + refresh is async; give it time to run, then read state
+    await new Promise((r) => setTimeout(r, 900));
+    const tiersAfterRefresh = await cdp.eval('JSON.parse(localStorage.getItem("twitchviewer:financial:v1")).channels.filter((c) => c.tier != null).map((c) => c.id + ":P" + c.tier).sort()');
+    assert.ok(tiersAfterRefresh.length >= 4, `catalog tiers survive catalog refresh (got ${tiersAfterRefresh.length})`);
+    const p1AfterRefresh = tiersAfterRefresh.filter((x) => x.endsWith(':P1'));
+    assert.deepEqual(p1AfterRefresh, ['bbc-news:P1', 'bloomberg-tv:P1', 'schwab-network:P1', 'sky-news:P1'], 'bottom-row P1 tiers intact after refresh');
+    // and the rendered tier selectors reflect them (not just storage)
+    const skyTierUi = await cdp.eval(`(() => {
+      const cell=[...document.querySelectorAll('.financial-cell')].find((x)=>x.dataset.channelId==='sky-news');
+      return cell?.querySelector('.financial-tier')?.value ?? 'missing';
+    })()`);
+    assert.equal(skyTierUi, '1', 'tier selector UI reflects preserved tier after reload+refresh');
+
     // Classic mode isolation is unaffected by the new state fields.
     await navigate(cdp, `http://127.0.0.1:${SERVER_PORT}/`);
     assert.equal(await cdp.eval('localStorage.getItem("twitchviewer:v1")'), null, 'Classic storage namespace untouched');
