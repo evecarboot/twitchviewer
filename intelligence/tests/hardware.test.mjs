@@ -65,6 +65,8 @@ test('real OCR on a genuine wall crop: bounded latency, some text out', { timeou
   assert.ok(res, 'OCR produced a result');
   assert.ok(ms < 5000, `OCR latency bounded, got ${ms}ms`);
   assert.ok((rssAfter - rssBefore) < 400, 'OCR memory bounded');
+  assert.ok(Array.isArray(res.lines) && res.lines.length >= 1, 'line geometry populated (verified on real crop: bbox+confidence per line)');
+  assert.ok(res.lines.every((l) => l.bbox && typeof l.meanWordConf === 'number' && typeof l.text === 'string'), 'lines serializable — no circular tesseract objects');
   await ocr.terminate();
 });
 
