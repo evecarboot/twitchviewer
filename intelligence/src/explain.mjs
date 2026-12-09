@@ -193,11 +193,11 @@ export function compactMarketMap(ev) {
     if (!knownBank) return none('Central bank not identified; no specific market link');
     if (/\b(inflation (?:has remained|remains|is|stays) too high|inflation remains elevated|inflation still too high)\b/.test(h) && !cut && !hike) {
       const e=econOf(h);
-      return {established:true,causal:'Persistent inflation could delay rate cuts; only new information relative to expectations may move markets.',exposures:[{instrument:e.currency,direction:'potentially bullish',why:'if expectations shift toward higher rates'},{instrument:e.yields,direction:'potentially bullish',why:'if rate expectations rise'},{instrument:'rate-sensitive shares',direction:'potentially bearish',why:'higher borrowing costs'}]};
+      return {established:true,causal:'Persistent inflation could delay rate cuts, supporting the currency and lifting yields if rate expectations rise.',exposures:[{instrument:e.currency,direction:'potentially bullish',why:'if expectations shift toward higher rates'},{instrument:e.yields,direction:'potentially bullish',why:'if rate expectations rise'},{instrument:'rate-sensitive shares',direction:'potentially bearish',why:'higher borrowing costs'}]};
     }
     const e = econOf(h);
     if (cut && !hike && !uncertain) return {
-      causal: `A rate cut makes borrowing cheaper, aiming to support spending — but emergency cuts can also signal the bank fears economic stress.`,
+      causal: `A surprise rate cut lowers borrowing costs and currency yields, but an emergency cut can signal economic stress.`,
       established: true,
       exposures: [
         { instrument: e.currency, direction: 'potentially bearish', why: 'lower rates mean deposits earn less interest, if the cut surprises' },
@@ -206,7 +206,7 @@ export function compactMarketMap(ev) {
       ],
     };
     if (hike && !cut && !uncertain) return {
-      causal: `A rate rise makes borrowing costlier, aiming to cool inflation — it restrains spending and investment.`,
+      causal: `A surprise rate rise supports the currency and raises borrowing costs, which can weigh on shares.`,
       established: true,
       exposures: [
         { instrument: e.currency, direction: 'potentially bullish', why: 'higher rates attract interest-seeking capital, if the hike surprises' },
@@ -224,7 +224,7 @@ export function compactMarketMap(ev) {
     if (!identified) return none('the economy measured is not identified in the evidence');
     const e = econOf(h);
     return {
-      causal: `Inflation shapes ${e.bank} rates. The surprise versus forecasts drives markets; that comparison is unknown.`,
+      causal: `Inflation affects rate decisions; an upside surprise can support the currency and lift yields, but forecasts are unknown.`,
       established: true,
       exposures: [
         { instrument: e.currency, direction: 'unknown', why: 'bullish only if inflation proves higher than expected; actual forecast comparison not in evidence' },

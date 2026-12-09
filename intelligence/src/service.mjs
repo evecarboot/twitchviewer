@@ -6,7 +6,8 @@
 // round-robin OCR budget, single OCR worker, low priority encouraged via
 // scheduled-task settings, bounded queues, pause on resource pressure.
 import fs from 'node:fs';
-import {refreshPublicSources, publicSourceStatus} from './public-sources.mjs';
+import {researchEventVerification} from "./research.mjs";
+import {refreshPublicSources, publicSourceStatus, readSourceCache} from './public-sources.mjs';
 import {refreshReleaseResults} from './calendar.mjs';
 import { paths, ensureDirs } from './paths.mjs';
 import { loadConfig } from './config.mjs';
@@ -131,9 +132,11 @@ export class Service {
       for (const ev of candidates) {
         try {
           const research = await researchEventVerification(ev.canonicalHeadline, cache);
-          const scoreMeta = {...(ev.scoreMeta || {}), research};
+          const current = this.pipeline.store.getEvent(ev.id);
+          if (!current || current.status !== "active" || current.canonicalHeadline !== ev.canonicalHeadline) continue;
+          const scoreMeta = {...(current.scoreMeta || {}), research};
           this.pipeline.store.updateEvent(ev.id, {scoreMeta});
-          if (research.status === 'verified-by-authority' || research.status === 'corroborated-by-broadcaster') {
+          if (research.status === 'related-authority-report' || research.status === 'corroborated-by-broadcaster') {
             this.log(`research: ${ev.canonicalHeadline?.slice(0, 60)} -> ${research.status} (${research.source})`);
           }
         } catch { /* individual verification failure must never crash the pass */ }

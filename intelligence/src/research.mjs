@@ -183,6 +183,6 @@ export async function researchEventVerification(headline, cache, fetcher = fetch
   if (!articleConfirmsIdentity(art.text, headline)) {
     return {status: 'identity-mismatch', source: source.id, url: item.url, checkedAt: new Date().toISOString()};
   }
-  const status = source.kind === 'official' || source.kind === 'disaster' ? 'verified-by-authority' : 'corroborated-by-broadcaster';
+  const status = source.kind === 'official' || source.kind === 'disaster' ? 'related-authority-report' : 'corroborated-by-broadcaster';
   return {status, source: source.id, sourceName: source.name, url: item.url, publishedAt: item.publishedAt, checkedAt: new Date().toISOString()};
 }

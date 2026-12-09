@@ -48,6 +48,7 @@ export class Outbox {
   compactBlock(ev, withSeverity = false) {
     const mm = compactMarketMap(ev);
     const headline = String(ev.canonicalHeadline || '').replace(/[\r\n]+/g, ' ').replace(/\s*\([^()]*$/, '').trim();
+    if (!headline || headline.length > 160) return null;
     const short = (s, n) => {
       s = String(s || '').trim();
       if (s.length <= n) return s;
@@ -59,8 +60,8 @@ export class Outbox {
     const exposure = mm.exposures.filter((x) => !/shipping insurance\/freight/.test(x.instrument)).slice(0, 3);
     const sev = withSeverity ? (ev.tier === 'critical' ? '🔴 ' : ev.tier === 'high' ? '🟠 ' : '') : '';
     const research = ev.scoreMeta?.research;
-    const marker = research?.status === 'verified-by-authority'
-      ? `verified vs ${research.sourceName || research.source}`
+    const marker = research?.status === 'related-authority-report'
+      ? `related to ${research.sourceName || research.source}; unverified`
       : research?.status === 'corroborated-by-broadcaster'
         ? `consistent with ${research.sourceName || research.source} reporting — not independent`
         : (ev.confirmationCount || 1) > 1 ? 'reported, multiple sightings — unverified' : 'reported, unverified';
@@ -72,18 +73,18 @@ export class Outbox {
     }
     if (!meaning || meaning.length < 25) meaning = mm.unknownReason ? 'Economic impact unclear — ' + mm.unknownReason + '.' : 'Economic impact unclear from current evidence.';
     // verified official result: brief inline tag on the headline when relevant
-    const macroRel = (ev.taxonomy || []).some((t) => /central-bank|macro-release|inflation/.test(t));
-    const resNote = macroRel ? releaseResultNote() : null;
+    const macroRel = /\b(federal reserve|fed|fomc)\b/i.test(headline) && (ev.taxonomy || []).includes('central-banks');
+    const resNote = macroRel && this.cfg.publicSources?.enabled ? releaseResultNote() : null;
     const resTag = resNote ? (resNote.match(/decision \(verified [^)]+\): ([^—]+)/)?.[1] || '').trim() : '';
     let related = null;
     if (this.cfg.publicSources?.enabled) { try { related = relatedOfficialRelease(headline); } catch {} }
     const source = (ev.sources || [])[0] || 'unknown';
 
     // budget assembly: reduce asset count before ever cutting inside a pair
-    for (let keep = exposure.length; keep >= 0; keep--) {
+    for (let keep = exposure.length; keep >= (exposure.length ? 1 : 0); keep--) {
       const names = exposure.slice(0, keep).map((x) => label(x.instrument));
       const dirs = exposure.slice(0, keep).map((x) => `${label(x.instrument)} ${arrow(x.direction)}`);
-      const hLine = `**Headline:** ${sev}${short(headline, 100)} (${source}, ${marker})`;
+      const hLine = `**Headline:** ${sev}${headline} (${source}, ${marker})`;
       const mLine = `**Meaning:** ${meaning}`;
       const aLine = `**Assets:** ${names.length ? names.join(', ') : 'none established'}`;
       const dLine = `**Direction:** ${dirs.length ? dirs.join(' · ') + ' — conditional, not advice' : '? unknown — insufficient evidence, not advice'}`;
@@ -91,8 +92,8 @@ export class Outbox {
       let total = lines.join('\n').length;
       // optional inline provenance extras, only while they fit
       const extras = [];
-      if (resTag) extras.push({text: ` (official: ${short(resTag, 40)})`, line: 0});
-      const linkUrl = research?.url || related?.url;
+      if (resTag && resTag.length <= 85) extras.push({text: ` (official: ${resTag})`, line: 0});
+      const linkUrl = ["related-authority-report","corroborated-by-broadcaster"].includes(research?.status) ? research.url : related?.url;
       if (linkUrl) extras.push({text: ` <${linkUrl}>`, line: 0});
       for (const ex of extras) {
         if (total + ex.text.length <= 445) {
@@ -103,10 +104,7 @@ export class Outbox {
       if (total <= 450) return lines.join('\n');
       if (keep === 0) {
         // even bare structure does not fit — shorten meaning once, never mid-number
-        const m2 = short(meaning, 90);
-        lines[1] = `**Meaning:** ${m2}`;
-        const retry = lines.join('\n');
-        if (retry.length <= 450) return retry;
+        // Do not cut a causal condition to make a message fit.
         return null; // suppress rather than truncate essential content
       }
     }
