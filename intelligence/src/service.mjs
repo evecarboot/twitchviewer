@@ -1,0 +1,295 @@
+// The long-running sidecar service. Observation-only by design: captures the
+// exact wall window, OCRs tile banners, feeds the event pipeline, maintains
+// the outbox (dry-run spool unless delivery is explicitly enabled+configured).
+//
+// Governance: 10-15s capture cadence with adaptive backoff, hash/change gate,
+// round-robin OCR budget, single OCR worker, low priority encouraged via
+// scheduled-task settings, bounded queues, pause on resource pressure.
+import fs from 'node:fs';
+import { paths, ensureDirs } from './paths.mjs';
+import { loadConfig } from './config.mjs';
+import { utcNow, londonNow, msUntilLondonTime } from './clock.mjs';
+import { Capture } from './capture.mjs';
+import { OcrEngine } from './ocr.mjs';
+import { Governor } from './governor.mjs';
+import { Store } from './store.mjs';
+import { Pipeline } from './pipeline.mjs';
+import { LlmLayer } from './llm.mjs';
+import { Outbox } from './outbox.mjs';
+import { Secrets } from './secrets.mjs';
+
+export class Service {
+  constructor({ logToConsole = true } = {}) {
+    ensureDirs();
+    const { config, error } = loadConfig();
+    this.cfg = config;
+    this.configError = error;
+    this.logLines = [];
+    this.log = (msg) => {
+      const line = `${utcNow()} ${msg}`;
+      this.logLines.push(line);
+      if (this.logLines.length > 200) this.logLines.shift();
+      if (logToConsole) console.log(line);
+    };
+    this.store = new Store();
+    this.capture = new Capture(this.cfg);
+    this.ocr = new OcrEngine(this.cfg);
+    this.governor = new Governor(this.cfg.governor);
+    this.llm = new LlmLayer(this.cfg, this.log);
+    this.secrets = new Secrets();
+    this.outbox = new Outbox(this.cfg, this.store, this.secrets, this.log);
+    this.pipeline = new Pipeline(this.cfg, this.store, this.llm, this.outbox, this.log);
+    this.running = false;
+    this.cycleCount = 0;
+    this.lastCycleAt = null;
+    this.lastCaptureOk = null;
+    this.consecutiveFailures = 0;
+    this.currentCadenceMs = this.cfg.capture.cadenceMs;
+    this.digestTimer = null;
+    this.briefingTimer = null;
+    this.cycleTimer = null;
+    this.startedAt = null;
+    this.retentionCounter = 0;
+  }
+
+  status() {
+    const govEval = this.governor.evaluate(process.memoryUsage().rss / 1048576);
+    return {
+      service: 'twitchviewer-intelligence',
+      running: this.running,
+      enabled: this.cfg.enabled,
+      startedAt: this.startedAt,
+      now: utcNow(),
+      london: londonNow(),
+      configError: this.configError,
+      cycles: this.cycleCount,
+      lastCycleAt: this.lastCycleAt,
+      lastCaptureOk: this.lastCaptureOk,
+      consecutiveFailures: this.consecutiveFailures,
+      cadenceMs: this.currentCadenceMs,
+      governor: govEval,
+      ocr: this.ocr.stats,
+      llm: { available: this.llm.available(), ...this.llm.stats },
+      pipeline: this.pipeline.stats,
+      outbox: { deliveryActive: this.outbox.deliveryActive(), ...this.outbox.stats },
+      store: this.store.counts(),
+      llmMode: this.llm.available() ? 'small-model enhancement available (deterministic primary)' : 'deterministic-only (model not present)',
+      deliveryMode: this.outbox.deliveryActive() ? 'LIVE DELIVERY ENABLED' : 'dry-run (spool only, no network)',
+      recentLog: this.logLines.slice(-30),
+    };
+  }
+
+  writeStatus() {
+    try {
+      const tmp = paths.status + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(this.status(), null, 2));
+      fs.renameSync(tmp, paths.status);
+    } catch {}
+  }
+
+  async start() {
+    if (this.running) return;
+    // singleton guard: lock file with pid; refuse to start if a live pid holds it
+    if (!this.acquireLock()) {
+      this.log('another service instance is already running (lock held) — exiting');
+      process.exit(3);
+    }
+    this.running = true;
+    this.startedAt = utcNow();
+    this.log(`service starting; enabled=${this.cfg.enabled}; delivery=${this.outbox.deliveryActive() ? 'LIVE' : 'dry-run'}`);
+    this.log(`llm available: ${this.llm.available()}`);
+    this.scheduleDigest();
+    this.scheduleBriefing();
+    this.loop();
+  }
+
+  acquireLock() {
+    try {
+      if (fs.existsSync(paths.lock)) {
+        const prev = JSON.parse(fs.readFileSync(paths.lock, 'utf8'));
+        if (prev.pid && processAlive(prev.pid)) {
+          return false;
+        }
+      }
+    } catch {}
+    fs.writeFileSync(paths.lock, JSON.stringify({ pid: process.pid, at: utcNow() }));
+    return true;
+  }
+
+  releaseLock() {
+    try { fs.unlinkSync(paths.lock); } catch {}
+  }
+
+  scheduleDigest() {
+    const interval = this.cfg.discord.digestIntervalMs;
+    this.digestTimer = setInterval(() => this.flushDigest(), interval);
+  }
+
+  scheduleBriefing() {
+    if (!this.cfg.discord.briefingEnabled) return;
+    const ms = msUntilLondonTime(this.cfg.discord.briefingHourLondon, 0);
+    this.log(`next 05:00 Europe/London briefing in ${(ms / 3600000).toFixed(2)}h`);
+    this.briefingTimer = setTimeout(() => {
+      this.emitBriefing();
+      // reschedule daily
+      this.briefingTimer = setInterval(() => this.emitBriefing(), 24 * 3600 * 1000);
+    }, ms);
+  }
+
+  emitBriefing() {
+    try {
+      const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+      const events = this.store.recentEvents(since, 100).filter((e) => e.tier !== 'low');
+      const content = this.outbox.composeBriefing(events, 'events observed in the last 24h');
+      this.outbox.enqueue('briefing', 'high', null, content);
+      this.log(`briefing queued (${events.length} qualifying events)`);
+    } catch (err) {
+      this.log(`briefing error: ${err.message}`);
+    }
+  }
+
+  flushDigest() {
+    try {
+      // digest covers medium-tier events updated since the PREVIOUS digest —
+      // a kv checkpoint prevents re-digesting the same events every interval
+      const lastCheckpoint = this.store.kvGet('digestCheckpoint') || new Date(0).toISOString();
+      const events = this.store.recentEvents(lastCheckpoint, 50).filter((e) => e.tier === 'medium');
+      this.store.kvSet('digestCheckpoint', utcNow());
+      if (!events.length) return;
+      const content = this.outbox.composeDigest(events);
+      this.store.insertOutbox({
+        createdAt: utcNow(), kind: 'digest', tier: 'medium', eventId: null,
+        payload: { content, disposition: 'immediate' }, status: 'pending',
+      });
+      this.log(`digest queued (${events.length} medium items)`);
+    } catch (err) {
+      this.log(`digest error: ${err.message}`);
+    }
+  }
+
+  async loop() {
+    if (!this.running) return;
+    const tick = async () => {
+      if (!this.running) return;
+      try {
+        await this.cycle();
+      } catch (err) {
+        this.log(`cycle error: ${err.message}`);
+      }
+      this.writeStatus();
+      this.cycleTimer = setTimeout(tick, this.currentCadenceMs);
+    };
+    tick();
+  }
+
+  async cycle() {
+    // 1. master switch
+    if (!this.cfg.enabled) {
+      this.lastCaptureOk = 'disabled';
+      return;
+    }
+
+    // 2. resource governance
+    const gov = this.governor.evaluate(process.memoryUsage().rss / 1048576);
+    if (gov.paused) {
+      this.lastCaptureOk = 'governor-paused';
+      if (this.cycleCount % 10 === 0) this.log(`governor paused: ${gov.reasons.join('; ')}`);
+      return;
+    }
+
+    this.cycleCount++;
+    this.lastCycleAt = utcNow();
+
+    // 3. capture (fail-closed)
+    const cap = await this.capture.captureCycle();
+    if (!cap.ok) {
+      this.consecutiveFailures++;
+      this.lastCaptureOk = cap.reason;
+      // adaptive backoff on persistent failure — capture uncertainty must
+      // never spin hot
+      if (this.consecutiveFailures >= 5) {
+        this.currentCadenceMs = Math.min(this.currentCadenceMs * 1.5, this.cfg.capture.maxCadenceMs);
+        if (this.consecutiveFailures === 5) this.log(`backing off to ${this.currentCadenceMs}ms after repeated capture failures (${cap.reason})`);
+      }
+      if (this.consecutiveFailures === 1) this.log(`capture fail-closed: ${cap.reason}${cap.detail ? ' — ' + cap.detail : ''}`);
+      await this.processOutbox();
+      return;
+    }
+
+    // success path
+    if (this.consecutiveFailures >= 5) this.log('capture recovered');
+    this.consecutiveFailures = 0;
+    this.currentCadenceMs = this.cfg.capture.cadenceMs;
+    this.lastCaptureOk = 'ok';
+
+    // 4. OCR + ingest (round-robin tiles; hash gate inside capture results)
+    const order = this.cfg.capture.tiles.order;
+    for (const tile of cap.tiles) {
+      if (!tile.ok) continue;
+      if (tile.pixelUnchanged) {
+        // hash/change gate: identical pixels -> identical text, skip OCR cost
+        continue;
+      }
+      const res = await this.ocr.recognize(tile.png);
+      tile.png = null; // drop pixel data immediately — no screenshots retained
+      if (!res) continue;
+      const channel = order[tile.idx];
+      await this.pipeline.ingest(tile.idx, channel, res.text, res.confidence, false);
+    }
+
+    // 5. delivery processing (spool in dry-run)
+    await this.processOutbox();
+
+    // 6. periodic retention (every ~30 min worth of cycles)
+    this.retentionCounter++;
+    if (this.retentionCounter >= 150) {
+      this.retentionCounter = 0;
+      const r = this.store.enforceRetention(this.cfg);
+      if (r.observations || r.events || r.outbox) {
+        this.log(`retention: purged ${r.observations} observations, ${r.events} events, ${r.outbox} outbox`);
+      }
+    }
+  }
+
+  async processOutbox() {
+    try {
+      const results = await this.outbox.process({});
+      for (const r of results) {
+        if (r.action === 'spooled') this.log(`outbox #${r.id} spooled (dry-run)`);
+        else if (r.action === 'sent') this.log(`outbox #${r.id} SENT`);
+        else if (r.action === 'failed') this.log(`outbox #${r.id} failed: ${r.error}`);
+      }
+    } catch (err) {
+      this.log(`outbox processing error: ${err.message}`);
+    }
+  }
+
+  async stop() {
+    this.running = false;
+    clearTimeout(this.cycleTimer);
+    clearInterval(this.digestTimer);
+    clearTimeout(this.briefingTimer);
+    await this.ocr.terminate();
+    this.writeStatus();
+    this.releaseLock();
+    this.store.close();
+    this.log('service stopped');
+  }
+}
+
+function processAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === 'EPERM';
+  }
+}
+
+// direct execution entry
+if (process.argv[1] && import.meta.url === new URL(`file:///${process.argv[1].replace(/\\/g, '/')}`).href) {
+  const svc = new Service();
+  process.on('SIGINT', async () => { await svc.stop(); process.exit(0); });
+  process.on('SIGTERM', async () => { await svc.stop(); process.exit(0); });
+  svc.start();
+}

@@ -1,0 +1,13 @@
+{
+  "name": "twitchviewer-intelligence",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-only capture/OCR/event-intelligence sidecar for the TwitchViewer wall. No cloud inference.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
+  },
+  "dependencies": {
+    "tesseract.js": "5.1.1"
+  }
+}
