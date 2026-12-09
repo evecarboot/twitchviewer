@@ -59,8 +59,35 @@ data, no extra screens/tiles/dashboards, no changes to the wall itself.
   per-hour rate cap, fire-and-forget queue depth of 1. The deterministic
   pipeline is unaffected by any of this and is the primary product.
 
+- **Geometry-aware headline extraction** — OCR retains per-line bounding boxes
+  and word confidences. Extraction separates ticker from banner by crop
+  position (per-channel profiles), scores coherence with OCR confidence
+  dominating (gibberish alpha-tokens cannot pass), merges only vertically
+  contiguous blocks (unrelated adjacent stories never combine), and rejects
+  map noise, truncated numerals and low-confidence fragments — rejected
+  extractions never become events. Verified end-to-end on live wall crops.
+- **Plain-English educational alerts** — every alert answers WHAT HAPPENED /
+  WHY IT MATTERS / MARKETS TO WATCH / WHAT WOULD CONFIRM IT in accessible
+  language: jargon explained in parentheses, causal chains step by step with
+  offsets, verification state in plain words (unverified single-source /
+  multiple broadcaster sightings — not fact-checking / matches official
+  publication), explicit "No specific market impact established yet" with
+  missing evidence when connections cannot be honestly made. No internal
+  scoring math, no invented assets/locations/commodities, truncated numerals
+  never completed or repeated.
+- **Corrected taxonomy** — militant actors (Houthi etc.) classify geopolitical;
+  shipping requires actual maritime-exposure evidence. Official-source polling
+  (Fed/ECB/BLS/NWS fixed allowlist, strict same-host https validation, XXE
+  rejection, 1 MiB cap, 5-minute cache) cross-references alerts when enabled
+  in config (`publicSources.enabled`) — disabled by default.
+
 ## What is PLANNED / NOT yet proven
 
+- **GDACS / national-agency weather verification and broadcaster RSS
+  corroboration** — NOT integrated. Endpoints, terms and response formats are
+  unverified on this PC; per owner instruction unverified sources stay
+  disabled. Cyclone-type alerts therefore honestly report location/path as
+  unknown rather than asserting impact.
 - **Long soak stability** — only short bounded runs (minutes) tested so far.
   No multi-hour or reboot-survival evidence yet.
 - **Scheduled-task installation** — not installed. See "Autostart" below.
