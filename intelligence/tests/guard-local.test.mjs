@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+process.env.INTEL_DATA_ROOT=fs.mkdtempSync(path.join(os.tmpdir(),'wallguard-test-'));
+const {Capture}=await import('../src/capture.mjs');
+const {DEFAULT_CONFIG}=await import('../src/config.mjs');
+const cfg=structuredClone(DEFAULT_CONFIG);
+const make=()=>{const c=new Capture(structuredClone(cfg));c.exe=process.execPath;return c};
+const primary=cfg.capture.tiles.order;
+const fallback=primary.map((id,i)=>i===9?'france-24':id);
+const offline=fallback.map((id,i)=>i===0?'-':id);
+test('layout failure prevents capture',async()=>{const c=make();c.readWallLayout=async()=>null;c.captureUnchecked=async()=>assert.fail('unsafe capture');assert.equal((await c.captureCycle()).reason,'wall-layout-unverified');});
+test('changed map discards capture',async()=>{const c=make();let n=0;c.readWallLayout=async()=>n++?fallback:primary;c.captureUnchecked=async()=>({ok:true,tiles:[{idx:9,ok:true}]});assert.equal((await c.captureCycle()).ok,false);});
+test('source map attributes fallback and excludes offline tiles',async()=>{const c=make();c.readWallLayout=async()=>offline;c.captureUnchecked=async()=>({ok:true,tiles:[{idx:0,ok:true},{idx:9,ok:true}]});const r=await c.captureCycle();assert.equal(r.ok,true);assert.deepEqual(r.tiles,[{idx:9,ok:true,channel:'france-24'}]);});
+test('unexpected grid rejected before capture',async()=>{const c=make();c.cfg.capture.tiles.columns=3;c.captureUnchecked=async()=>assert.fail('unsafe capture');assert.equal((await c.captureCycle()).ok,false);});
+test.after(()=>fs.rmSync(process.env.INTEL_DATA_ROOT,{recursive:true,force:true}));

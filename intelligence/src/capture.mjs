@@ -3,6 +3,7 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { paths } from './paths.mjs';
 import { tileRects, bannerCrop } from './geometry.mjs';
@@ -23,7 +24,51 @@ export class Capture {
   // One capture cycle: captures the window once, writes per-tile banner crops
   // for the tiles due this cycle, returns per-tile results.
   // Fail-closed: any window uncertainty -> {ok:false, reason}, no OCR input.
+  async readWallLayout() {
+    const guard = fileURLToPath(new URL('../capture/wall-guard.exe', import.meta.url));
+    try {
+      const { stdout } = await execFileP(guard, [], {timeout:7000, windowsHide:true});
+      const map = stdout.trim().split('|');
+      const expected = this.cfg.capture.tiles.order;
+      const fallbacks = this.cfg.capture.tiles.fallbacks || {};
+      if (map.length !== 16 || expected.length !== 16 ||
+          map.some((id,i)=>id!=='-' && id!==expected[i] && id!==fallbacks[expected[i]]))
+        return null;
+      return map;
+    } catch { return null; }
+  }
+
   async captureCycle() {
+    if (!fs.existsSync(this.exe)) return {ok:false,reason:'capture-helper-missing',tiles:[]};
+    if (this.cfg.capture.windowTitle !== 'Global Video Wall' ||
+        this.cfg.capture.tiles.columns !== 4 || this.cfg.capture.tiles.rows !== 4)
+      return {ok:false,reason:'wall-layout-unverified',tiles:[]};
+    const fail = () => {
+      this.tileState.clear();
+      return {ok:false,reason:'wall-layout-unverified',tiles:[]};
+    };
+    const purge = () => {
+      for(let i=0;i<16;i++) {
+        try { fs.unlinkSync(path.join(paths.tmp, 'tile-'+i+'.png')); } catch {}
+      }
+    };
+    try {
+      purge();
+      const before = await this.readWallLayout();
+      if (!before) return fail();
+      if (this.previousSourceMap !== before.join('|')) this.tileState.clear();
+      const result = await this.captureUnchecked();
+      if (!result.ok) { this.tileState.clear(); return result; }
+      const after = await this.readWallLayout();
+      if (!after || before.join('|') !== after.join('|')) return fail();
+      this.previousSourceMap=after.join('|');
+      result.tiles=result.tiles.filter(t=>after[t.idx] && after[t.idx]!=='-')
+        .map(t=>({...t,channel:after[t.idx]}));
+      return result;
+    } finally { purge(); }
+  }
+
+  async captureUnchecked() {
     if (!fs.existsSync(this.exe)) {
       return { ok: false, reason: 'capture-helper-missing', tiles: [] };
     }

@@ -9,3 +9,14 @@ $dest = 'D:\TwitchViewerIntelligence\bin'
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 Copy-Item $tmp (Join-Path $dest 'capture.exe') -Force
 Write-Output "built and deployed to $dest\capture.exe"
+
+# wall-guard.exe: UIA layout verifier, resolved in-tree by src/capture.mjs.
+$gsrc = Join-Path $PSScriptRoot 'wall-guard.cs'
+if (Test-Path $gsrc) {
+  $gtmp = Join-Path $env:TEMP 'wall-guard-build.exe'
+  $wpf = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF"
+  & $csc -nologo -target:exe -platform:x64 -optimize+ "-out:$gtmp" $gsrc "-reference:$wpf\UIAutomationClient.dll" "-reference:$wpf\UIAutomationTypes.dll" "-reference:$wpf\WindowsBase.dll"
+  if ($LASTEXITCODE -ne 0) { Write-Error "guard compile failed"; exit 1 }
+  Copy-Item $gtmp (Join-Path $PSScriptRoot 'wall-guard.exe') -Force
+  Write-Output "wall-guard.exe built in-tree"
+}

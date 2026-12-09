@@ -73,7 +73,7 @@ export class Service {
       pipeline: this.pipeline.stats,
       outbox: { deliveryActive: this.outbox.deliveryActive(), ...this.outbox.stats },
       store: this.store.counts(),
-      llmMode: this.llm.available() ? 'small-model enhancement available (deterministic primary)' : 'deterministic-only (model not present)',
+      llmMode: this.llm.available() ? 'small-model enhancement available (deterministic primary)' : 'deterministic-only (model disabled or unavailable)',
       deliveryMode: this.outbox.deliveryActive() ? 'LIVE DELIVERY ENABLED' : 'dry-run (spool only, no network)',
       recentLog: this.logLines.slice(-30),
     };
@@ -131,8 +131,8 @@ export class Service {
     this.log(`next 05:00 Europe/London briefing in ${(ms / 3600000).toFixed(2)}h`);
     this.briefingTimer = setTimeout(() => {
       this.emitBriefing();
-      // reschedule daily
-      this.briefingTimer = setInterval(() => this.emitBriefing(), 24 * 3600 * 1000);
+      // Recalculate the next London-local 05:00 after every run (DST safe).
+      this.scheduleBriefing();
     }, ms);
   }
 
@@ -223,7 +223,6 @@ export class Service {
     this.lastCaptureOk = 'ok';
 
     // 4. OCR + ingest (round-robin tiles; hash gate inside capture results)
-    const order = this.cfg.capture.tiles.order;
     for (const tile of cap.tiles) {
       if (!tile.ok) continue;
       if (tile.pixelUnchanged) {
@@ -233,7 +232,8 @@ export class Service {
       const res = await this.ocr.recognize(tile.png);
       tile.png = null; // drop pixel data immediately — no screenshots retained
       if (!res) continue;
-      const channel = order[tile.idx];
+      const channel = tile.channel;
+      if (!channel || channel === '-') continue;
       await this.pipeline.ingest(tile.idx, channel, res.text, res.confidence, false);
     }
 
