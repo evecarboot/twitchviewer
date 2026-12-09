@@ -354,9 +354,13 @@ test('Financial News Viewer browser CRUD, persistence, and graceful failure', { 
 
     assert.deepEqual(cdp.exceptions, [], 'no uncaught browser exceptions');
   } finally {
+    // bounded, ownership-verified cleanup — never orphans a process tree,
+    // never touches browsers using other profiles (live wall, owner Chrome)
+    const { cleanupOwnedBrowser } = await import('./browser-cleanup.mjs');
+    const r = await cleanupOwnedBrowser({ browser, cdp, profileDir: profile });
+    if (!r.verified) console.error('WARNING: browser cleanup incomplete', r);
     try { cdp?.close(); } catch { /* ignore */ }
-    try { browser?.kill('SIGKILL'); } catch { /* ignore */ }
-    server.child.kill('SIGKILL');
+    try { server.child.kill('SIGKILL'); } catch { /* ignore */ }
     try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* ignore */ }
   }
 });
