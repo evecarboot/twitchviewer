@@ -45,3 +45,13 @@ test('gdacs feed parses real RSS shape',()=>{
  assert.equal(r.length,1);
  assert.equal(r[0].source,'gdacs');
 });
+
+test('real feed article-host exceptions are narrow and HTTPS only',()=>{
+ const b=SOURCES.find(s=>s.id==='bbc-business'),d=SOURCES.find(s=>s.id==='dw-business'),g=SOURCES.find(s=>s.id==='gdacs');
+ assert.equal(parsePublicFeed(b,rss('Test BBC article','https://www.bbc.co.uk/news/articles/a'))[0].url,'https://www.bbc.co.uk/news/articles/a');
+ assert.equal(parsePublicFeed(d,rss('Test DW article','https://www.dw.com/en/test/a-123')).length,1);
+ assert.equal(parsePublicFeed(g,rss('Test disaster','http://www.gdacs.org/report.aspx?eventid=1'))[0].url,'https://www.gdacs.org/report.aspx?eventid=1');
+ for(const s of [b,d,g])assert.equal(parsePublicFeed(s,rss('Invalid link','https://www.bbc.co.uk.evil.example/a')).length,0);
+ assert.equal(parsePublicFeed(b,rss('Invalid insecure link','http://www.bbc.co.uk/news/a')).length,0);
+ assert.equal(parsePublicFeed(g,rss('Invalid insecure link','http://evil.example/a')).length,0);
+});

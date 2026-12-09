@@ -16,7 +16,7 @@ import path from 'node:path';
 import {paths} from './paths.mjs';
 import {SOURCES} from './public-sources.mjs';
 
-const ALLOWED_HOSTS = new Set(SOURCES.map((s) => s.host));
+const ALLOWED_HOSTS = new Set(SOURCES.flatMap((s) => [s.host,...(s.articleHosts||[])]));
 const BODY_CAP = 256 * 1024;
 const TIMEOUT_MS = 8000;
 const CACHE_TTL = 30 * 60000;
