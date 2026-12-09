@@ -196,6 +196,11 @@ export class Store {
     this.db.prepare(`UPDATE outbox SET ${cols.join(', ')} WHERE id = ?`).run(...vals);
   }
 
+  hasOutboxFor(eventId, kind) {
+    const row = this.db.prepare('SELECT COUNT(*) AS n FROM outbox WHERE event_id = ? AND kind = ?').get(eventId, kind);
+    return (row?.n || 0) > 0;
+  }
+
   pendingOutbox(nowIso, limit = 20) {
     return this.db.prepare(
       "SELECT * FROM outbox WHERE status IN ('pending','failed') AND (next_retry_at IS NULL OR next_retry_at <= ?) ORDER BY created_at LIMIT ?"

@@ -261,31 +261,42 @@ export class Pipeline {
     // clean events are held briefly so verification can inform the FIRST
     // notification — deadline fail-safe in the service guarantees delivery
     // (unverified) even if research never completes.
+    // lane decisions use PERSISTED state — a stale caller snapshot must never
+    // bypass the dedup flags, and durable outbox evidence blocks replay even
+    // across upgrade/restart where scoreMeta may have been regenerated
+    const persisted = ev.id != null ? this.store.getEvent(ev.id) : null;
+    const meta = persisted?.scoreMeta || ev.scoreMeta || {};
+    const alreadyQueued = ev.id != null && this.store.hasOutboxFor(ev.id, kind);
     if (
       this.cfg.publicSources?.enabled &&
       (ev.tier === 'high' || ev.tier === 'critical') &&
-      ev.scoreMeta?.cleanHeadline === true &&
-      !ev.scoreMeta?.research &&
-      !ev.scoreMeta?.notifiedFirst
+      meta.cleanHeadline === true &&
+      !meta.research &&
+      !meta.notifiedFirst &&
+      !alreadyQueued
     ) {
-      if (ev.scoreMeta?.pendingResearch) {
+      if (meta.pendingResearch || this.pendingResearch.some((i) => i.eventId === ev.id)) {
         // already held: suppress this update — the drain composes FRESH content
         // at notification time, so interim updates are never lost
         return { id: null, disposition: 'pending-research-held' };
       }
-      this.pendingResearch.push({ eventId: ev.id, kind, enqueuedAt: Date.now(), deadlineAt: Date.now() + (this.cfg.research?.pendingDeadlineMs || 4 * 60000) });
-      const scoreMeta = { ...(ev.scoreMeta || {}), pendingResearch: true };
+      this.pendingResearch.push({ eventId: ev.id, kind, headline: ev.canonicalHeadline, enqueuedAt: Date.now(), deadlineAt: Date.now() + (this.cfg.research?.pendingDeadlineMs || 4 * 60000) });
+      const scoreMeta = { ...meta, pendingResearch: true };
       this.store.updateEvent(ev.id, { scoreMeta });
       return { id: null, disposition: 'pending-research' };
     }
+    if (alreadyQueued) return { id: null, disposition: 'already-queued' };
     const content = this.outbox.composeAlert(ev);
     if (content == null) { this.outbox.stats.suppressedTier++; return { id: null, disposition: 'overbudget-suppressed' }; }
-    if (!ev.scoreMeta?.notifiedFirst) this.store.updateEvent(ev.id, { scoreMeta: { ...(ev.scoreMeta || {}), notifiedFirst: true } });
-    return this.outbox.enqueue(kind, ev.tier, ev.id ?? null, content);
+    const queued = this.outbox.enqueue(kind, ev.tier, ev.id ?? null, content);
+    // notifiedFirst strictly AFTER successful enqueue — never before
+    if (queued?.id != null && !meta.notifiedFirst) this.store.updateEvent(ev.id, { scoreMeta: { ...meta, notifiedFirst: true } });
+    return queued;
   }
 
   enqueueCorrection(corrected, original) {
     const content = this.outbox.composeCorrection(corrected, original);
+    if (content == null) { this.outbox.stats.suppressedTier++; return { id: null, disposition: 'overbudget-suppressed' }; }
     return this.outbox.enqueue('correction', corrected.tier, corrected.id ?? null, content);
   }
 

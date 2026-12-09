@@ -202,17 +202,55 @@ export function compactMarketMap(ev) {
   const none = (why) => ({ causal: null, exposures: [], established: false, unknownReason: why });
 
   // --- company-specific disclosures, ONLY with verified issuer identity ---
-  // material weakness / ineffective controls = reporting reliability concern,
-  // NEVER proof of fraud. Probe/legal action = investigation, NEVER guilt.
+  // Strict subject-binding: the issuer must be the grammatical SUBJECT of the
+  // disclosure/legal/guidance event. Denials, negations, negative findings,
+  // speculation and third-party actions NEVER establish issuer events.
   const issuer = issuerOf(h);
   if (issuer) {
+    // multiple distinct issuers -> ambiguous subject binding, never attribute
+    const distinct = new Set();
+    for (const i of ISSUERS) {
+      const m = h.match(new RegExp(i.pattern.source, 'g'));
+      if (m) for (const _ of m) distinct.add(i.ticker);
+    }
+    if (distinct.size > 1) return none('multiple issuers named — event subject cannot be unambiguously bound');
+    // company-vs-word disambiguation: 'apple growers/orchard/harvest' is the
+    // fruit industry, not Apple Inc; similar guards for common false friends
+    const issuerIdx = h.search(issuer.pattern);
+    const afterIssuer = h.slice(issuerIdx, issuerIdx + 40);
+    if (/^apple (growers|orchard|orchards|harvest|fruit|pie|farmers|crop|crops)\b/.test(afterIssuer)) {
+      return none('fruit-industry usage, not the company');
+    }
+    // speculation/future possibility is not an established event
+    if (/\b(may|might|could|expected to|likely to|considering|weighing|rumou?r(?:ed|s)?|reportedly planning|plans to|set to|poised to)\b/.test(h)) {
+      return none('speculative or future possibility — not an established event');
+    }
+    // denials and negative findings are NOT positive issuer events — treating
+    // a denial as a probe would invert the meaning entirely
+    if (/\b(denies|denied|denying|no evidence|no material weaknesses?|no weaknesses|not aware of|without merit|rejects?|dismisses?)\b/.test(h)) {
+      return none('denial or negative finding — no adverse issuer event established');
+    }
+    // third-party attribution: the legal/disclosure event belongs to a supplier,
+    // rival, customer or partner — not the issuer. Reporting frames like
+    // 'X reports that supplier faces...' must not bind to X.
+    if (/\b(supplier|suppliers|supplier's|rival|rivals|competitor|competitors|customer|customers|partner|partners|contractor|contractors)\b/.test(h)
+        && /\b(faces?|facing|hit by|subject of|named in|accused)\b/.test(h)) {
+      return none('legal action targets a third party, not the issuer');
+    }
     const instrument = `${issuer.ticker} (${issuer.name} shares)`;
-    const materialWeakness = /\b(material\s+\w*\s*weakness(?:es)?|internal controls? (?:were |was )?not effective|disclosure controls? (?:were |was )?not effective)\b/.test(h);
-    const delayedFiling = /\b(files? delayed|delayed (?:its )?(?:10-q|10-k|quarterly|annual)|late filing|delay in filing)\b/.test(h);
-    const probe = /\b(probe|probes|investigation|investigating|subpoena|charged|indictment|lawsuit|sued)\b/.test(h);
-    const guidanceUp = /\b(raises? (?:its )?(?:guidance|forecast|outlook)|beats? (?:expectations|estimates)|profit (?:jumps|surges|beats))\b/.test(h);
-    const guidanceDown = /\b(cuts? (?:its )?(?:guidance|forecast|outlook)|warns? (?:of |on )?(?:profit|revenue|sales)|misses? (?:expectations|estimates)|profit (?:falls|slumps|misses))\b/.test(h);
-    if (materialWeakness || delayedFiling) {
+    // subject-binding heuristic: issuer mention must precede the event keyword
+    // within 80 chars (e.g. 'NVIDIA says identified material weaknesses') or
+    // the event must explicitly attach 'at/by/of <issuer>' within 30 chars after
+    const bound = (kwIdx) => {
+      if (kwIdx < 0) return false;
+      return issuerIdx >= 0 && issuerIdx <= kwIdx && kwIdx - issuerIdx <= 80;
+    };
+    const mwMatch = h.match(/\b(material\s+\w*\s*weakness(?:es)?|internal controls? (?:were |was )?not effective|disclosure controls? (?:were |was )?not effective)\b/);
+    const dfMatch = h.match(/\b(files? delayed|delayed (?:its )?(?:10-q|10-k|quarterly|annual)|late filing|delay in filing)\b/);
+    const probeMatch = h.match(/\b(probe|probes|investigation|investigating|subpoena|charged|indictment|lawsuit|sued)\b/);
+    const upMatch = h.match(/\b(raises? (?:its )?(?:guidance|forecast|outlook)|beats? (?:expectations|estimates)|profit (?:jumps|surges|beats))\b/);
+    const downMatch = h.match(/\b(cuts? (?:its )?(?:guidance|forecast|outlook)|warns? (?:of |on )?(?:profit|revenue|sales)|misses? (?:expectations|estimates)|profit (?:falls|slumps|misses))\b/);
+    if ((mwMatch && bound(mwMatch.index)) || (dfMatch && bound(dfMatch.index))) {
       return {
         causal: `A reporting-control problem means ${issuer.name}'s own financial reporting may be unreliable — a governance concern, not proof of fraud or of business decline.`,
         established: true,
@@ -221,7 +259,7 @@ export function compactMarketMap(ev) {
         ],
       };
     }
-    if (probe) {
+    if (probeMatch && bound(probeMatch.index)) {
       return {
         causal: `An investigation or legal action involving ${issuer.name} creates legal and regulatory uncertainty — it is not proof of guilt.`,
         established: true,
@@ -230,26 +268,26 @@ export function compactMarketMap(ev) {
         ],
       };
     }
-    if (guidanceUp && !guidanceDown) {
+    if (upMatch && !downMatch && bound(upMatch.index)) {
       return {
-        causal: `Stronger guidance or results from ${issuer.name} signal demand for its products is healthier than expected.`,
+        causal: `Stronger guidance or results from ${issuer.name} signal demand for its products is healthier than expected — conditional on the report being accurate.`,
         established: true,
         exposures: [
-          { instrument, direction: 'potentially bullish', why: 'better expected earnings raise what investors will pay — conditional on figures being confirmed' },
+          { instrument, direction: 'potentially bullish', why: 'better expected earnings usually support the share price — conditional on confirmation' },
         ],
       };
     }
-    if (guidanceDown && !guidanceUp) {
+    if (downMatch && bound(downMatch.index)) {
       return {
-        causal: `Weaker guidance or a profit warning from ${issuer.name} signals demand or costs are worse than expected.`,
+        causal: `Weaker guidance or results from ${issuer.name} signal demand or margins are worse than expected — conditional on the report being accurate.`,
         established: true,
         exposures: [
-          { instrument, direction: 'potentially bearish', why: 'lower expected earnings reduce what investors will pay — conditional on figures being confirmed' },
+          { instrument, direction: 'potentially bearish', why: 'worse expected earnings usually weigh on the share price — conditional on confirmation' },
         ],
       };
     }
-    // issuer named but no disclosure-quality event: do not invent exposure
-    return none(`${issuer.name} is named but no specific disclosure, legal or guidance event is established`);
+    return none(
+      `${issuer.name} is named but no specific disclosure, legal or guidance event is established`);
   }
 
   // central bank rate decision (not commentary — checked by caller/evidence)

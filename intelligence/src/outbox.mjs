@@ -112,12 +112,31 @@ export class Outbox {
   }
 
   composeCorrection(ev, original) {
-    return [
-      `**✏️ CORRECTION**  ${ev.canonicalHeadline}`,
-      `🕒 ${londonNow()}`,
-      `📺 ${ev.sources.join(', ')} — corrects earlier observation: "${String(original?.canonicalHeadline || '').slice(0, 120)}"`,
-      `_Confidence ${(ev.confidence * 100).toFixed(0)}% — not investment advice_`,
-    ].join('\n');
+    // strict four-line correction, same budget discipline as alerts:
+    // no scoring jargon, no raw OCR echo, truncated numerals never propagated
+    const headline = String(ev.canonicalHeadline || '').replace(/[(‘’“”][^)s]*s*d[^)s]*s*$/,'').slice(0, 110);
+    const mm = compactMarketMap(ev);
+    const assets = mm.established && mm.exposures.length
+      ? mm.exposures.slice(0, 3).map((x) => x.instrument.split(' (')[0]).join(', ')
+      : 'none established';
+    const dir = mm.established && mm.exposures.length
+      ? mm.exposures.slice(0, 3).map((x) => {
+          const arrow = x.direction.includes('bearish') ? '↓' : x.direction.includes('bullish') ? '↑' : '↔';
+          return `${x.instrument.split(' (')[0]} ${arrow}`;
+        }).join(' · ') + ' — conditional, not advice'
+      : '? unknown — conditional, not advice';
+    const lines = [
+      `**Correction:** ${headline}`,
+      `**Meaning:** This replaces an earlier alert — the broadcaster corrected its report. Treat the earlier version as withdrawn.`,
+      `**Assets:** ${assets}`,
+      `**Direction:** ${dir}`,
+    ];
+    let content = lines.join('\n');
+    if (content.length > 450) {
+      content = [lines[0].slice(0, 160), lines[1], '**Assets:** none established', '**Direction:** ? unknown — conditional, not advice'].join('\n');
+      if (content.length > 450) return null;
+    }
+    return content;
   }
 
   composeDigest(items) {

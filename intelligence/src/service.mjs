@@ -6,6 +6,7 @@
 // round-robin OCR budget, single OCR worker, low priority encouraged via
 // scheduled-task settings, bounded queues, pause on resource pressure.
 import fs from 'node:fs';
+import { compactMarketMap } from './explain.mjs';
 import {researchEventVerification} from "./research.mjs";
 import {refreshPublicSources, publicSourceStatus, readSourceCache} from './public-sources.mjs';
 import {refreshReleaseResults} from './calendar.mjs';
@@ -136,8 +137,10 @@ export class Service {
     this._researchRunning = true;
     try {
       const cache = readSourceCache();
-      if (!cache) return;
       const lane = this.pipeline.pendingResearch || [];
+      // research fetches require the source cache — but the DEADLINE DRAIN below
+      // must never depend on it (absence of cache must not delay notification)
+      if (cache) {
       // prioritize lane events: research them first so verification can land
       // before the first notification (bounded: 2 fetches per pass total)
       let fetches = 0;
@@ -147,6 +150,7 @@ export class Service {
         if (!ev || ev.status !== 'active' || ev.scoreMeta?.research) continue;
         try {
           const research = await researchEventVerification(ev.canonicalHeadline, cache);
+          research.checkedHeadline = ev.canonicalHeadline;
           fetches++;
           const current = this.pipeline.store.getEvent(item.eventId);
           if (!current || current.status !== 'active' || current.canonicalHeadline !== ev.canonicalHeadline) continue;
@@ -162,6 +166,7 @@ export class Service {
       for (const ev of candidates) {
         try {
           const research = await researchEventVerification(ev.canonicalHeadline, cache);
+          research.checkedHeadline = ev.canonicalHeadline;
           const current = this.pipeline.store.getEvent(ev.id);
           if (!current || current.status !== "active" || current.canonicalHeadline !== ev.canonicalHeadline) continue;
           const scoreMeta = {...(current.scoreMeta || {}), research};
@@ -171,22 +176,48 @@ export class Service {
           }
         } catch { /* individual verification failure must never crash the pass */ }
       }
-      // drain the lane: deadline fail-safe OR research-complete -> notify now
+      }
+      // drain the lane: deadline fail-safe OR research-complete -> notify now.
+      // Independent of cache/feed state. Before sending, re-validate the FRESH
+      // event: still active, still high/critical, still clean, still actionable
+      // (compactMarketMap) — a headline change to non-actionable content drops
+      // the item without any notification. Stale research (verified against a
+      // different headline) is stripped. Durable outbox evidence blocks replay.
       const now = Date.now();
       const remaining = [];
       for (const item of lane) {
         const ev = this.pipeline.store.getEvent(item.eventId);
         if (!ev || ev.status !== 'active' || ev.scoreMeta?.notifiedFirst) continue;
+        if (this.pipeline.store.hasOutboxFor(item.eventId, item.kind)) {
+          this.pipeline.store.updateEvent(item.eventId, { scoreMeta: { ...(ev.scoreMeta || {}), pendingResearch: false } });
+          continue; // durable evidence of prior queue — never replay
+        }
         const ready = ev.scoreMeta?.research || now >= item.deadlineAt;
         if (!ready) { remaining.push(item); continue; }
-        const scoreMeta = { ...(ev.scoreMeta || {}), pendingResearch: false };
-        this.pipeline.store.updateEvent(ev.id, { scoreMeta });
+        // re-validate actionable/tier/clean state at send time, not hold time
+        const actionable = (ev.tier === 'high' || ev.tier === 'critical')
+          && ev.scoreMeta?.cleanHeadline === true
+          && compactMarketMap(ev).established;
+        if (!actionable) {
+          this.pipeline.store.updateEvent(item.eventId, { scoreMeta: { ...(ev.scoreMeta || {}), pendingResearch: false } });
+          this.log(`pending-research dropped (no longer actionable): ${ev.canonicalHeadline?.slice(0, 60)}`);
+          continue;
+        }
+        // strip stale research verified against a different headline
+        const meta = { ...(ev.scoreMeta || {}), pendingResearch: false };
+        if (meta.research?.checkedHeadline && meta.research.checkedHeadline !== ev.canonicalHeadline) delete meta.research;
+        this.pipeline.store.updateEvent(ev.id, { scoreMeta: meta });
         const fresh = this.pipeline.store.getEvent(ev.id);
         const content = this.outbox.composeAlert(fresh);
         if (content != null) {
-          this.pipeline.store.updateEvent(ev.id, { scoreMeta: { ...scoreMeta, notifiedFirst: true } });
-          this.outbox.enqueue(item.kind, fresh.tier, fresh.id, content);
-          this.log(`pending-research notification: ${fresh.canonicalHeadline?.slice(0, 60)} (${fresh.scoreMeta?.research?.status || 'unverified-deadline'})`);
+          const queued = this.outbox.enqueue(item.kind, fresh.tier, fresh.id, content);
+          // notifiedFirst strictly AFTER the enqueue actually succeeds
+          if (queued?.id != null) {
+            this.pipeline.store.updateEvent(ev.id, { scoreMeta: { ...meta, notifiedFirst: true } });
+            this.log(`pending-research notification: ${fresh.canonicalHeadline?.slice(0, 60)} (${fresh.scoreMeta?.research?.status || 'unverified-deadline'})`);
+          } else {
+            remaining.push(item); // not deliverable yet (tier gating etc) — keep for next pass
+          }
         }
       }
       this.pipeline.pendingResearch = remaining;

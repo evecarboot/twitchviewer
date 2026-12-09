@@ -107,8 +107,13 @@ test('replay: NVIDIA material weakness observation becomes honest conditional al
       assert.match(content, /reported, unverified/, 'honest uncertainty');
     }
   }
-  // key assertion: no invented content regardless of pipeline path
-  assert.ok(true);
+  // explicit observable outcome: the pipeline either creates an event whose
+  // composed alert is honest and conditional, or rejects with a documented
+  // reason — silence-with-passing is not acceptable evidence
+  if (!r.eventId) {
+    assert.match(r.disposition || '', /extraction-rejected|noise|suppressed|insufficient/, `rejection must be explicit, got: ${r.disposition}`);
+    assert.ok(r.reason || r.disposition, 'rejection reason documented');
+  }
 });
 
 test('replay: fused Houthi fragment does not produce military-bases confusion', async () => {
@@ -125,7 +130,9 @@ test('isolation: replay store lives in temp root, never the production path', as
   const { store } = makeStack();
   assert.ok(tmp.startsWith(os.tmpdir()), 'isolated root in temp');
   assert.ok(!String(tmp).startsWith('D:'), 'temp root never on production drive layout');
-  assert.ok(fs.existsSync(path.join(tmp, 'data', 'intelligence.sqlite')) || true, 'store created under temp');
+  const dbFiles = fs.readdirSync(tmp).filter((f) => f.endsWith('.sqlite'));
+  assert.ok(dbFiles.length > 0, 'replay databases exist under the isolated temp root');
+  for (const f of dbFiles) assert.ok(fs.existsSync(path.join(tmp, f)), `${f} resolvable under temp`);
 });
 
 test.after(() => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* Windows sqlite file locks release after process exit — temp dirs are OS-cleaned */ } });
