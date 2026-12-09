@@ -5,7 +5,7 @@
 // even decrypted in dry-run).
 import fs from 'node:fs';
 import {relatedOfficialRelease, publicSourceStatus} from './public-sources.mjs';
-import {analyzeCase, explainTerms, verificationLabel} from './explain.mjs';
+import {analyzeCase, explainTerms, verificationLabel, compactMarketMap} from './explain.mjs';
 import path from 'node:path';
 import { utcNow, londonNow } from './clock.mjs';
 import { redactSecret } from './util.mjs';
@@ -25,51 +25,43 @@ export class Outbox {
     return !!(this.cfg.discord.deliveryEnabled && this.cfg.discord.webhookConfigured && this.secrets.hasWebhook());
   }
 
-  // Compose the owner-facing alert. Mandatory plain-English educational
-  // format: WHAT HAPPENED / WHY IT MATTERS / MARKETS TO WATCH / WHAT WOULD
-  // CONFIRM IT — reported facts separated from conditional analysis, no
-  // internal scoring math, jargon explained, honest unknowns stated.
+  // Compose the owner-facing alert in the mandatory compact four-field format:
+  // **Alert** / **Why it matters** / **Exposure** / **Direction** — target
+  // 600-800 characters, conditional direction per instrument, no score jargon,
+  // no repetitive caveats, uncertainty retained, no live price claims.
   composeAlert(ev) {
-    const c = analyzeCase(ev);
     let related = null;
     if (this.cfg.publicSources?.enabled) {
       try { related = relatedOfficialRelease(ev.canonicalHeadline); } catch {}
     }
-    const verif = verificationLabel(ev, !!related);
-    const tierTag = ev.tier === 'critical' ? '🔴 CRITICAL' : ev.tier === 'high' ? '🟠 HIGH' : ev.tier === 'medium' ? '🟡 medium' : '⚪ low';
+    const mm = compactMarketMap(ev);
+    const tierTag = ev.tier === 'critical' ? '🔴' : ev.tier === 'high' ? '🟠' : ev.tier === 'medium' ? '🟡' : '⚪';
+    const verifShort = related
+      ? 'matches official publication'
+      : (ev.confirmationCount || 1) >= 2
+        ? `multiple sightings, not fact-checked`
+        : 'unverified single source';
     const lines = [];
-    lines.push(`**${tierTag} — ${verif}**`);
-    lines.push('');
-    lines.push('**WHAT HAPPENED** (broadcast report, not independently verified)');
-    lines.push(c.what || String(ev.canonicalHeadline || '').slice(0, 300));
-    if (c.what && ev.canonicalHeadline && !c.what.includes(ev.canonicalHeadline.slice(0, 40))) {
-      // provenance echo — but never repeat garbled/truncated numerals: cut at
-      // unbalanced brackets or dangling partial tokens
-      lines.push(`On-screen text: "${echoSafe(ev.canonicalHeadline)}"`);
-    }
-    const terms = explainTerms(ev.canonicalHeadline);
-    for (const t of terms) lines.push(`_(${t})_`);
-    const obsTime = ev.lastSeenAt || ev.updatedAt || ev.createdAt;
-    lines.push(`📺 Observed on screen ${obsTime ? obsTime.slice(0, 19) + 'Z' : utcNow().slice(0, 19) + 'Z'} on ${ev.sources.join(', ')} — broadcast event time may differ.`);
-    lines.push('');
-    lines.push('**WHY IT MATTERS**');
-    if (c.whereLines.length) for (const l of c.whereLines) lines.push(l);
-    else lines.push('The economic significance is not established by the captured evidence — see missing evidence below.');
-    lines.push('');
-    lines.push('**MARKETS TO WATCH**');
-    if (c.noMarketEstablished || !c.marketLines.length) {
-      lines.push('No specific market impact established yet.');
-      if (c.missing.length) lines.push('Missing evidence: ' + c.missing.join('; ') + '.');
+    lines.push(`${tierTag} **Alert:** ${String(ev.canonicalHeadline || '').slice(0, 160)}`);
+    // why it matters: 1-2 plain-English causal sentences, or honest unknown
+    if (mm.established && mm.causal) {
+      lines.push(`**Why it matters:** ${mm.causal}`);
     } else {
-      for (const l of c.marketLines) lines.push(l);
+      lines.push(`**Why it matters:** Not established yet — ${mm.unknownReason || 'no verified economic connection in the evidence'}.`);
     }
-    lines.push('');
-    lines.push('**WHAT WOULD CONFIRM IT**');
-    for (const l of c.confirmLines.slice(0, 3)) lines.push('• ' + l);
-    if (related) lines.push('• Related official publication (consistency check, not proof): ' + related.name + ' — ' + related.title + ' — published ' + related.publishedAt.slice(0, 16) + 'Z — ' + related.url);
-    const horizon = ev.scoreMeta?.horizon;
-    if (horizon) lines.push(`⏳ When effects could appear: ${horizon}.`);
-    lines.push('_Conditional educational analysis from local broadcast OCR — no live quotes connected, no prices claimed, not investment advice._');
+    // exposure: specific instruments or honest none
+    if (mm.exposures.length) {
+      lines.push(`**Exposure:** ${mm.exposures.map((x) => x.instrument).join('; ')}`);
+      lines.push(`**Direction:** ${mm.exposures.map((x) => `${x.instrument} ${x.direction} (${x.why})`).join('; ')} — conditional on verification, not a recommendation.`);
+    } else {
+      lines.push(`**Exposure:** none established — no specific instrument honestly linked.`);
+      lines.push(`**Direction:** unknown — ${mm.unknownReason || 'insufficient verified evidence'} — not a recommendation.`);
+    }
+    // provenance footer: observed/published time, verification, source links <>
+    const obsTime = ev.lastSeenAt || ev.updatedAt || ev.createdAt;
+    let footer = `📺 ${(ev.sources || []).join(', ') || 'unknown'} · observed ${obsTime ? obsTime.slice(0, 16) + 'Z' : 'unknown'} · ${verifShort}`;
+    if (related) footer += ` · ${related.name} <${related.url}> published ${related.publishedAt.slice(0, 16)}Z`;
+    lines.push(footer);
     return lines.join('\n');
   }
 

@@ -166,3 +166,106 @@ export function verificationLabel(ev, hasMatchingPublication) {
   if ((ev.confirmationCount || 1) >= 2) return `Seen on ${ev.confirmationCount} broadcaster groups — multiple sightings of the same broadcast claim, not independent fact-checking`;
   return 'Unverified single-source broadcast observation';
 }
+
+// ---- Compact market mapping: structured per-instrument conditional direction --
+// One entry per exposure: { instrument, direction, why } where direction is
+// 'potentially bullish' | 'potentially bearish' | 'mixed' | 'unknown' — always
+// conditional on verification, never a trade recommendation or price claim.
+function econOf(h) {
+  if (/\b(uk|britain|british|united kingdom|ons|bank of england|boe)\b/.test(h)) return { name: 'UK', bank: 'Bank of England', currency: 'the British pound', bonds: 'UK government bonds (gilts)', yields: 'gilt yields' };
+  if (/\b(eurozone|euro area|euro-area|ecb|european central bank)\b/.test(h)) return { name: 'euro area', bank: 'the European Central Bank', currency: 'the euro', bonds: 'euro-area government bonds', yields: 'euro-area bond yields' };
+  return { name: 'US', bank: 'the Federal Reserve', currency: 'the US dollar', bonds: 'US government bonds (Treasuries)', yields: 'Treasury yields' };
+}
+
+// Returns { causal, exposures[], established } — compact truth-preserving
+// market map. established=false means no specific market impact established.
+export function compactMarketMap(ev) {
+  const h = String(ev.canonicalHeadline || '').toLowerCase();
+  const tags = ev.taxonomy || [];
+  const none = (why) => ({ causal: null, exposures: [], established: false, unknownReason: why });
+
+  // central bank rate decision (not commentary — checked by caller/evidence)
+  if (tags.includes('central-banks')) {
+    const cut = /\b(emergency (?:interest )?rate cut|cuts? (?:its |the |interest |policy |benchmark )*rates?|rate cut|lowers? (?:its |the |interest |policy |benchmark )*rates?)\b/.test(h);
+    const hike = /\b(emergency (?:interest )?rate hike|rate hike|raises? (?:its |the |interest |policy |benchmark )*rates?|hikes? (?:its |the |interest |policy |benchmark )*rates?)\b/.test(h);
+    const uncertain = /\b(expected|expects|forecast|could|may|might|whether|weighs|considers|calls for|urges|rumou?r|pressure|preview|no rate cut|not cut|unlikely|says|said|comments|speech|testifies|speaks)\b/.test(h) || h.includes('?');
+    const e = econOf(h);
+    if (cut && !hike && !uncertain) return {
+      causal: `A rate cut makes borrowing cheaper, aiming to support spending — but emergency cuts can also signal the bank fears economic stress.`,
+      established: true,
+      exposures: [
+        { instrument: e.currency, direction: 'potentially bearish', why: 'lower rates mean deposits earn less interest, if the cut surprises' },
+        { instrument: e.yields, direction: 'potentially bearish', why: 'short-term yields tend to fall with the policy rate (bond prices rise)' },
+        { instrument: 'rate-sensitive shares', direction: 'mixed', why: 'cheaper financing helps, but recession-signalling cuts hurt — the reason matters' },
+      ],
+    };
+    if (hike && !cut && !uncertain) return {
+      causal: `A rate rise makes borrowing costlier, aiming to cool inflation — it restrains spending and investment.`,
+      established: true,
+      exposures: [
+        { instrument: e.currency, direction: 'potentially bullish', why: 'higher rates attract interest-seeking capital, if the hike surprises' },
+        { instrument: e.yields, direction: 'potentially bullish', why: 'yields tend to rise with the policy rate (bond prices fall)' },
+        { instrument: 'rate-sensitive shares', direction: 'potentially bearish', why: 'costlier borrowing compresses valuations' },
+      ],
+    };
+    if (uncertain) return none('the evidence is commentary/expectation, not an actual decision — no policy change established');
+    return none('policy direction or surprise not established by this evidence');
+  }
+
+  // inflation release — rise/fall vs prior is NOT a surprise vs forecasts
+  if (tags.includes('macro-releases') && /\b(inflation|cpi|consumer price index|pce)\b/.test(h)) {
+    const identified = /\b(uk|britain|british|united kingdom|ons)\b/.test(h) || /\b(us|u\.s\.|united states|american|bls)\b/.test(h) || /\b(eurozone|euro area)\b/.test(h);
+    if (!identified) return none('the economy measured is not identified in the evidence');
+    const e = econOf(h);
+    return {
+      causal: `Inflation shapes ${e.bank} rate decisions. What moves markets is the reading versus what investors expected — not simply whether inflation rose or fell versus last month.`,
+      established: true,
+      exposures: [
+        { instrument: e.currency, direction: 'unknown', why: 'bullish only if inflation proves higher than expected; actual forecast comparison not in evidence' },
+        { instrument: e.bonds, direction: 'unknown', why: 'higher-than-expected inflation pushes yields up (prices down); lower does the reverse — surprise unknown' },
+      ],
+    };
+  }
+
+  // geopolitical attack with Gulf/Saudi evidence
+  if (tags.includes('geopolitical-sanctions') && /\b(projectile|missile|drone|airstrike|ballistic|attack|strike)\b/.test(h)) {
+    const gulf = /\b(riyadh|saudi|gulf|hormuz|yemen|houthi|uae|qatar|kuwait|iran)\b/.test(h);
+    if (!gulf) return none('location not established — cannot connect to specific markets');
+    return {
+      causal: `Attacks in the Gulf raise fear that regional oil supply could one day be disrupted; fear alone can move prices before any actual supply loss.`,
+      established: true,
+      exposures: [
+        { instrument: 'crude oil (Brent/WTI)', direction: 'potentially bullish', why: 'supply-fear premium if escalation confirmed — fades on de-escalation or ample spare capacity' },
+        { instrument: 'Gulf-region equities', direction: 'potentially bearish', why: 'elevated security risk raises the risk premium investors demand' },
+        { instrument: 'shipping insurance/freight', direction: 'unknown', why: 'only affected if maritime routes are actually threatened — no such evidence here' },
+      ],
+    };
+  }
+
+  // energy supply disruption/recovery
+  if (tags.includes('energy-supply')) {
+    const disruption = /\b(shutdown|shuts|halted|disruption|outage|supply cut|output cut|embargo|blocked|closed)\b/.test(h);
+    const recovery = /\b(resumes|resumed|reopens|reopened|restored|increases output|production rises|supply increase)\b/.test(h);
+    if (disruption && !recovery) return {
+      causal: 'Less supply available to buy, with demand unchanged, can push energy prices up and raise costs for importers and energy-intensive industries.',
+      established: true,
+      exposures: [
+        { instrument: 'crude oil / natural gas (as relevant)', direction: 'potentially bullish', why: 'if the disruption materially cuts supply — spare capacity or stockpiles can offset' },
+        { instrument: 'energy-importing economies\' currencies', direction: 'potentially bearish', why: 'higher import costs worsen the trade balance' },
+      ],
+    };
+    if (recovery && !disruption) return {
+      causal: 'More supply available can ease prices, depending on demand and remaining outages.',
+      established: true,
+      exposures: [
+        { instrument: 'crude oil / natural gas (as relevant)', direction: 'potentially bearish', why: 'returning supply adds availability — demand strength can absorb it' },
+      ],
+    };
+    return none('direction and size of any actual supply change not established');
+  }
+
+  // tropical cyclone / major storm — honest unknown unless verified exposure
+  if (/\b(cyclone|hurricane|typhoon)\b/.test(h)) return none('storm location/path and exposed production unknown — no commodity, facility or region can be honestly linked yet');
+
+  return none('no clear specific connection to any instrument established by the evidence');
+}

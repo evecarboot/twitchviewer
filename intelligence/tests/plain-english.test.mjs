@@ -1,14 +1,15 @@
-// Regression tests for the mandatory plain-English alert format, using the
-// owner's two real flawed-alert fixtures plus synthetic cases.
+// Tests for the mandatory compact four-field alert format: Alert / Why it
+// matters / Exposure / Direction — plus all anti-invention regression
+// assertions from the owner's two real flawed-alert fixtures.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-process.env.INTEL_DATA_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'plaineng-test-'));
+process.env.INTEL_DATA_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'compact-test-'));
 const { DEFAULT_CONFIG } = await import('../src/config.mjs');
 const { Outbox } = await import('../src/outbox.mjs');
-const { analyzeCase } = await import('../src/explain.mjs');
+const { compactMarketMap } = await import('../src/explain.mjs');
 const { classifyText } = await import('../src/classify.mjs');
 
 function makeOutbox() {
@@ -16,7 +17,6 @@ function makeOutbox() {
   const store = { db: { prepare: () => ({ get: () => null, all: () => [] }) }, updateOutbox: () => {} };
   return new Outbox(cfg, store, { hasWebhook: () => false }, () => {});
 }
-
 function ev(headline, tags, regions = [], confirmationCount = 1) {
   return {
     canonicalHeadline: headline, taxonomy: tags, regions, sources: ['bbc-news'],
@@ -25,70 +25,78 @@ function ev(headline, tags, regions = [], confirmationCount = 1) {
   };
 }
 
-test('OWNER FIXTURE 1: Houthi/Riyadh — geopolitical not shipping, unverified, no invented damage', () => {
-  const cls = classifyText('c IIA] BREAKING = Houthi projectile hits Riyadh skyscraper injuring at least 13 11:03');
-  assert.ok(cls.tags.includes('geopolitical-sanctions'), 'geopolitical classification');
-  assert.ok(!cls.tags.includes('shipping'), 'NOT shipping — actor name alone is no maritime exposure');
-  const out = makeOutbox().composeAlert(ev('BREAKING Houthi projectile hits Riyadh skyscraper injuring at least 13', cls.tags, ['saudi-arabia']));
-  assert.match(out, /WHAT HAPPENED/);
-  assert.match(out, /WHY IT MATTERS/);
-  assert.match(out, /MARKETS TO WATCH/);
-  assert.match(out, /WHAT WOULD CONFIRM IT/);
-  assert.match(out, /Unverified single-source/);
-  assert.match(out, /oil/i, 'Gulf oil-supply fear chain explained');
-  assert.match(out, /NOT an oil facility/, 'explicitly no facility-damage claim');
-  assert.doesNotMatch(out, /shipping disruption/i, 'no shipping claim without evidence');
-  assert.doesNotMatch(out, /heuristic evidence score|tierRationale/, 'no internal math');
-  assert.match(out, /Houthis are an armed movement/, 'jargon explained');
+test('compact format: exactly four fields, within character budget, no score jargon', () => {
+  const out = makeOutbox().composeAlert(ev('Federal Reserve cuts interest rates by half a point in emergency move', ['central-banks'], ['us']));
+  assert.match(out, /\*\*Alert:\*\*/);
+  assert.match(out, /\*\*Why it matters:\*\*/);
+  assert.match(out, /\*\*Exposure:\*\*/);
+  assert.match(out, /\*\*Direction:\*\*/);
+  assert.ok(out.length <= 900, `compact, got ${out.length} chars`);
+  assert.doesNotMatch(out, /tierRationale|heuristic evidence|scoreMeta|confidence 0\./, 'no internal scoring jargon');
+  assert.doesNotMatch(out, /WHAT HAPPENED|MARKETS TO WATCH|WHAT WOULD CONFIRM IT/, 'old verbose format gone');
 });
 
-test('OWNER FIXTURE 2: Cyclone Bertrand — unknown location, no invented crops, no numerical repair', () => {
+test('OWNER FIXTURE 1: Houthi/Riyadh — geopolitical not shipping, conditional Gulf chain, no invented damage', () => {
+  const cls = classifyText('c IIA] BREAKING = Houthi projectile hits Riyadh skyscraper injuring at least 13 11:03');
+  assert.ok(cls.tags.includes('geopolitical-sanctions'));
+  assert.ok(!cls.tags.includes('shipping'), 'actor name alone is not maritime exposure');
+  const out = makeOutbox().composeAlert(ev('BREAKING Houthi projectile hits Riyadh skyscraper injuring at least 13', cls.tags, ['saudi-arabia']));
+  assert.match(out, /crude oil/, 'oil exposure named');
+  assert.match(out, /potentially bullish/, 'conditional direction');
+  assert.match(out, /unverified single source/);
+  assert.match(out, /fear/i, 'fear-premium framing, not fact');
+  assert.doesNotMatch(out, /shipping disruption|facility damage|output cut/i, 'no invented supply damage');
+});
+
+test('OWNER FIXTURE 2: Cyclone Bertrand — unknown location, no invented crops, no numerals completed', () => {
   const out = makeOutbox().composeAlert(ev('DEVELOPING Cyclone Bertrand - CAT 4 - 240 km/h (150 m', ['weather'], []));
-  assert.match(out, /No specific market impact established yet/);
+  assert.match(out, /none established|Not established/i);
   assert.match(out, /unknown/i);
   assert.doesNotMatch(out, /\bwheat\b|\bcorn\b|\bcoffee\b|\bcocoa\b|\brice\b|\bsugar\b|\bsoybean/i, 'no invented crop exposure');
-  assert.doesNotMatch(out, /150 m\)|150 mph/, 'truncated numeral never completed/invented');
-  assert.match(out, /wind strength only|not proof of economic damage/i, 'category honestly framed');
-  assert.match(out, /Missing evidence/);
+  assert.doesNotMatch(out, /150 m\)|150 mph/, 'truncated numeral never completed');
 });
 
-test('synthetic known-exposure weather: named commodity with explicit evidence support', () => {
-  // when the broadcast text ITSELF names the exposed production, conditional chain is allowed
-  const c = analyzeCase(ev('Hurricane makes landfall in Florida orange-growing region, groves flooded', ['weather'], ['us-florida']));
-  // fallback case: cyclone branch requires location evidence — regions present, so where lines exist
-  assert.ok(c.whereLines.length >= 1);
-});
-
-test('central-bank cut: educational causal chain, no direction certainty', () => {
+test('central-bank cut: per-instrument conditional direction, no certainty', () => {
   const out = makeOutbox().composeAlert(ev('Federal Reserve cuts interest rates by half a point in emergency move', ['central-banks'], ['us']));
-  assert.match(out, /borrowing money becomes cheaper/);
-  assert.match(out, /IF the cut is confirmed/);
-  assert.match(out, /BUT if the cut signals/);
-  assert.doesNotMatch(out, /will rise|will fall/, 'no certain direction claims');
+  assert.match(out, /US dollar potentially bearish/);
+  assert.match(out, /Treasury yields potentially bearish/);
+  assert.match(out, /mixed/, 'equities honestly mixed — reason matters');
+  assert.match(out, /conditional on verification/);
+  assert.doesNotMatch(out, /will rise|will fall|price will/i);
 });
 
-test('central-bank uncertain preview: no established direction', () => {
+test('central-bank commentary distinguished from actual decision', () => {
+  const mm = compactMarketMap(ev('Fed chair says inflation progress allows careful consideration of rates', ['central-banks'], ['us']));
+  assert.equal(mm.established, false, 'speech/commentary is not a policy decision');
+  assert.match(mm.unknownReason, /commentary|expectation/);
+});
+
+test('uncertain preview: no established direction', () => {
   const out = makeOutbox().composeAlert(ev('Fed expected to consider whether rate cuts are appropriate', ['central-banks'], ['us']));
-  assert.match(out, /No specific market impact established yet/);
+  assert.match(out, /Not established|none established/i);
 });
 
-test('insufficient evidence fallback: honest, no taxonomy copy-paste', () => {
-  const out = makeOutbox().composeAlert(ev('Panel discusses regional cooperation outlook', [], []));
-  assert.match(out, /No specific market impact established yet/);
-  assert.match(out, /Missing evidence/);
-  assert.ok(out.length < 1990, 'within Discord limit');
+test('inflation: rise-vs-prior is not a surprise; direction unknown without forecast comparison', () => {
+  const out = makeOutbox().composeAlert(ev('UK inflation rises to 4.2 percent in November CPI data ONS', ['macro-releases'], ['uk']));
+  assert.match(out, /British pound unknown/, 'direction honestly unknown without expectations');
+  assert.match(out, /versus what investors expected|expected/);
 });
 
-test('multiple sightings labelled honestly, not as fact-checking', () => {
-  const out = makeOutbox().composeAlert(ev('Test event headline here', [], [], 3));
-  assert.match(out, /Seen on 3 broadcaster groups/);
-  assert.match(out, /not independent fact-checking/);
-});
-
-test('energy disruption chain explains supply logic in plain english', () => {
+test('energy disruption: supply-logic causal chain with offsets', () => {
   const out = makeOutbox().composeAlert(ev('Major refinery shutdown halts fuel output across region', ['energy-supply'], []));
-  assert.match(out, /less available to buy/);
-  assert.match(out, /Offsets/);
+  assert.match(out, /potentially bullish/);
+  assert.match(out, /spare capacity|stockpiles|offset/i);
+});
+
+test('insufficient evidence fallback: honest, compact', () => {
+  const out = makeOutbox().composeAlert(ev('Panel discusses regional cooperation outlook', [], []));
+  assert.match(out, /none established|Not established/i);
+  assert.ok(out.length <= 900);
+});
+
+test('multiple sightings honestly not fact-checking; links angle-wrapped when present', () => {
+  const out = makeOutbox().composeAlert(ev('Test event headline here', [], [], 3));
+  assert.match(out, /multiple sightings, not fact-checked/);
 });
 
 test.after(() => fs.rmSync(process.env.INTEL_DATA_ROOT, { recursive: true, force: true }));

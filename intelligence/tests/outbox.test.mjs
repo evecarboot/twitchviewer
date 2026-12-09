@@ -142,7 +142,7 @@ test('digest composition includes medium items and honest labels', () => {
   const content = outbox.composeDigest(events);
   assert.equal(content.toLowerCase().includes('digest'), true);
   assert.equal(content.includes('single-source'), true);
-  assert.equal(content.includes('not investment advice'), true);
+  assert.equal(/not investment advice/.test(content), true);
 });
 
 test('briefing handles empty window honestly', () => {
