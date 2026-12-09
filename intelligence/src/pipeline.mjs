@@ -247,6 +247,7 @@ export class Pipeline {
       return { id: null, disposition: 'insufficient-market-evidence' };
     }
     const content = this.outbox.composeAlert(ev);
+    if (content == null) { this.outbox.stats.suppressedTier++; return { id: null, disposition: 'overbudget-suppressed' }; }
     return this.outbox.enqueue(kind, ev.tier, ev.id ?? null, content);
   }
 

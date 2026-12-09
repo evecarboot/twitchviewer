@@ -35,41 +35,76 @@ export class Outbox {
     return this.compactBlock(ev, true);
   }
 
+  // STRICT owner-mandated layout: exactly four visible lines —
+  //   **Headline:** clean specific headline; severity + brief source/unverified
+  //                 marker on same line; optional ONE <url> inline if it fits
+  //   **Meaning:**  ONE short plain-English causal sentence (mechanism+effect+why)
+  //   **Assets:**   only actually relevant names/tickers, max 3
+  //   **Direction:** each asset aligned with ↑/↓/↔/? — always conditional,
+  //                  never observed moves, never a trade signal
+  // Aim 200-350 chars; hard cap 450 including any provenance link. No footer
+  // line, no scoring, no repeated caveats. Never cut a number, essential
+  // condition, or asset/direction pair — drop whole assets or suppress instead.
   compactBlock(ev, withSeverity = false) {
     const mm = compactMarketMap(ev);
-    const headline = String(ev.canonicalHeadline || '').replace(/[\r\n]+/g,' ').trim();
-    const short = (s,n) => {
-      s=String(s||'').trim();
-      if(s.length<=n)return s;
-      const cut=s.slice(0,n-1);
-      return cut.slice(0, Math.max(cut.lastIndexOf(' '),n-22)).trimEnd()+'…';
+    const headline = String(ev.canonicalHeadline || '').replace(/[\r\n]+/g, ' ').replace(/\s*\([^()]*$/, '').trim();
+    const short = (s, n) => {
+      s = String(s || '').trim();
+      if (s.length <= n) return s;
+      const cut = s.slice(0, n - 1);
+      return cut.slice(0, Math.max(cut.lastIndexOf(' '), n - 22)).trimEnd() + '…';
     };
-    const sev = ev.tier==='critical'?'🔴 CRITICAL ':ev.tier==='high'?'🟠 HIGH ':'';
-    const exposure = mm.exposures.filter(x => !/shipping insurance\/freight/.test(x.instrument)).slice(0,3);
-    const dirs = exposure.map(x=>x.direction==='potentially bullish'?'may rise':x.direction==='potentially bearish'?'may fall':x.direction==='mixed'?'mixed':'uncertain');
-    const label = s => s.replace(/^the /i,'').replace('British pound','GBP').replace('US dollar','USD').replace('the euro','EUR').replace('crude oil (Brent/WTI)','Brent/WTI oil');
-    const names=exposure.map(x=>label(x.instrument));
-    const direction=names.map((n,i)=>n+': '+dirs[i]).join('; ');
-    let why=mm.established?mm.causal:(mm.unknownReason||'Economic impact unclear');
-    if(mm.established && /rate (cut|rise)|borrowing|interest rate/i.test(why||'') && dirs.some(d=>d==='may rise'||d==='may fall')) why=why.split(' — ')[0].replace(/[.]$/,'')+'. Direction depends on the surprise.';
-    const source=(ev.sources||[]).slice(0,2).join(', ')||'unknown';
-    const obs=ev.lastSeenAt||ev.updatedAt||ev.createdAt;
-    let related=null;
-    if(this.cfg.publicSources?.enabled){try{related=relatedOfficialRelease(headline)}catch{}}
-    const verif=related?'related official release (not confirmation)':(ev.confirmationCount||1)>1?'multiple sightings, not fact-checked':'unverified single source';
-    const footer='_'+source+(obs?' · '+obs.slice(11,16)+' UTC':'')+' · '+verif+' · conditional, not a recommendation_';
-    const macroRel=(ev.taxonomy||[]).some(t=>/central-bank|macro-release|inflation/.test(t));
-    const resNote=macroRel?releaseResultNote():null;
-    const lines=[
-      (withSeverity?sev:'')+'**Alert:** '+short(headline,125),
-      '**Why it matters:** '+short(why,165),
-      '**Exposure:** '+(names.length?short(names.join(', '),115):'None established'),
-      '**Direction:** '+(names.length?short(direction,155):'Unknown'),
-      footer
-    ];
-    if(resNote){const withNote=[...lines.slice(0,4),resNote,lines[4]].join(chr10);if(withNote.length<=640){lines.splice(4,0,resNote)}}
-    if(related?.url && lines.join('\n').length+related.url.length+4<=640) lines.push('<'+related.url+'>');
-    return lines.join('\n');
+    const label = (s) => s.replace(/^the /i, '').replace('British pound', 'GBP').replace('US dollar', 'USD').replace('the euro', 'EUR').replace('crude oil (Brent/WTI)', 'Brent/WTI oil');
+    const arrow = (d) => d === 'potentially bullish' ? '↑' : d === 'potentially bearish' ? '↓' : d === 'mixed' ? '↔' : '?';
+    const exposure = mm.exposures.filter((x) => !/shipping insurance\/freight/.test(x.instrument)).slice(0, 3);
+    const sev = withSeverity ? (ev.tier === 'critical' ? '🔴 ' : ev.tier === 'high' ? '🟠 ' : '') : '';
+    const marker = (ev.confirmationCount || 1) > 1 ? 'reported, multiple sightings — unverified' : 'reported, unverified';
+    // meaning: exactly one sentence — first sentence of the causal chain
+    let meaning = '';
+    if (mm.established) {
+      const sentences = String(mm.causal || '').split(/(?<=[.])\s/).filter(Boolean);
+      meaning = sentences.find((x) => /expect|surprise|because|since|fear|if\b/i.test(x)) || sentences[0] || '';
+    }
+    if (!meaning || meaning.length < 25) meaning = mm.unknownReason ? 'Economic impact unclear — ' + mm.unknownReason + '.' : 'Economic impact unclear from current evidence.';
+    // verified official result: brief inline tag on the headline when relevant
+    const macroRel = (ev.taxonomy || []).some((t) => /central-bank|macro-release|inflation/.test(t));
+    const resNote = macroRel ? releaseResultNote() : null;
+    const resTag = resNote ? (resNote.match(/decision \(verified [^)]+\): ([^—]+)/)?.[1] || '').trim() : '';
+    let related = null;
+    if (this.cfg.publicSources?.enabled) { try { related = relatedOfficialRelease(headline); } catch {} }
+    const source = (ev.sources || [])[0] || 'unknown';
+
+    // budget assembly: reduce asset count before ever cutting inside a pair
+    for (let keep = exposure.length; keep >= 0; keep--) {
+      const names = exposure.slice(0, keep).map((x) => label(x.instrument));
+      const dirs = exposure.slice(0, keep).map((x) => `${label(x.instrument)} ${arrow(x.direction)}`);
+      const hLine = `**Headline:** ${sev}${short(headline, 100)} (${source}, ${marker})`;
+      const mLine = `**Meaning:** ${meaning}`;
+      const aLine = `**Assets:** ${names.length ? names.join(', ') : 'none established'}`;
+      const dLine = `**Direction:** ${dirs.length ? dirs.join(' · ') + ' — conditional, not advice' : '? unknown — insufficient evidence, not advice'}`;
+      let lines = [hLine, mLine, aLine, dLine];
+      let total = lines.join('\n').length;
+      // optional inline provenance extras, only while they fit
+      const extras = [];
+      if (resTag) extras.push({text: ` (official: ${short(resTag, 40)})`, line: 0});
+      if (related?.url) extras.push({text: ` <${related.url}>`, line: 0});
+      for (const ex of extras) {
+        if (total + ex.text.length <= 445) {
+          lines[ex.line] += ex.text;
+          total += ex.text.length;
+        }
+      }
+      if (total <= 450) return lines.join('\n');
+      if (keep === 0) {
+        // even bare structure does not fit — shorten meaning once, never mid-number
+        const m2 = short(meaning, 90);
+        lines[1] = `**Meaning:** ${m2}`;
+        const retry = lines.join('\n');
+        if (retry.length <= 450) return retry;
+        return null; // suppress rather than truncate essential content
+      }
+    }
+    return null;
   }
 
   composeCorrection(ev, original) {
@@ -101,6 +136,7 @@ export class Outbox {
       const mm=compactMarketMap(ev);
       if(seen.has(key)||!mm.established||!mm.exposures.length)continue;
       const block=this.compactBlock(ev);
+      if(block==null)continue;
       if((header+'\n\n'+[...blocks,block].join('\n\n')).length>1850)continue;
       seen.add(key);blocks.push(block);
     }

@@ -141,7 +141,7 @@ test('digest composition includes medium items and honest labels', () => {
   }];
   const content = outbox.composeDigest(events);
   assert.equal(content.toLowerCase().includes('digest'), true);
-  assert.equal(content.includes('unverified single source'), true);
+  assert.equal(content.includes('reported, unverified'), true);
   assert.equal(/not investment advice/.test(content), true);
 });
 

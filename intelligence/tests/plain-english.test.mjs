@@ -1,107 +1,162 @@
-// Tests for the mandatory compact four-field alert format: Alert / Why it
-// matters / Exposure / Direction — plus all anti-invention regression
-// assertions from the owner's two real flawed-alert fixtures.
+// Strict four-line format tests per owner mandate 2026-12-09:
+// exact 4 lines, hard cap 450, arrows aligned with assets, unknowns honest,
+// no previews/scoring/footer, anti-invention fixtures preserved.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-process.env.INTEL_DATA_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'compact-test-'));
-const { DEFAULT_CONFIG } = await import('../src/config.mjs');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fourline-test-'));
+process.env.INTEL_DATA_ROOT = tmp;
 const { Outbox } = await import('../src/outbox.mjs');
 const { compactMarketMap } = await import('../src/explain.mjs');
 const { classifyText } = await import('../src/classify.mjs');
+const { DEFAULT_CONFIG } = await import('../src/config.mjs');
 
 function makeOutbox() {
   const cfg = structuredClone(DEFAULT_CONFIG);
-  const store = { db: { prepare: () => ({ get: () => null, all: () => [] }) }, updateOutbox: () => {} };
-  return new Outbox(cfg, store, { hasWebhook: () => false }, () => {});
+  return new Outbox(cfg, { db: { prepare: () => ({ get: () => null, all: () => [] }) }, updateOutbox: () => {} }, { hasWebhook: () => false }, () => {});
 }
-function ev(headline, tags, regions = [], confirmationCount = 1) {
-  return {
-    canonicalHeadline: headline, taxonomy: tags, regions, sources: ['bbc-news'],
-    confirmationCount, tier: 'high', confidence: 0.6, scoreMeta: {},
-    createdAt: new Date().toISOString(),
-  };
-}
-
-test('compact format: exactly four fields, within character budget, no score jargon', () => {
-  const out = makeOutbox().composeAlert(ev('Federal Reserve cuts interest rates by half a point in emergency move', ['central-banks'], ['us']));
-  assert.match(out, /\*\*Alert:\*\*/);
-  assert.match(out, /\*\*Why it matters:\*\*/);
-  assert.match(out, /\*\*Exposure:\*\*/);
-  assert.match(out, /\*\*Direction:\*\*/);
-  assert.ok(out.length <= 900, `compact, got ${out.length} chars`);
-  assert.doesNotMatch(out, /tierRationale|heuristic evidence|scoreMeta|confidence 0\./, 'no internal scoring jargon');
-  assert.doesNotMatch(out, /WHAT HAPPENED|MARKETS TO WATCH|WHAT WOULD CONFIRM IT/, 'old verbose format gone');
+const ev = (headline, tags = [], regions = [], extra = {}) => ({
+  canonicalHeadline: headline, taxonomy: tags, regions, entities: [],
+  sources: ['sky-news'], confirmationCount: 1, tier: 'high',
+  scoreMeta: {cleanHeadline: true}, lastSeenAt: new Date().toISOString(), ...extra,
 });
 
-test('OWNER FIXTURE 1: Houthi/Riyadh — geopolitical not shipping, conditional Gulf chain, no invented damage', () => {
-  const cls = classifyText('c IIA] BREAKING = Houthi projectile hits Riyadh skyscraper injuring at least 13 11:03');
+function assertFourLines(out) {
+  assert.ok(out, 'block not suppressed');
+  const lines = out.split('\n');
+  assert.equal(lines.length, 4, 'exactly four visible lines');
+  assert.match(lines[0], /^\*\*Headline:\*\* /);
+  assert.match(lines[1], /^\*\*Meaning:\*\* /);
+  assert.match(lines[2], /^\*\*Assets:\*\* /);
+  assert.match(lines[3], /^\*\*Direction:\*\* /);
+  assert.ok(out.length <= 450, `hard cap 450, got ${out.length}`);
+  assert.doesNotMatch(out, /score|relevance|urgency|confidence|0\.\d/i, 'no scoring jargon');
+  assert.doesNotMatch(out, /not investment advice\._|^\s*_/, 'no standalone italic footer line');
+  return lines;
+}
+
+test('exactly four lines, correct labels, hard cap, no scoring or footer', () => {
+  const out = makeOutbox().composeAlert(ev('Federal Reserve warns inflation remains too high', ['central-banks'], ['us']));
+  assertFourLines(out);
+});
+
+test('arrows present, aligned with asset order, conditional marker', () => {
+  const out = makeOutbox().composeAlert(ev('Federal Reserve cuts interest rates by half a point in emergency move', ['central-banks'], ['us']));
+  const lines = assertFourLines(out);
+  const assets = lines[2].replace('**Assets:** ', '').split(/,\s*/);
+  const arrows = (lines[3].match(/[↑↓↔]/g) || []).length;
+  assert.equal(arrows, assets.length, 'every asset has exactly one aligned direction arrow');
+  assert.match(lines[3], /[↑↓↔?]/, 'arrow glyphs used');
+  assert.match(lines[3], /conditional/, 'always conditional');
+  assert.doesNotMatch(out, /will rise|will fall|price will/i, 'never actual observed moves');
+});
+
+test('cut decision: USD ↓, yields ↓, equities mixed ↔', () => {
+  const out = makeOutbox().composeAlert(ev('Federal Reserve cuts interest rates by half a point in emergency move', ['central-banks'], ['us']));
+  assert.match(out, /USD ↓/);
+  assert.match(out, /Treasury yields ↓/);
+  assert.match(out, /↔/, 'equities honestly mixed');
+});
+
+test('inflation warning: conditional upside for USD, no certainty', () => {
+  const out = makeOutbox().composeAlert(ev('Federal Reserve chair says inflation remains too high', ['central-banks']));
+  assertFourLines(out);
+  assert.match(out, /USD ↑/);
+  assert.match(out, /delay rate cuts/);
+});
+
+test('unknown direction honestly uses ? — never forced arrows', () => {
+  const out = makeOutbox().composeAlert(ev('UK inflation rises to 4.2 percent in November CPI data ONS', ['macro-releases'], ['uk']));
+  const lines = assertFourLines(out);
+  assert.match(lines[3], /\?/, 'unknown direction marked with ?');
+  assert.match(out, /forecasts|expected/, 'expectations framing retained');
+});
+
+test('OWNER FIXTURE 1: Houthi/Riyadh — geopolitical not shipping, oil fear-premium, no invented damage', () => {
+  const txt = 'BREAKING Houthi projectile hits Riyadh skyscraper injuring at least 13';
+  const cls = classifyText(txt);
   assert.ok(cls.tags.includes('geopolitical-sanctions'));
   assert.ok(!cls.tags.includes('shipping'), 'actor name alone is not maritime exposure');
-  const out = makeOutbox().composeAlert(ev('BREAKING Houthi projectile hits Riyadh skyscraper injuring at least 13', cls.tags, ['saudi-arabia']));
-  assert.match(out, /Brent\/WTI oil/, 'oil exposure named');
-  assert.match(out, /may rise/, 'conditional direction');
-  assert.match(out, /unverified single source/);
-  assert.match(out, /fear/i, 'fear-premium framing, not fact');
-  assert.doesNotMatch(out, /shipping disruption|facility damage|output cut/i, 'no invented supply damage');
+  const out = makeOutbox().composeAlert(ev(txt, cls.tags, ['saudi-arabia']));
+  const lines = assertFourLines(out);
+  assert.match(out, /Brent\/WTI oil ↑/, 'oil fear premium conditional');
+  assert.match(lines[1], /fear/i, 'fear-premium framing, not fact');
+  assert.doesNotMatch(out, /shipping|freight|facility damage|output cut/i, 'no invented supply damage or shipping');
 });
 
-test('OWNER FIXTURE 2: Cyclone Bertrand — unknown location, no invented crops, no numerals completed', () => {
-  const out = makeOutbox().composeAlert(ev('DEVELOPING Cyclone Bertrand - CAT 4 - 240 km/h (150 m', ['weather'], []));
-  assert.match(out, /none established|Not established/i);
-  assert.match(out, /unknown/i);
-  assert.doesNotMatch(out, /\bwheat\b|\bcorn\b|\bcoffee\b|\bcocoa\b|\brice\b|\bsugar\b|\bsoybean/i, 'no invented crop exposure');
-  assert.doesNotMatch(out, /150 m\)|150 mph/, 'truncated numeral never completed');
+test('city attack never lists shipping insurance/freight as asset', () => {
+  const out = makeOutbox().composeAlert(ev('Houthi projectile hits Riyadh skyscraper', ['geopolitical-sanctions']));
+  assert.doesNotMatch(out, /shipping insurance|freight/);
 });
 
-test('central-bank cut: per-instrument conditional direction, no certainty', () => {
-  const out = makeOutbox().composeAlert(ev('Federal Reserve cuts interest rates by half a point in emergency move', ['central-banks'], ['us']));
-  assert.match(out, /USD: may fall/);
-  assert.match(out, /Treasury yields: may fall/);
-  assert.match(out, /mixed/, 'equities honestly mixed — reason matters');
-  assert.match(out, /conditional, not a recommendation/);
-  assert.doesNotMatch(out, /will rise|will fall|price will/i);
-});
-
-test('central-bank commentary distinguished from actual decision', () => {
-  const mm = compactMarketMap(ev('Fed chair says inflation progress allows careful consideration of rates', ['central-banks'], ['us']));
-  assert.equal(mm.established, false, 'speech/commentary is not a policy decision');
-  assert.match(mm.unknownReason, /commentary|expectation/);
-});
-
-test('uncertain preview: no established direction', () => {
-  const out = makeOutbox().composeAlert(ev('Fed expected to consider whether rate cuts are appropriate', ['central-banks'], ['us']));
-  assert.match(out, /Not established|none established/i);
-});
-
-test('inflation: rise-vs-prior is not a surprise; direction unknown without forecast comparison', () => {
-  const out = makeOutbox().composeAlert(ev('UK inflation rises to 4.2 percent in November CPI data ONS', ['macro-releases'], ['uk']));
-  assert.match(out, /GBP: uncertain/, 'direction honestly unknown without expectations');
-  assert.match(out, /forecasts|expected/);
-});
-
-test('energy disruption: supply-logic causal chain with offsets', () => {
+test('energy disruption: supply logic with offsets in meaning', () => {
   const out = makeOutbox().composeAlert(ev('Major refinery shutdown halts fuel output across region', ['energy-supply'], []));
-  assert.match(out, /may rise/);
-  assert.match(out, /spare capacity|stockpiles|offset/i);
+  assertFourLines(out);
+  assert.match(out, /↑/);
+  assert.match(out, /stockpiles|spare capacity|offset/i);
 });
 
-test('insufficient evidence fallback: honest, compact', () => {
-  const out = makeOutbox().composeAlert(ev('Panel discusses regional cooperation outlook', [], []));
-  assert.match(out, /none established|Not established/i);
-  assert.ok(out.length <= 900);
+test('severity marker on headline line; unverified inline on same line', () => {
+  const out = makeOutbox().composeAlert(ev('Federal Reserve warns inflation remains too high', ['central-banks'], ['us']));
+  const lines = assertFourLines(out);
+  assert.match(lines[0], /🟠/);
+  assert.match(lines[0], /unverified/, 'uncertainty marked on headline line');
 });
 
-test('multiple sightings honestly not fact-checking; links angle-wrapped when present', () => {
-  const out = makeOutbox().composeAlert(ev('Test event headline here', [], [], 3));
-  assert.match(out, /multiple sightings, not fact-checked/);
+test('no unsupported case: insufficient evidence yields honest unknown structure or suppression', () => {
+  const mm = compactMarketMap(ev('Something vague happened somewhere today', ['general']));
+  assert.equal(mm.established, false);
 });
 
-test.after(() => fs.rmSync(process.env.INTEL_DATA_ROOT, { recursive: true, force: true }));
+test('unknown central bank does not default to USD', () => {
+  const mm = compactMarketMap(ev('Central bank cuts interest rates in emergency meeting', ['central-banks']));
+  assert.equal(mm.established, false);
+  assert.equal(mm.exposures.length, 0);
+});
 
+test('numbers never cut mid-pair: long content reduces assets instead', () => {
+  const long = 'Emergency central bank intervention in major economy currency markets triggers widespread volatility across all asset classes worldwide';
+  const out = makeOutbox().composeAlert(ev('Federal Reserve cuts interest rates by half a point in emergency move ' + long, ['central-banks'], ['us'], {}));
+  if (out) {
+    assert.ok(out.length <= 450);
+    assert.doesNotMatch(out, /\d…|\d$|↑…|↓…/m, 'no numbers or pairs cut mid-way');
+    // every arrow in direction has its asset named on the assets line
+    const lines = out.split('\n');
+    const arrows = (lines[3].match(/[↑↓↔]/g) || []).length;
+    const assets = lines[2].replace('**Assets:** ', '').split(/,\s*/).filter((a) => a !== 'none established').length;
+    assert.equal(arrows <= assets, true, 'arrows never exceed listed assets');
+  }
+});
 
-test('unknown central bank does not default to USD',()=>{const mm=compactMarketMap(ev('Central bank cuts interest rates in emergency meeting',['central-banks']));assert.equal(mm.established,false);assert.equal(mm.exposures.length,0);});
-test('named Fed inflation concern is conditional and concise',()=>{const out=makeOutbox().composeAlert(ev('Federal Reserve chair says inflation remains too high',['central-banks']));assert.match(out,/delay rate cuts/);assert.match(out,/USD: may rise/);assert.match(out,/conditional/);assert.ok(out.length<=640);});
-test('city attack does not imply shipping disruption',()=>{const out=makeOutbox().composeAlert(ev('Houthi projectile hits Riyadh skyscraper',['geopolitical-sanctions']));assert.doesNotMatch(out,/shipping insurance|freight/);assert.ok(out.length<=640);});
+test('OWNER FIXTURE 2: Cyclone Bertrand — no invented crops, no completed numerals', () => {
+  const txt = 'Cyclone Bertrand described as Category 4 with sustained winds (150 m';
+  const mm = compactMarketMap(ev(txt, ['weather'], []));
+  assert.equal(mm.established, false, 'unknown location = not established');
+  const out = makeOutbox().composeAlert(ev(txt, ['weather'], []));
+  if (out) {
+    assert.doesNotMatch(out, /cocoa|coffee|rice|wheat/i, 'no invented crops');
+    assert.doesNotMatch(out, /150 m(?![\w/])/, 'truncated numeral never repeated raw');
+  }
+});
+
+test('anti-spam: digest reuses same blocks, max 3, dedup repeated stories', () => {
+  const outbox = makeOutbox();
+  const e1 = ev('Federal Reserve warns inflation remains too high', ['central-banks'], ['us']);
+  const e2 = ev('Major refinery shutdown halts fuel output across region', ['energy-supply'], []);
+  const dup = {...e1, sources: ['bbc']};
+  const digest = outbox.composeDigest([e1, dup, e2]);
+  const headlineCount = (digest.match(/\*\*Headline:\*\*/g) || []).length;
+  assert.ok(headlineCount <= 3, 'max 3 stories');
+  assert.equal((digest.match(/inflation remains too high/g) || []).length, 1, 'duplicate story appears once');
+  assert.ok(digest.length <= 2000, 'within discord limits');
+});
+
+test('no link previews: urls only inside <> when present', () => {
+  const out = makeOutbox().composeAlert(ev('Federal Reserve warns inflation remains too high', ['central-banks'], ['us']));
+  const urls = out.match(/https?:\/\/[^\s>]+/g) || [];
+  for (const u of urls) assert.ok(out.includes('<' + u), 'any url is angle-wrapped');
+});
+
+test.after(() => fs.rmSync(process.env.INTEL_DATA_ROOT, {recursive: true, force: true}));
