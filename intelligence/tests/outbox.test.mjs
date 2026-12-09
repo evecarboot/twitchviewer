@@ -217,3 +217,19 @@ test('invalid webhook shape dies at send time, never reaches transport', async (
   assert.equal(transportCalled, false, 'transport never invoked for invalid URL');
   assert.equal(store.db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE status = 'dead'").get().n, 1);
 });
+
+
+test('Discord delivery wraps links once and suppresses embeds', async () => {
+  const { store, outbox } = makeStack(cfg => {
+    cfg.discord.deliveryEnabled = true;
+    cfg.discord.webhookConfigured = true;
+  });
+  outbox.enqueue('alert', 'high', null, 'Sources: https://example.com/release\n<https://example.org/verified>\nSee https://example.net/data.');
+  const calls = [];
+  await outbox.process({ transport: async (url, body) => { calls.push(body); return { ok: true, status: 204 }; } });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].content, 'Sources: <https://example.com/release>\n<https://example.org/verified>\nSee <https://example.net/data>.');
+  assert.equal(calls[0].flags, 4);
+  assert.deepEqual(calls[0].allowed_mentions, { parse: [] });
+  store.close();
+});

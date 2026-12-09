@@ -179,7 +179,7 @@ export class Outbox {
     try {
       // allowed_mentions parse-empty: alerts never ping users/roles/everyone
       // even if OCR text happens to contain @-like tokens.
-      const res = await doSend(webhook, { content: item.payload.content.slice(0, 1990), allowed_mentions: { parse: [] } });
+      const res = await doSend(webhook, { content: discordNoPreview(item.payload.content), allowed_mentions: { parse: [] }, flags: 4 });
       if (res.ok) {
         this.store.updateOutbox(item.id, { status: 'sent', sentAt: new Date().toISOString(), attempts: item.attempts + 1 });
         this.stats.sent++;
@@ -215,6 +215,19 @@ export class Outbox {
 }
 
 // Strict Discord webhook shape: https only, discord host, /api/webhooks/ path.
+export function discordNoPreview(content) {
+  const wrapped = String(content ?? '').replace(/<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<>]+/gi, value => {
+    if (value.startsWith('<')) return value;
+    const url = value.replace(/[.,;!?]+$/, '');
+    return '<' + url + '>' + value.slice(url.length);
+  });
+  if (wrapped.length <= 1990) return wrapped;
+  let end = wrapped.slice(0, 1989);
+  const open = end.lastIndexOf('<');
+  if (open > end.lastIndexOf('>') && /^<https?:\/\//i.test(end.slice(open))) end = end.slice(0, open);
+  return end.trimEnd() + '…';
+}
+
 export function validWebhookUrl(url) {
   try {
     const u = new URL(url);
