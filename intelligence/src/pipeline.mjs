@@ -110,6 +110,7 @@ export class Pipeline {
         const score = scoreEvent({
           urgencyInfo, relevanceInfo, classification, confirmationCount, sources,
           ocrConfidence, sourceReliability: this.cfg.sourceReliability, llmStatus: ev.llmStatus,
+          headline: newHeadline,
         });
         this.store.updateEvent(ev.id, {
           updatedAt: now, canonicalHeadline: newHeadline, sources,
@@ -141,6 +142,7 @@ export class Pipeline {
         const score = scoreEvent({
           urgencyInfo, relevanceInfo, classification, confirmationCount, sources,
           ocrConfidence, sourceReliability: this.cfg.sourceReliability, llmStatus: ev.llmStatus,
+          headline: ev.canonicalHeadline,
         });
         const tierBefore = ev.tier;
         this.store.updateEvent(ev.id, {
@@ -173,13 +175,15 @@ export class Pipeline {
   async buildEvent({ channel, ocrText, classification, urgencyInfo, relevanceInfo, horizonInfo, ocrConfidence, now, correctionOf = null }) {
     const sources = [channel];
     const confirmationCount = 1;
+    // canonical headline: first line-ish fragment, trimmed — the raw sanitized
+    // OCR capped honestly; LLM may later refine it (marked in llm_status).
+    // Computed before scoring because evidence specificity depends on it.
+    const canonicalHeadline = headlineFrom(ocrText);
     const score = scoreEvent({
       urgencyInfo, relevanceInfo, classification, confirmationCount, sources,
       ocrConfidence, sourceReliability: this.cfg.sourceReliability, llmStatus: 'none',
+      headline: canonicalHeadline,
     });
-    // canonical headline: first line-ish fragment, trimmed — the raw sanitized
-    // OCR capped honestly; LLM may later refine it (marked in llm_status)
-    const canonicalHeadline = headlineFrom(ocrText);
     return {
       createdAt: now, updatedAt: now,
       canonicalHeadline,

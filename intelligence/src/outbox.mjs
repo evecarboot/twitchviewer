@@ -169,9 +169,17 @@ export class Outbox {
       this.store.updateOutbox(item.id, { status: 'failed', lastError: 'webhook-secret-missing', attempts: item.attempts + 1 });
       return { ok: false, error: 'webhook-secret-missing' };
     }
+    // strict webhook validation at send time: https, discord host, webhook path.
+    // Never send to an arbitrary URL even if the secret store were tampered with.
+    if (!validWebhookUrl(webhook)) {
+      this.store.updateOutbox(item.id, { status: 'dead', lastError: 'webhook-url-invalid', attempts: item.attempts + 1 });
+      return { ok: false, error: 'webhook-url-invalid' };
+    }
     const doSend = transport || defaultTransport;
     try {
-      const res = await doSend(webhook, { content: item.payload.content.slice(0, 1990) });
+      // allowed_mentions parse-empty: alerts never ping users/roles/everyone
+      // even if OCR text happens to contain @-like tokens.
+      const res = await doSend(webhook, { content: item.payload.content.slice(0, 1990), allowed_mentions: { parse: [] } });
       if (res.ok) {
         this.store.updateOutbox(item.id, { status: 'sent', sentAt: new Date().toISOString(), attempts: item.attempts + 1 });
         this.stats.sent++;
@@ -206,12 +214,25 @@ export class Outbox {
   }
 }
 
+// Strict Discord webhook shape: https only, discord host, /api/webhooks/ path.
+export function validWebhookUrl(url) {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'https:') return false;
+    if (!/^(canary\.|ptb\.)?(discord|discordapp)\.com$/.test(u.hostname)) return false;
+    if (!/^\/api\/webhooks\/\d+\/[\w-]+/.test(u.pathname)) return false;
+    return true;
+  } catch { return false; }
+}
+
 // Default HTTPS transport — used only when delivery is genuinely enabled.
+// redirect:'error' — a webhook must never be silently redirected elsewhere.
 async function defaultTransport(webhookUrl, body) {
   const res = await fetch(webhookUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    redirect: 'error',
     signal: AbortSignal.timeout(15000),
   });
   let retryAfterMs = null;

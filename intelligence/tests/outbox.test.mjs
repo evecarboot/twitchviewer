@@ -182,3 +182,38 @@ test('msUntilLondonTime targets 05:00 London wall-clock regardless of DST', () =
 after(() => {
   try { fs.rmSync(process.env.INTEL_DATA_ROOT, { recursive: true, force: true }); } catch {}
 });
+
+test('webhook URL validation: discord-only, https-only, webhook path', async () => {
+  const { validWebhookUrl } = await import('../src/outbox.mjs');
+  assert.equal(validWebhookUrl('https://discord.com/api/webhooks/123456/abc-def'), true);
+  assert.equal(validWebhookUrl('https://canary.discord.com/api/webhooks/123456/abc'), true);
+  assert.equal(validWebhookUrl('http://discord.com/api/webhooks/123/abc'), false, 'no http');
+  assert.equal(validWebhookUrl('https://evil.example.com/api/webhooks/123/abc'), false, 'no foreign host');
+  assert.equal(validWebhookUrl('https://discord.com/other/path'), false, 'no non-webhook path');
+  assert.equal(validWebhookUrl('https://discord.com.evil.com/api/webhooks/1/x'), false, 'no suffix spoof');
+  assert.equal(validWebhookUrl('not a url'), false);
+});
+
+test('outbound payload always disables mentions', async () => {
+  const { outbox } = makeStack((cfg) => {
+    cfg.discord.deliveryEnabled = true;
+    cfg.discord.webhookConfigured = true;
+  });
+  outbox.enqueue('alert', 'high', null, 'test @everyone payload');
+  const calls = [];
+  await outbox.process({ transport: async (url, body) => { calls.push(body); return { ok: true, status: 204 }; } });
+  assert.deepEqual(calls[0].allowed_mentions, { parse: [] });
+});
+
+test('invalid webhook shape dies at send time, never reaches transport', async () => {
+  const { store, outbox } = makeStack((cfg) => {
+    cfg.discord.deliveryEnabled = true;
+    cfg.discord.webhookConfigured = true;
+  });
+  outbox.secrets.decryptWebhook = async () => 'https://evil.example.com/hook';
+  outbox.enqueue('alert', 'high', null, 'test');
+  let transportCalled = false;
+  await outbox.process({ transport: async () => { transportCalled = true; return { ok: true, status: 204 }; } });
+  assert.equal(transportCalled, false, 'transport never invoked for invalid URL');
+  assert.equal(store.db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE status = 'dead'").get().n, 1);
+});
