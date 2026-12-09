@@ -1,11 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {paths} from './paths.mjs';
+// Fixed allowlist — every URL probed live on 2026-12-09: 200 + parseable content.
+// kind 'official'    : may substantiate release-matching context lines
+// kind 'disaster'    : GDACS storm/disaster entries — may verify named-storm existence/location
+// kind 'broadcaster' : corroboration context ONLY — never independent confirmation
+//                      (same-wire-copy risk; per owner rules they cannot confirm an event)
 export const SOURCES=Object.freeze([
- {id:'fed',name:'Federal Reserve',url:'https://www.federalreserve.gov/feeds/press_monetary.xml',host:'www.federalreserve.gov'},
- {id:'ecb',name:'European Central Bank',url:'https://www.ecb.europa.eu/rss/press.html',host:'www.ecb.europa.eu'},
- {id:'bls',name:'US Bureau of Labor Statistics',url:'https://www.bls.gov/feed/bls_latest.rss',host:'www.bls.gov'},
- {id:'nws',name:'US National Weather Service',url:'https://api.weather.gov/alerts/active?status=actual&severity=Extreme',host:'api.weather.gov',json:true}
+ {id:'fed',name:'Federal Reserve',kind:'official',url:'https://www.federalreserve.gov/feeds/press_monetary.xml',host:'www.federalreserve.gov'},
+ {id:'ecb',name:'European Central Bank',kind:'official',url:'https://www.ecb.europa.eu/rss/press.html',host:'www.ecb.europa.eu'},
+ {id:'bls',name:'US Bureau of Labor Statistics',kind:'official',url:'https://www.bls.gov/feed/bls_latest.rss',host:'www.bls.gov'},
+ {id:'nws',name:'US National Weather Service',kind:'official',url:'https://api.weather.gov/alerts/active?status=actual&severity=Extreme',host:'api.weather.gov',json:true},
+ {id:'gdacs',name:'GDACS (UN/EU disaster coordination)',kind:'disaster',url:'https://www.gdacs.org/xml/rss.xml',host:'www.gdacs.org'},
+ {id:'bbc-business',name:'BBC News Business',kind:'broadcaster',url:'https://feeds.bbci.co.uk/news/business/rss.xml',host:'feeds.bbci.co.uk'},
+ {id:'dw-business',name:'DW Business',kind:'broadcaster',url:'https://rss.dw.com/rdf/rss-en-bus',host:'rss.dw.com'},
+ {id:'aljazeera',name:'Al Jazeera',kind:'broadcaster',url:'https://www.aljazeera.com/xml/rss/all.xml',host:'www.aljazeera.com'}
 ]);
 const cacheFile=()=>path.join(paths.root,'official-sources.json');
 const clean=(s)=>String(s||'').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1').replace(/<[^>]*>/g,' ').replace(/&(?:amp|lt|gt|quot|apos|#39);/g,x=>({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&apos;':"'",'&#39;':"'"})[x]).replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,400);
@@ -44,14 +53,14 @@ const stop=new Set('the and for from with that this will says said news rate rat
 const tokens=s=>new Set(String(s).toLowerCase().match(/[a-z]{3,}/g)?.filter(w=>!stop.has(w))||[]);
 export function relatedOfficialRelease(headline,cache=readSourceCache(),now=Date.now()){
  const h=String(headline||'').toLowerCase();const a=tokens(h);if(a.size<5)return null;
- const eligible=s=>s==='fed'?/\b(fed|federal reserve|fomc)\b/.test(h):s==='ecb'?/\b(ecb|european central bank|lagarde)\b/.test(h):s==='bls'?/\b(us|u\.s\.|united states|bls|nonfarm)\b/.test(h):s==='nws'?/\b(nws|national weather service)\b/.test(h):false;
+ const eligible=s=>{const src=(cache?.sources||[]).find(x=>x.id===s);if(src?.kind==='broadcaster')return false;if(s==='gdacs')return /\b(cyclone|hurricane|typhoon|storm|earthquake|flood|volcano|tsunami)\b/i.test(h);return s==='fed'?/\b(fed|federal reserve|fomc)\b/.test(h):s==='ecb'?/\b(ecb|european central bank|lagarde)\b/.test(h):s==='bls'?/\b(us|u\.s\.|united states|bls|nonfarm)\b/.test(h):s==='nws'?/\b(nws|national weather service)\b/.test(h):false;};
  let best=null,bestOverlap=0;
  for(const s of cache?.sources||[]){
   const age=now-Date.parse(s.successAt);if(!s.ok||!eligible(s.id)||!Number.isFinite(age)||age<0||age>15*60000)continue;
   for(const x of s.items||[]){
    const p=Date.parse(x.publishedAt);if(!Number.isFinite(p)||p>now||now-p>24*3600000)continue;
-   const b=tokens(x.title);const overlap=[...b].filter(w=>a.has(w)).length;
-   if(overlap>=5&&overlap/Math.max(a.size,b.size)>=0.65&&overlap>bestOverlap){best=x;bestOverlap=overlap}
+   const b=tokens(x.title);let overlap=[...b].filter(w=>a.has(w)).length;let ratio=overlap/Math.max(a.size,b.size);if(s.id==='gdacs'){const stormRe=/\b(?:cyclone|hurricane|typhoon)\s+([a-z]{3,})/i;const hs=String(headline).match(stormRe);if(hs){const nm=hs[1].toLowerCase();if(x.title.toLowerCase().includes(nm)){overlap=Math.max(overlap,5);ratio=Math.max(ratio,0.7)}}}
+   if(overlap>=5&&ratio>=0.65&&overlap>bestOverlap){best=x;bestOverlap=overlap}
   }
  }
  return best;

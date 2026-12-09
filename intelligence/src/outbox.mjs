@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import {relatedOfficialRelease, publicSourceStatus} from './public-sources.mjs';
 import {analyzeCase, explainTerms, verificationLabel, compactMarketMap} from './explain.mjs';
+import {calendarNote} from './calendar.mjs';
 import path from 'node:path';
 import { utcNow, londonNow } from './clock.mjs';
 import { redactSecret } from './util.mjs';
@@ -61,6 +62,12 @@ export class Outbox {
     const obsTime = ev.lastSeenAt || ev.updatedAt || ev.createdAt;
     let footer = `📺 ${(ev.sources || []).join(', ') || 'unknown'} · observed ${obsTime ? obsTime.slice(0, 16) + 'Z' : 'unknown'} · ${verifShort}`;
     if (related) footer += ` · ${related.name} <${related.url}> published ${related.publishedAt.slice(0, 16)}Z`;
+    // economic-release calendar context: only when the event is macro/central-bank
+    // relevant, and only when it fits the compact budget without truncation.
+    const macroRelevant = (ev.taxonomy || []).some((t) => /central-bank|macro-release|inflation/.test(t));
+    const calNote = macroRelevant ? calendarNote() : null;
+    const bodySoFar = lines.join('\n');
+    if (calNote && (bodySoFar + '\n' + calNote + '\n' + footer).length <= 880) lines.push(calNote);
     lines.push(footer);
     return lines.join('\n');
   }
