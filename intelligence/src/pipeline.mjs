@@ -184,6 +184,11 @@ export class Pipeline {
       ocrConfidence, sourceReliability: this.cfg.sourceReliability, llmStatus: 'none',
       headline: canonicalHeadline,
     });
+    // time-horizon framing reaches alerts via scoreMeta (was computed but never stored)
+    if (horizonInfo?.horizon) {
+      score.meta.horizon = horizonInfo.horizon;
+      score.meta.horizonBasis = horizonInfo.basis;
+    }
     return {
       createdAt: now, updatedAt: now,
       canonicalHeadline,

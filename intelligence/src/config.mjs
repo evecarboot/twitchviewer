@@ -52,6 +52,7 @@ export const DEFAULT_CONFIG = {
     maxTokens: 220,
     timeoutMs: 90000,
     maxInvocationsPerHour: 30,
+    maxQueueDepth: 1,           // fire-and-forget: at most one pending extraction; without this the bound never engaged
   },
 
   store: {
