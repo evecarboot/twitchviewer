@@ -189,6 +189,12 @@ export function compactMarketMap(ev) {
     const cut = /\b(emergency (?:interest )?rate cut|cuts? (?:its |the |interest |policy |benchmark )*rates?|rate cut|lowers? (?:its |the |interest |policy |benchmark )*rates?)\b/.test(h);
     const hike = /\b(emergency (?:interest )?rate hike|rate hike|raises? (?:its |the |interest |policy |benchmark )*rates?|hikes? (?:its |the |interest |policy |benchmark )*rates?)\b/.test(h);
     const uncertain = /\b(expected|expects|forecast|could|may|might|whether|weighs|considers|calls for|urges|rumou?r|pressure|preview|no rate cut|not cut|unlikely|says|said|comments|speech|testifies|speaks)\b/.test(h) || h.includes('?');
+    const knownBank=/\b(uk|britain|british|bank of england|boe|eurozone|euro area|ecb|european central bank|us|u\.s\.|united states|federal reserve|fed|fomc)\b/.test(h);
+    if (!knownBank) return none('Central bank not identified; no specific market link');
+    if (/\b(inflation (?:has remained|remains|is|stays) too high|inflation remains elevated|inflation still too high)\b/.test(h) && !cut && !hike) {
+      const e=econOf(h);
+      return {established:true,causal:'Persistent inflation could delay rate cuts; only new information relative to expectations may move markets.',exposures:[{instrument:e.currency,direction:'potentially bullish',why:'if expectations shift toward higher rates'},{instrument:e.yields,direction:'potentially bullish',why:'if rate expectations rise'},{instrument:'rate-sensitive shares',direction:'potentially bearish',why:'higher borrowing costs'}]};
+    }
     const e = econOf(h);
     if (cut && !hike && !uncertain) return {
       causal: `A rate cut makes borrowing cheaper, aiming to support spending — but emergency cuts can also signal the bank fears economic stress.`,
@@ -218,7 +224,7 @@ export function compactMarketMap(ev) {
     if (!identified) return none('the economy measured is not identified in the evidence');
     const e = econOf(h);
     return {
-      causal: `Inflation shapes ${e.bank} rate decisions. What moves markets is the reading versus what investors expected — not simply whether inflation rose or fell versus last month.`,
+      causal: `Inflation shapes ${e.bank} rates. The surprise versus forecasts drives markets; that comparison is unknown.`,
       established: true,
       exposures: [
         { instrument: e.currency, direction: 'unknown', why: 'bullish only if inflation proves higher than expected; actual forecast comparison not in evidence' },
@@ -229,7 +235,7 @@ export function compactMarketMap(ev) {
 
   // geopolitical attack with Gulf/Saudi evidence
   if (tags.includes('geopolitical-sanctions') && /\b(projectile|missile|drone|airstrike|ballistic|attack|strike)\b/.test(h)) {
-    const gulf = /\b(riyadh|saudi|gulf|hormuz|yemen|houthi|uae|qatar|kuwait|iran)\b/.test(h);
+    const gulf = /\b(riyadh|saudi|gulf|hormuz|yemen|uae|qatar|kuwait|iran)\b/.test(h);
     if (!gulf) return none('location not established — cannot connect to specific markets');
     return {
       causal: `Attacks in the Gulf raise fear that regional oil supply could one day be disrupted; fear alone can move prices before any actual supply loss.`,
@@ -247,7 +253,7 @@ export function compactMarketMap(ev) {
     const disruption = /\b(shutdown|shuts|halted|disruption|outage|supply cut|output cut|embargo|blocked|closed)\b/.test(h);
     const recovery = /\b(resumes|resumed|reopens|reopened|restored|increases output|production rises|supply increase)\b/.test(h);
     if (disruption && !recovery) return {
-      causal: 'Less supply available to buy, with demand unchanged, can push energy prices up and raise costs for importers and energy-intensive industries.',
+      causal: 'Less supply available to buy can raise prices if demand holds; stockpiles or spare capacity can offset the impact.',
       established: true,
       exposures: [
         { instrument: 'crude oil / natural gas (as relevant)', direction: 'potentially bullish', why: 'if the disruption materially cuts supply — spare capacity or stockpiles can offset' },

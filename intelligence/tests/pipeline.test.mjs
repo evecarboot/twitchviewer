@@ -138,8 +138,8 @@ test('medium events are covered by digest composition, never individual alerts',
     const digest = outbox.composeDigest([ev]);
     assert.equal(ev.scoreMeta.cleanHeadline, true);
     assert.match(digest, /inflation/);
-    assert.match(digest, /British pound/);
-    assert.match(digest, /higher than investors expected/);
+    assert.match(digest, /GBP/);
+    assert.match(digest, /forecasts|investors expected/);
   }
 });
 

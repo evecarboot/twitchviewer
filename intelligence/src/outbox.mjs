@@ -6,7 +6,6 @@
 import fs from 'node:fs';
 import {relatedOfficialRelease, publicSourceStatus} from './public-sources.mjs';
 import {analyzeCase, explainTerms, verificationLabel, compactMarketMap} from './explain.mjs';
-import {calendarNote} from './calendar.mjs';
 import path from 'node:path';
 import { utcNow, londonNow } from './clock.mjs';
 import { redactSecret } from './util.mjs';
@@ -31,44 +30,40 @@ export class Outbox {
   // 600-800 characters, conditional direction per instrument, no score jargon,
   // no repetitive caveats, uncertainty retained, no live price claims.
   composeAlert(ev) {
-    let related = null;
-    if (this.cfg.publicSources?.enabled) {
-      try { related = relatedOfficialRelease(ev.canonicalHeadline); } catch {}
-    }
+    return this.compactBlock(ev, true);
+  }
+
+  compactBlock(ev, withSeverity = false) {
     const mm = compactMarketMap(ev);
-    const tierTag = ev.tier === 'critical' ? '🔴' : ev.tier === 'high' ? '🟠' : ev.tier === 'medium' ? '🟡' : '⚪';
-    const verifShort = related
-      ? 'matches official publication'
-      : (ev.confirmationCount || 1) >= 2
-        ? `multiple sightings, not fact-checked`
-        : 'unverified single source';
-    const lines = [];
-    lines.push(`${tierTag} **Alert:** ${String(ev.canonicalHeadline || '').slice(0, 160)}`);
-    // why it matters: 1-2 plain-English causal sentences, or honest unknown
-    if (mm.established && mm.causal) {
-      lines.push(`**Why it matters:** ${mm.causal}`);
-    } else {
-      lines.push(`**Why it matters:** Not established yet — ${mm.unknownReason || 'no verified economic connection in the evidence'}.`);
-    }
-    // exposure: specific instruments or honest none
-    if (mm.exposures.length) {
-      lines.push(`**Exposure:** ${mm.exposures.map((x) => x.instrument).join('; ')}`);
-      lines.push(`**Direction:** ${mm.exposures.map((x) => `${x.instrument} ${x.direction} (${x.why})`).join('; ')} — conditional on verification, not a recommendation.`);
-    } else {
-      lines.push(`**Exposure:** none established — no specific instrument honestly linked.`);
-      lines.push(`**Direction:** unknown — ${mm.unknownReason || 'insufficient verified evidence'} — not a recommendation.`);
-    }
-    // provenance footer: observed/published time, verification, source links <>
-    const obsTime = ev.lastSeenAt || ev.updatedAt || ev.createdAt;
-    let footer = `📺 ${(ev.sources || []).join(', ') || 'unknown'} · observed ${obsTime ? obsTime.slice(0, 16) + 'Z' : 'unknown'} · ${verifShort}`;
-    if (related) footer += ` · ${related.name} <${related.url}> published ${related.publishedAt.slice(0, 16)}Z`;
-    // economic-release calendar context: only when the event is macro/central-bank
-    // relevant, and only when it fits the compact budget without truncation.
-    const macroRelevant = (ev.taxonomy || []).some((t) => /central-bank|macro-release|inflation/.test(t));
-    const calNote = macroRelevant ? calendarNote() : null;
-    const bodySoFar = lines.join('\n');
-    if (calNote && (bodySoFar + '\n' + calNote + '\n' + footer).length <= 880) lines.push(calNote);
-    lines.push(footer);
+    const headline = String(ev.canonicalHeadline || '').replace(/[\r\n]+/g,' ').trim();
+    const short = (s,n) => {
+      s=String(s||'').trim();
+      if(s.length<=n)return s;
+      const cut=s.slice(0,n-1);
+      return cut.slice(0, Math.max(cut.lastIndexOf(' '),n-22)).trimEnd()+'…';
+    };
+    const sev = ev.tier==='critical'?'🔴 CRITICAL ':ev.tier==='high'?'🟠 HIGH ':'';
+    const exposure = mm.exposures.filter(x => !/shipping insurance\/freight/.test(x.instrument)).slice(0,3);
+    const dirs = exposure.map(x=>x.direction==='potentially bullish'?'may rise':x.direction==='potentially bearish'?'may fall':x.direction==='mixed'?'mixed':'uncertain');
+    const label = s => s.replace(/^the /i,'').replace('British pound','GBP').replace('US dollar','USD').replace('the euro','EUR').replace('crude oil (Brent/WTI)','Brent/WTI oil');
+    const names=exposure.map(x=>label(x.instrument));
+    const direction=names.map((n,i)=>n+': '+dirs[i]).join('; ');
+    let why=mm.established?mm.causal:(mm.unknownReason||'Economic impact unclear');
+    if(mm.established && /rate (cut|rise)|borrowing|interest rate/i.test(why||'') && dirs.some(d=>d==='may rise'||d==='may fall')) why=why.split(' — ')[0].replace(/[.]$/,'')+'. Direction depends on the surprise.';
+    const source=(ev.sources||[]).slice(0,2).join(', ')||'unknown';
+    const obs=ev.lastSeenAt||ev.updatedAt||ev.createdAt;
+    let related=null;
+    if(this.cfg.publicSources?.enabled){try{related=relatedOfficialRelease(headline)}catch{}}
+    const verif=related?'related official release (not confirmation)':(ev.confirmationCount||1)>1?'multiple sightings, not fact-checked':'unverified single source';
+    const footer='_'+source+(obs?' · '+obs.slice(11,16)+' UTC':'')+' · '+verif+' · conditional, not a recommendation_';
+    const lines=[
+      (withSeverity?sev:'')+'**Alert:** '+short(headline,125),
+      '**Why it matters:** '+short(why,165),
+      '**Exposure:** '+(names.length?short(names.join(', '),115):'None established'),
+      '**Direction:** '+(names.length?short(direction,155):'Unknown'),
+      footer
+    ];
+    if(related?.url && lines.join('\n').length+related.url.length+4<=640) lines.push('<'+related.url+'>');
     return lines.join('\n');
   }
 
@@ -90,38 +85,21 @@ export class Outbox {
   }
 
   composeReadableSummary(events, heading, windowLabel) {
-    const header = '**' + heading + '**\n' + londonNow() + '\n' + windowLabel;
-    const footer = '\n\n_Broadcast reports are unverified. Market effects are conditional; no live prices connected. not investment advice._';
-    const seen = new Set();
-    const candidates = [];
-    for (const ev of events) {
-      if (ev.scoreMeta?.cleanHeadline !== true || ev.status === 'corrected' || ev.tier === 'low') continue;
-      const headline = String(ev.canonicalHeadline || '').trim();
-      if (headline.length < 18 || headline.length > 220 || /[|~^\[\]{}]/.test(headline)) continue;
-      const key = headline.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-      if (seen.has(key)) continue;
-      const c = analyzeCase(ev);
-      if ((c.noMarketEstablished || !c.marketLines.length) && ev.tier === 'medium') continue;
-      seen.add(key);
-      candidates.push({ev, headline, c});
+    const header='**'+heading+'** · '+londonNow();
+    const seen=new Set(), blocks=[];
+    const candidates=events.filter(ev=>ev.scoreMeta?.cleanHeadline===true&&ev.status!=='corrected'&&ev.tier!=='low').sort((a,b)=>(TIER_RANK[b.tier]||0)-(TIER_RANK[a.tier]||0)||(b.relevance||0)-(a.relevance||0));
+    for(const ev of candidates){
+      if(blocks.length>=Math.min(3,this.cfg.discord.digestMaxItems||3))break;
+      const h=String(ev.canonicalHeadline||'').trim();
+      if(h.length<18||h.length>220||/[|~^\[\]{}]/.test(h))continue;
+      const key=h.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+      const mm=compactMarketMap(ev);
+      if(seen.has(key)||!mm.established||!mm.exposures.length)continue;
+      const block=this.compactBlock(ev);
+      if((header+'\n\n'+[...blocks,block].join('\n\n')).length>1850)continue;
+      seen.add(key);blocks.push(block);
     }
-    candidates.sort((a,b) => (TIER_RANK[b.ev.tier] || 0) - (TIER_RANK[a.ev.tier] || 0) || (b.ev.relevance || 0) - (a.ev.relevance || 0));
-    const blocks = [];
-    const limit = Math.min(3, this.cfg.discord.digestMaxItems || 3);
-    for (const {ev, headline, c} of candidates) {
-      if (blocks.length >= limit) break;
-      const source = (ev.sources || []).join(', ') || 'source unknown';
-      const observed = ev.lastSeenAt || ev.updatedAt || ev.createdAt;
-      const verification = (ev.confirmationCount || 1) > 1 ? 'multiple sightings, unverified' : 'single-source, unverified';
-      const explanation = c.noMarketEstablished || !c.marketLines.length ? 'No specific market impact established yet. Missing: ' + (c.missing.join('; ') || 'verified economic exposure') + '.' : c.marketLines.slice(0, 3).join(' ');
-      const next = c.confirmLines[0] || 'Further reliable reporting.';
-      const block = '**' + (blocks.length + 1) + '. ' + headline + '**\nSource: ' + source + ' (' + verification + ')' + (observed ? ', ' + observed.slice(0,16) + 'Z' : '') + '\nWhy it matters: ' + explanation + '\nWatch next: ' + next;
-      if ((header + '\n\n' + [...blocks,block].join('\n\n') + footer).length > 1800) continue;
-      blocks.push(block);
-    }
-    const body = blocks.length ? blocks.join('\n\n') : 'No qualifying events with readable evidence and a useful market connection. This does not mean markets are quiet; reports may have been excluded for insufficient evidence.';
-    const omitted = events.length - blocks.length;
-    return header + '\n\n' + body + (omitted > 0 ? '\n\n' + omitted + ' other observations omitted (unclear, repetitive, insufficient economic relevance or space limit).' : '') + footer;
+    return header+'\n\n'+(blocks.length?blocks.join('\n\n'):'No qualifying events with a clear market connection.')+'\n\n_Conditional analysis; not investment advice._';
   }
 
   // Queue an item. Tier policy per milestone: high/critical -> immediate;

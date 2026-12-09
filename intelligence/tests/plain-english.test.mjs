@@ -41,8 +41,8 @@ test('OWNER FIXTURE 1: Houthi/Riyadh — geopolitical not shipping, conditional 
   assert.ok(cls.tags.includes('geopolitical-sanctions'));
   assert.ok(!cls.tags.includes('shipping'), 'actor name alone is not maritime exposure');
   const out = makeOutbox().composeAlert(ev('BREAKING Houthi projectile hits Riyadh skyscraper injuring at least 13', cls.tags, ['saudi-arabia']));
-  assert.match(out, /crude oil/, 'oil exposure named');
-  assert.match(out, /potentially bullish/, 'conditional direction');
+  assert.match(out, /Brent\/WTI oil/, 'oil exposure named');
+  assert.match(out, /may rise/, 'conditional direction');
   assert.match(out, /unverified single source/);
   assert.match(out, /fear/i, 'fear-premium framing, not fact');
   assert.doesNotMatch(out, /shipping disruption|facility damage|output cut/i, 'no invented supply damage');
@@ -58,10 +58,10 @@ test('OWNER FIXTURE 2: Cyclone Bertrand — unknown location, no invented crops,
 
 test('central-bank cut: per-instrument conditional direction, no certainty', () => {
   const out = makeOutbox().composeAlert(ev('Federal Reserve cuts interest rates by half a point in emergency move', ['central-banks'], ['us']));
-  assert.match(out, /US dollar potentially bearish/);
-  assert.match(out, /Treasury yields potentially bearish/);
+  assert.match(out, /USD: may fall/);
+  assert.match(out, /Treasury yields: may fall/);
   assert.match(out, /mixed/, 'equities honestly mixed — reason matters');
-  assert.match(out, /conditional on verification/);
+  assert.match(out, /conditional, not a recommendation/);
   assert.doesNotMatch(out, /will rise|will fall|price will/i);
 });
 
@@ -78,13 +78,13 @@ test('uncertain preview: no established direction', () => {
 
 test('inflation: rise-vs-prior is not a surprise; direction unknown without forecast comparison', () => {
   const out = makeOutbox().composeAlert(ev('UK inflation rises to 4.2 percent in November CPI data ONS', ['macro-releases'], ['uk']));
-  assert.match(out, /British pound unknown/, 'direction honestly unknown without expectations');
-  assert.match(out, /versus what investors expected|expected/);
+  assert.match(out, /GBP: uncertain/, 'direction honestly unknown without expectations');
+  assert.match(out, /forecasts|expected/);
 });
 
 test('energy disruption: supply-logic causal chain with offsets', () => {
   const out = makeOutbox().composeAlert(ev('Major refinery shutdown halts fuel output across region', ['energy-supply'], []));
-  assert.match(out, /potentially bullish/);
+  assert.match(out, /may rise/);
   assert.match(out, /spare capacity|stockpiles|offset/i);
 });
 
@@ -100,3 +100,8 @@ test('multiple sightings honestly not fact-checking; links angle-wrapped when pr
 });
 
 test.after(() => fs.rmSync(process.env.INTEL_DATA_ROOT, { recursive: true, force: true }));
+
+
+test('unknown central bank does not default to USD',()=>{const mm=compactMarketMap(ev('Central bank cuts interest rates in emergency meeting',['central-banks']));assert.equal(mm.established,false);assert.equal(mm.exposures.length,0);});
+test('named Fed inflation concern is conditional and concise',()=>{const out=makeOutbox().composeAlert(ev('Federal Reserve chair says inflation remains too high',['central-banks']));assert.match(out,/delay rate cuts/);assert.match(out,/USD: may rise/);assert.match(out,/conditional/);assert.ok(out.length<=640);});
+test('city attack does not imply shipping disruption',()=>{const out=makeOutbox().composeAlert(ev('Houthi projectile hits Riyadh skyscraper',['geopolitical-sanctions']));assert.doesNotMatch(out,/shipping insurance|freight/);assert.ok(out.length<=640);});

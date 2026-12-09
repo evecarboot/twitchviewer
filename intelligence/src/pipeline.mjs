@@ -8,6 +8,7 @@ import { sha256, normalizeText, sanitizeOcrText, significantTokens } from './uti
 import { classifyText, urgencyOf, relevanceOf, horizonOf } from './classify.mjs';
 import { relateObservation, chooseCanonical, isCorrectionText, independentOf } from './cluster.mjs';
 import { scoreEvent } from './score.mjs';
+import { compactMarketMap } from './explain.mjs';
 import { extractHeadline } from './headline.mjs';
 
 const REPEAT_WINDOW_MS = 6 * 3600 * 1000;   // same-hash suppression window per channel
@@ -241,6 +242,10 @@ export class Pipeline {
   }
 
   enqueueForEvent(ev, kind) {
+    if (ev.scoreMeta?.cleanHeadline === true && !compactMarketMap(ev).established) {
+      this.outbox.stats.suppressedTier++;
+      return { id: null, disposition: 'insufficient-market-evidence' };
+    }
     const content = this.outbox.composeAlert(ev);
     return this.outbox.enqueue(kind, ev.tier, ev.id ?? null, content);
   }
