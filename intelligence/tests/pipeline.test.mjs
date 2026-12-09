@@ -189,7 +189,7 @@ test('no fabricated prices or directions in composed alerts', async () => {
   assert.equal(/price will (rise|fall)/i.test(content), false);
   assert.equal(/guaranteed/i.test(content), false);
   assert.equal(content.includes('not investment advice'), true);
-  assert.equal(content.includes('UNCONFIRMED'), true, 'single-source honestly labeled');
+  assert.equal(content.includes('Unverified single-source'), true, 'single-source honestly labeled');
 });
 
 test('LLM enhancement never fires for low-tier events and degrades honestly when absent', async () => {

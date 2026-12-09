@@ -1,0 +1,148 @@
+// Plain-English educational alert content. The owner is learning how world
+// events connect to markets: every alert explains what happened, where and
+// why that matters economically, the step-by-step causal chain (event ->
+// real-world effect -> conditional price direction + offsets), and what
+// would confirm the story. Reported facts are always separated from
+// conditional analysis and uncertainty. Nothing is invented: no asset
+// exposure, locations, production figures or price directions without
+// supporting evidence in the broadcast text itself.
+
+// Stable, well-established background facts only (no volatile data).
+const BACKGROUND = {
+  saudi: 'Saudi Arabia is one of the world\'s largest crude oil exporters, so security threats there can affect global oil supply expectations',
+  gulf: 'the Gulf region produces a large share of globally traded oil',
+  hormuz: 'the Strait of Hormuz is a narrow shipping channel carrying a large share of the world\'s seaborne oil',
+  brentwti: 'Brent and WTI are the two main global oil price benchmarks (standard reference prices buyers and sellers use)',
+  catscale: 'the category number (1-5) rates a cyclone\'s wind strength only — it is not proof of economic damage, which depends on where it hits and what is there',
+};
+
+// Explain jargon terms found in the headline, in parentheses, plain English.
+export function explainTerms(text) {
+  const t = String(text || '');
+  const out = [];
+  if (/\bcat(?:egory)?\s*[1-5]\b/i.test(t)) out.push('category ratings measure storm wind strength on a 1-5 scale, not economic damage');
+  if (/\bhouthi\b/i.test(t)) out.push('the Houthis are an armed movement controlling much of Yemen, in conflict with a Saudi-led coalition');
+  if (/\bcpi\b/i.test(t)) out.push('CPI (consumer price index) is the main measure of inflation — how fast everyday prices are rising');
+  if (/\bfomc\b/i.test(t)) out.push('the FOMC is the US Federal Reserve committee that sets American interest rates');
+  if (/\bnonfarm\b/i.test(t)) out.push('nonfarm payrolls is the main US monthly jobs report, a key sign of economic strength');
+  if (/\bopec\b/i.test(t)) out.push('OPEC is a group of major oil-exporting countries that coordinates production levels');
+  if (/\byields?\b/i.test(t)) out.push('a bond yield is effectively the interest rate a government or company pays to borrow — yields rise when prices of bonds fall');
+  if (/\bhawkish\b/i.test(t)) out.push('hawkish means leaning toward higher interest rates to fight inflation; dovish means the opposite');
+  if (/\bceasefire\b/i.test(t)) out.push('a ceasefire is an agreed pause in fighting — not necessarily a permanent peace');
+  return out.slice(0, 3);
+}
+
+// Detect what the evidence actually supports. Returns a case descriptor with
+// honest unknowns — this drives which causal chain (if any) may be presented.
+export function analyzeCase(ev) {
+  const h = String(ev.canonicalHeadline || '').toLowerCase();
+  const tags = ev.taxonomy || [];
+  const c = {
+    what: null, whereLines: [], marketLines: [], confirmLines: [],
+    noMarketEstablished: false, missing: [],
+  };
+
+  // --- tropical cyclone / major storm ---
+  if (/\b(cyclone|hurricane|typhoon)\b/.test(h)) {
+    const name = (h.match(/(?:cyclone|hurricane|typhoon)\s+([a-z]+)/) || [])[1];
+    const cat = (h.match(/cat(?:egory)?\s*([1-5])/) || [])[1];
+    c.what = `A tropical cyclone${name ? ' named ' + name.charAt(0).toUpperCase() + name.slice(1) : ''} was reported on screen${cat ? ', described as Category ' + cat : ''}. Category ratings describe wind strength only, not economic damage.`;
+    // location verification: does the headline itself name a place?
+    const places = (ev.regions || []).filter((r) => r !== 'global');
+    if (!places.length) {
+      c.whereLines.push('Where it is and where it may make landfall are unknown from the captured evidence. Without a verified location, no crop, port, facility or production region can be honestly linked to this storm.');
+      c.missing.push('the storm\'s location and path', 'what production, crops or infrastructure lie in that path');
+    } else {
+      c.whereLines.push(`Reported in connection with: ${places.join(', ')} — exact path and exposed production still unverified from broadcast text alone.`);
+      c.missing.push('confirmation of landfall location and what lies in the path');
+    }
+    c.noMarketEstablished = true;
+    c.confirmLines.push('national weather agency or joint typhoon/hurricane centre bulletins for actual position and strength');
+    c.confirmLines.push('landfall location and verified damage reports before any economic conclusion');
+    return c;
+  }
+
+  // --- projectile/missile attack (geopolitical incident) ---
+  if (/\b(projectile|missile|drone|airstrike|ballistic)\b/.test(h) && tags.includes('geopolitical-sanctions')) {
+    const riyadh = /\briyadh\b/.test(h);
+    const saudi = riyadh || /\bsaudi\b/.test(h);
+    const casualties = h.match(/\binjuring\b|\binjured\b|\bkilled\b|\bcasualties\b/);
+    c.what = 'A projectile or missile attack was reported on screen'
+      + (riyadh ? ', with Riyadh — Saudi Arabia\'s capital — named as the location' : '')
+      + (casualties ? ', with injuries or casualties mentioned' : '')
+      + '. This is broadcast text observed on a news channel, not independently verified.';
+    if (saudi) {
+      c.whereLines.push('Why the location matters: ' + BACKGROUND.saudi + '. The report names a city strike, NOT an oil facility — there is no evidence here of damage to energy infrastructure.');
+      c.marketLines.push('Step by step, IF the attack proves real and part of wider escalation: attacks raise fear that Gulf oil supply could one day be disrupted');
+      c.marketLines.push('→ fear of future scarcity can push crude oil prices (Brent and WTI — the two main oil price benchmarks) higher even before any actual supply loss');
+      c.marketLines.push('→ Saudi-linked assets and Gulf-exposed investments could weaken on elevated risk');
+      c.marketLines.push('Offsets: if the attack is isolated or intercepted, if spare oil capacity is ample, or if diplomatic de-escalation follows quickly, prices typically give back the fear premium.');
+    } else {
+      c.whereLines.push('The exact location and target are not fully established by the captured evidence.');
+      c.noMarketEstablished = true;
+      c.missing.push('verified location, target type and whether economic infrastructure is involved');
+    }
+    c.confirmLines.push('official government or coalition statements confirming or denying the strike');
+    c.confirmLines.push('independent verification of any damage — especially whether energy or transport infrastructure is involved');
+    return c;
+  }
+
+  // --- central bank rate decision ---
+  if (tags.includes('central-banks')) {
+    const cut = /\b(emergency (?:interest )?rate cut|cuts? (?:its |the |interest |policy |benchmark )*rates?|rate cut|lowers? (?:its |the |interest |policy |benchmark )*rates?)\b/.test(h);
+    const hike = /\b(emergency (?:interest )?rate hike|rate hike|raises? (?:its |the |interest |policy |benchmark )*rates?|hikes? (?:its |the |interest |policy |benchmark )*rates?)\b/.test(h);
+    const uncertain = /\b(expected|expects|forecast|could|may|might|whether|weighs|considers|calls for|urges|rumou?r|pressure|preview|no rate cut|not cut|unlikely)\b/.test(h) || h.includes('?');
+    if (cut && !hike && !uncertain) {
+      c.what = 'A central bank interest rate cut was reported. A rate cut means borrowing money becomes cheaper — it usually aims to support borrowing, spending and investment.';
+      c.marketLines.push('Step by step, IF the cut is confirmed and larger than expected: cheaper borrowing tends to push down short-term government bond yields (the interest rate the government pays to borrow)');
+      c.marketLines.push('→ the currency can weaken because deposits in it earn less interest');
+      c.marketLines.push('→ company shares can benefit from cheaper financing — BUT if the cut signals the bank fears recession or financial stress, shares (especially banks) can fall instead. Which force wins depends on the reason for the cut.');
+    } else if (hike && !cut && !uncertain) {
+      c.what = 'A central bank interest rate rise was reported. A rate rise makes borrowing more expensive — it usually aims to cool inflation (prices rising too fast).';
+      c.marketLines.push('Step by step, IF confirmed: costlier borrowing tends to push short-term bond yields up and can strengthen the currency because deposits earn more');
+      c.marketLines.push('→ rate-sensitive shares (property, growth companies) often weaken because future profits are valued less highly');
+      c.marketLines.push('Offsets: if the rise was already widely expected, markets may barely move — prices adjust to surprises, not to what was already anticipated.');
+    } else {
+      c.what = 'Central bank policy discussion is on screen, but whether rates will actually move — and in which direction — is not established by this evidence (it may be speculation, preview or commentary).';
+      c.noMarketEstablished = true;
+      c.missing.push('the actual official decision and its size', 'how the decision compares to what markets expected');
+    }
+    c.confirmLines.push('the central bank\'s official statement (see related official publications when matched)');
+    c.confirmLines.push('how the decision compares with prior market expectations — the surprise is what moves prices');
+    return c;
+  }
+
+  // --- energy supply ---
+  if (tags.includes('energy-supply')) {
+    const disruption = /\b(shutdown|shuts|halted|disruption|outage|supply cut|output cut|embargo|blocked|closed)\b/.test(h);
+    const recovery = /\b(resumes|resumed|reopens|reopened|restored|increases output|production rises|supply increase)\b/.test(h);
+    if (disruption && !recovery) {
+      c.what = 'An energy supply disruption was reported. Supply means how much oil or gas is actually being produced and delivered.';
+      c.marketLines.push('Step by step, IF the disruption materially reduces supply: less available to buy, with demand unchanged, can push prices up');
+      c.marketLines.push('→ oil-importing countries and energy-intensive industries face higher costs, which can feed inflation');
+      c.marketLines.push('Offsets: spare production capacity elsewhere, government stockpile releases, or weaker demand can cap the rise.');
+    } else if (recovery && !disruption) {
+      c.what = 'An energy supply recovery was reported — production or deliveries resuming.';
+      c.marketLines.push('Step by step, IF meaningful supply returns: more available to buy can push prices down');
+      c.marketLines.push('Offsets: demand strength, remaining outages elsewhere, or inventory rebuilding can absorb the extra supply.');
+    } else {
+      c.what = 'Energy-market news is on screen, but whether supply is actually rising or falling is not established by this evidence.';
+      c.noMarketEstablished = true;
+      c.missing.push('the direction and size of any actual supply change');
+    }
+    c.confirmLines.push('official producer/company statements and actual output or shipment data');
+    return c;
+  }
+
+  // --- fallback: honest insufficient-evidence case ---
+  c.noMarketEstablished = true;
+  c.missing.push('a clear, specific connection between this story and any commodity, currency, bond market, index, sector or company');
+  c.confirmLines.push('further reporting with named locations, actors and measurable effects');
+  return c;
+}
+
+export function verificationLabel(ev, hasMatchingPublication) {
+  if (hasMatchingPublication) return 'Matches a recent official publication (see below) — broadcast report consistent with it, still read the original';
+  if ((ev.confirmationCount || 1) >= 2) return `Seen on ${ev.confirmationCount} broadcaster groups — multiple sightings of the same broadcast claim, not independent fact-checking`;
+  return 'Unverified single-source broadcast observation';
+}

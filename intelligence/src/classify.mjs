@@ -17,15 +17,17 @@ const RULES = [
   // macro releases
   { tag: 'macro-releases', w: 3, label: 'macro-release-term', re: /\b(cpi|inflation|gdp|payrolls|nonfarm|jobs report|unemployment|retail sales|pmi|pce|deflator|industrial production|housing starts|consumer confidence|trade balance|current account|budget deficit|bond yields?|gilt yields?|cpi data|jobs data|growth data|treasury yields?|treasury bonds?)\b/ },
   // geopolitical / sanctions
-  { tag: 'geopolitical-sanctions', w: 3, label: 'geopolitics-sanctions', re: /\b(sanctions?|tariffs?|trade war|export controls?|embargo|invasion|missile|airstrikes?|ceasefire|peace talks|nato|nuclear|troops|military|drone attack|escalation|geopolitical|coup|protests?|unrest|election|referendum|impeach|treasury secretary|secretary of state|foreign minister|cannot sell|oil exports?)\b/ },
+  { tag: 'geopolitical-sanctions', w: 3, label: 'geopolitics-sanctions', re: /\b(sanctions?|tariffs?|trade war|export controls?|embargo|invasion|missile|airstrikes?|ceasefire|peace talks|nato|nuclear|troops|military|drone attack|escalation|geopolitical|coup|protests?|unrest|election|referendum|impeach|treasury secretary|secretary of state|foreign minister|cannot sell|oil exports?|houthi|projectile|ballistic)\b/ },
   // energy / supply
   { tag: 'energy-supply', w: 3, label: 'energy-supply-term', re: /\b(opec|crude|brent|wti|oil|oil prices?|oil output|oil production|gas prices?|natural gas|lng|pipeline|refinery|refineries|fuel|petrol|diesel|energy crisis|power grid|blackout|oil spill|strategic petroleum|drop of oil)\b/ },
   // agriculture
   { tag: 'agriculture', w: 2, label: 'agriculture-term', re: /\b(wheat|corn|soybean|rice|grain|harvest|crop|drought|famine|fertilizer|food prices?|food crisis|cattle|cocoa|coffee|sugar)\b/ },
   // weather
   { tag: 'weather', w: 2, label: 'weather-term', re: /\b(hurricane|typhoon|cyclone|storm|floods?|flooding|wildfire|heatwave|heat wave|snowstorm|blizzard|tornado|earthquake|tsunami|volcano|extreme weather|weather warning|met office|evacuat\w+)\b/ },
-  // shipping
-  { tag: 'shipping', w: 2, label: 'shipping-term', re: /\b(shipping|freight|container|port of|suez|panama canal|red sea|strait of hormuz|tanker|cargo ship|supply chain|logistics|vessels?|houthi)\b/ },
+  // shipping: ACTUAL maritime exposure only — a militant actor's name alone
+  // never implies shipping impact (Houthi projectile hitting Riyadh is
+  // geopolitical; only vessel/strait/canal/port/freight evidence is shipping)
+  { tag: 'shipping', w: 2, label: 'shipping-term', re: /\b(shipping|freight|container|port of|suez|panama canal|red sea|strait of hormuz|tanker|cargo ship|supply chain|logistics|vessels?)\b/ },
   // infrastructure
   { tag: 'infrastructure', w: 2, label: 'infrastructure-term', re: /\b(infrastructure|power outage|grid failure|dam|bridge|collapse|derail|airport closed|railway|cyberattack|cyber attack|hackers?|outage|datacenter|data centre|cable cut)\b/ },
   // corporate / banks
