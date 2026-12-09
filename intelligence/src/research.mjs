@@ -126,3 +126,63 @@ export async function fetchArticle(rawUrl, fetcher = fetch) {
   writeCache(cache);
   return result;
 }
+
+// ---------------------------------------------------------------------------
+// Production wiring: verify broadcast events against approved-source articles.
+// Identity-first: the article must actually mention the same actor/action/place
+// tokens as the event headline. Broadcasters can only corroborate (wire-copy
+// risk); official/disaster sources can genuinely verify. Never sends anything
+// outbound except the fixed allowlisted GET; text is inert data.
+
+const stopWords = new Set('the and for from with that this will says said news after before more than today into about over under amid against during breaking watch live update'.split(' '));
+const sigTokens = (s) => [...new Set((String(s).toLowerCase().match(/[a-z]{4,}/g) || []).filter((w) => !stopWords.has(w)))];
+
+// Match an event headline to the best approved-feed item by token overlap.
+// Returns {item, source, overlapRatio} or null. Minimum bar is deliberately high.
+export function matchEventToFeedItem(headline, cache) {
+  const hTokens = sigTokens(headline);
+  if (hTokens.length < 4) return null;
+  let best = null, bestScore = 0;
+  for (const src of cache?.sources || []) {
+    if (!src.ok || !src.items?.length) continue;
+    const age = Date.now() - Date.parse(src.successAt);
+    if (!Number.isFinite(age) || age < 0 || age > 20 * 60000) continue;
+    for (const item of src.items.slice(0, 25)) {
+      const p = Date.parse(item.publishedAt);
+      if (!Number.isFinite(p) || p > Date.now() || Date.now() - p > 36 * 3600000) continue;
+      const iTokens = sigTokens(item.title);
+      const overlap = hTokens.filter((w) => iTokens.includes(w)).length;
+      const score = overlap / Math.max(hTokens.length, 5);
+      if (overlap >= 4 && score >= 0.5 && score > bestScore) {
+        best = {item, source: src};
+        bestScore = score;
+      }
+    }
+  }
+  return best;
+}
+
+// Identity verification inside fetched article text: the same significant
+// headline tokens must appear — guards against topical-but-unrelated articles.
+export function articleConfirmsIdentity(articleText, headline) {
+  const hTokens = sigTokens(headline).slice(0, 10);
+  if (!hTokens.length) return false;
+  const t = String(articleText || '').toLowerCase();
+  const present = hTokens.filter((w) => t.includes(w)).length;
+  return present / hTokens.length >= 0.6;
+}
+
+// Full verification pass for one event. Returns a compact provenance record —
+// never throws, never blocks long, never invents.
+export async function researchEventVerification(headline, cache, fetcher = fetch) {
+  const match = matchEventToFeedItem(headline, cache);
+  if (!match) return {status: 'unmatched', checkedAt: new Date().toISOString()};
+  const {item, source} = match;
+  const art = await fetchArticle(item.url, fetcher);
+  if (!art.ok) return {status: 'fetch-failed', source: source.id, url: item.url, checkedAt: new Date().toISOString()};
+  if (!articleConfirmsIdentity(art.text, headline)) {
+    return {status: 'identity-mismatch', source: source.id, url: item.url, checkedAt: new Date().toISOString()};
+  }
+  const status = source.kind === 'official' || source.kind === 'disaster' ? 'verified-by-authority' : 'corroborated-by-broadcaster';
+  return {status, source: source.id, sourceName: source.name, url: item.url, publishedAt: item.publishedAt, checkedAt: new Date().toISOString()};
+}

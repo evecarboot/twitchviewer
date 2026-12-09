@@ -58,7 +58,12 @@ export class Outbox {
     const arrow = (d) => d === 'potentially bullish' ? '↑' : d === 'potentially bearish' ? '↓' : d === 'mixed' ? '↔' : '?';
     const exposure = mm.exposures.filter((x) => !/shipping insurance\/freight/.test(x.instrument)).slice(0, 3);
     const sev = withSeverity ? (ev.tier === 'critical' ? '🔴 ' : ev.tier === 'high' ? '🟠 ' : '') : '';
-    const marker = (ev.confirmationCount || 1) > 1 ? 'reported, multiple sightings — unverified' : 'reported, unverified';
+    const research = ev.scoreMeta?.research;
+    const marker = research?.status === 'verified-by-authority'
+      ? `verified vs ${research.sourceName || research.source}`
+      : research?.status === 'corroborated-by-broadcaster'
+        ? `consistent with ${research.sourceName || research.source} reporting — not independent`
+        : (ev.confirmationCount || 1) > 1 ? 'reported, multiple sightings — unverified' : 'reported, unverified';
     // meaning: exactly one sentence — first sentence of the causal chain
     let meaning = '';
     if (mm.established) {
@@ -87,7 +92,8 @@ export class Outbox {
       // optional inline provenance extras, only while they fit
       const extras = [];
       if (resTag) extras.push({text: ` (official: ${short(resTag, 40)})`, line: 0});
-      if (related?.url) extras.push({text: ` <${related.url}>`, line: 0});
+      const linkUrl = research?.url || related?.url;
+      if (linkUrl) extras.push({text: ` <${linkUrl}>`, line: 0});
       for (const ex of extras) {
         if (total + ex.text.length <= 445) {
           lines[ex.line] += ex.text;

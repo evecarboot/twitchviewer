@@ -104,7 +104,7 @@ export class Service {
     this.scheduleDigest();
     this.scheduleBriefing();
     if(this.cfg.publicSources?.enabled){
-      const refresh=()=>refreshPublicSources().catch(()=>this.log('Official source refresh failed; cached items remain unverified'));
+      const refresh=()=>refreshPublicSources().then(()=>this.runResearchPass()).catch(()=>this.log('Official source refresh failed; cached items remain unverified'));
       void refresh();
       this.publicSourceTimer=setInterval(refresh,5*60*1000);
       // verified release results: bounded official-statement probes for due releases
@@ -113,6 +113,36 @@ export class Service {
       this.releaseResultTimer=setInterval(refreshResults,15*60*1000);
     }
     this.loop();
+  }
+
+  // Bounded background research: verify recent high-value unverified events
+  // against approved-source articles. Max 2 per pass, one at a time — never
+  // blocks capture, never invents; unmatched/mismatch are recorded honestly.
+  async runResearchPass() {
+    if (this._researchRunning) return;
+    this._researchRunning = true;
+    try {
+      const cache = readSourceCache();
+      if (!cache) return;
+      const since = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
+      const candidates = this.pipeline.store.activeEvents(since)
+        .filter((ev) => (ev.tier === 'high' || ev.tier === 'critical') && !ev.scoreMeta?.research && ev.scoreMeta?.cleanHeadline === true)
+        .slice(0, 2);
+      for (const ev of candidates) {
+        try {
+          const research = await researchEventVerification(ev.canonicalHeadline, cache);
+          const scoreMeta = {...(ev.scoreMeta || {}), research};
+          this.pipeline.store.updateEvent(ev.id, {scoreMeta});
+          if (research.status === 'verified-by-authority' || research.status === 'corroborated-by-broadcaster') {
+            this.log(`research: ${ev.canonicalHeadline?.slice(0, 60)} -> ${research.status} (${research.source})`);
+          }
+        } catch { /* individual verification failure must never crash the pass */ }
+      }
+    } catch (e) {
+      this.log('research pass failed; events remain unverified');
+    } finally {
+      this._researchRunning = false;
+    }
   }
 
   acquireLock() {
