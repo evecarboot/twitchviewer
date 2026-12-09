@@ -75,7 +75,7 @@ export function classifyText(rawText) {
 
 // Urgency heuristics: explicit time-critical markers. Breaking/urgent frames
 // raise urgency; analytical/evergreen frames lower it.
-const URGENCY_HIGH = /\b(breaking|urgent|just in|live|developing|emergency|alert|warning issued|evacuate|explosion|crash|plunge\w*|soar\w*|surge\w*|tumble\w*|collapse\w*)\b/;
+const URGENCY_HIGH = /\b(breaking|just in|developing|emergency|alert|warning issued|evacuate|explosion|crash|plunge\w*|soar\w*|surge\w*|tumble\w*|collapse\w*)\b/;
 const URGENCY_CRITICAL = /\b(emergency (rate )?(cut|hike|meeting)|declares war|nuclear|major earthquake|tsunami warning|bank collapse|default imminent|martial law)\b/;
 const URGENCY_LOW = /\b(analysis|explainer|interview|documentary|feature|profile|opinion|review|preview|what to watch|inside|ceramics|ancient)\b/;
 

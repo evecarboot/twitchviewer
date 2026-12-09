@@ -4,6 +4,7 @@
 // written to the local spool dir (with secrets redacted, though no secret is
 // even decrypted in dry-run).
 import fs from 'node:fs';
+import {relatedOfficialRelease, publicSourceStatus} from './public-sources.mjs';
 import path from 'node:path';
 import { utcNow, londonNow } from './clock.mjs';
 import { redactSecret } from './util.mjs';
@@ -29,7 +30,7 @@ export class Outbox {
   // conditional mechanisms + counterforces, timeframe, what to watch next.
   composeAlert(ev) {
     const confLabel = ev.confirmationCount >= 2
-      ? `CONFIRMED (${ev.confirmationCount} independent sources)`
+      ? `MULTIPLE BROADCAST SIGHTINGS (${ev.confirmationCount} source groups; not independently fact-checked)`
       : 'UNCONFIRMED (single source)';
     const lines = [];
     const tierTag = ev.tier === 'critical' ? '🔴 CRITICAL' : ev.tier === 'high' ? '🟠 HIGH' : ev.tier === 'medium' ? '🟡 medium' : '⚪ low';
@@ -37,6 +38,7 @@ export class Outbox {
     lines.push(`🕒 ${londonNow()} (${utcNow().slice(0, 19)}Z)`);
     lines.push(`📺 Observed on: ${ev.sources.join(', ')} — ${confLabel}`);
     lines.push(`🏷️ ${ev.taxonomy.join(', ') || 'unclassified'}${ev.regions.length ? ' · ' + ev.regions.join(', ') : ''}`);
+    if (ev.lastSeenAt || ev.updatedAt || ev.createdAt) lines.push('Screen observation (UTC): '+(ev.lastSeenAt || ev.updatedAt || ev.createdAt)+'; broadcast event time not independently verified.');
     const why = whyItMatters(ev);
     if (why) lines.push(`💡 Why it matters: ${why}`);
     const exposure = exposureLine(ev);
@@ -45,8 +47,14 @@ export class Outbox {
     if (mech) lines.push(`⚖️ ${mech}`);
     const horizon = ev.scoreMeta?.horizon;
     if (horizon) lines.push(`⏳ Timeframe: ${horizon}`);
-    lines.push(`🔭 Watch: further independent confirmation, official statements, actual market data before treating as fact`);
-    lines.push(`_Local OCR observation — confidence ${(ev.confidence * 100).toFixed(0)}% (${ev.scoreMeta.tierRationale || 'deterministic'}) — not investment advice_`);
+    if(this.cfg.publicSources?.enabled){
+      const related=relatedOfficialRelease(ev.canonicalHeadline);
+      if(related) lines.push('Related official publication (not confirmation): '+related.name+' — '+related.title+' — published '+related.publishedAt+' — '+related.url);
+      else lines.push('Official-source check: no strong, recent matching release found; broadcast report remains unverified.');
+    }
+    lines.push('Live market quotes and consensus: not connected; potential effects are conditional.');
+    lines.push('Watch: official statements, independent reporting and actual market data before treating as fact.');
+    lines.push(`_Local OCR observation — heuristic evidence score ${(ev.confidence * 100).toFixed(0)}% (${ev.scoreMeta.tierRationale || 'deterministic'}) — not investment advice_`);
     return lines.join('\n');
   }
 
@@ -62,10 +70,10 @@ export class Outbox {
   composeDigest(items) {
     const lines = [`**📋 Digest — ${items.length} notable items**  🕒 ${londonNow()}`];
     for (const ev of items.slice(0, this.cfg.discord.digestMaxItems)) {
-      const conf = ev.confirmationCount >= 2 ? 'confirmed' : 'single-source';
+      const conf = ev.confirmationCount >= 2 ? 'multiple broadcast sightings, unverified' : 'single-source, unverified';
       lines.push(`• **${ev.canonicalHeadline.slice(0, 110)}** — ${ev.taxonomy.slice(0, 2).join(', ') || 'general'} · ${ev.sources.join('/')} · ${conf}`);
     }
-    lines.push('_Local observations — not investment advice_');
+    lines.push('_Unverified broadcast OCR; publication/event times may differ. not investment advice._');
     return lines.join('\n');
   }
 
@@ -81,12 +89,12 @@ export class Outbox {
         if (!byTier[tier].length) continue;
         lines.push(`**${tier.toUpperCase()}**`);
         for (const ev of byTier[tier].slice(0, 6)) {
-          lines.push(`• ${ev.canonicalHeadline.slice(0, 110)} _(${ev.sources.join('/')}, ${ev.confirmationCount >= 2 ? 'confirmed' : 'unconfirmed'})_`);
+          lines.push(`• ${ev.canonicalHeadline.slice(0, 110)} _(${ev.sources.join('/')}, ${ev.confirmationCount >= 2 ? 'multiple sightings, unverified' : 'unconfirmed'})_`);
         }
       }
       lines.push(`_${events.length} events total; details in local store_`);
     }
-    lines.push('_Local observations — not investment advice_');
+    lines.push('_Unverified broadcast OCR; publication/event times may differ. not investment advice._');
     return lines.join('\n');
   }
 
@@ -295,8 +303,23 @@ function exposureLine(ev) {
 function mechanismLine(ev) {
   // Conditional mechanisms + counterforces — honest two-sided framing.
   const t = ev.taxonomy;
-  if (t.includes('central-banks')) return 'IF tightening/hawkish -> yields up, growth-sensitive down; BUT credibility/disinflation progress can offset';
-  if (t.includes('energy-supply')) return 'IF supply constrained -> energy prices up, importer FX pressured; BUT demand destruction or spare capacity can cap moves';
+  if (t.includes('central-banks')) {
+    const h=String(ev.canonicalHeadline||'').toLowerCase();
+    const cut=/\b(emergency (?:interest )?rate cut|cuts? (?:its |the |interest |policy |benchmark )*rates?|rate cut|lowers? (?:its |the |interest |policy |benchmark )*rates?)\b/.test(h);
+    const hike=/\b(emergency (?:interest )?rate hike|rate hike|raises? (?:its |the |interest |policy |benchmark )*rates?|hikes? (?:its |the |interest |policy |benchmark )*rates?)\b/.test(h);
+    const uncertain=/\b(expected|expects|forecast|could|may|might|whether|weighs|considers|calls for|urges|rumou?r|pressure|preview|no rate cut|not cut|unlikely)\b/.test(h)||h.includes('?');
+    if(cut&&!hike&&!uncertain) return 'If the reported rate cut is accurate and surprises markets: local short-term yields and currency may fall; duration assets may benefit. If the cut signals financial stress, bank and broad equity prices may weaken instead.';
+    if(hike&&!cut&&!uncertain) return 'If the reported hike is accurate and surprises markets: local short-term yields and currency may rise; rate-sensitive equities may weaken. Prior pricing and recession concerns can offset these moves.';
+    return 'Policy direction or surprise is not established by this evidence. Check the official decision, guidance and expectations before inferring a market direction.';
+  }
+  if (t.includes('energy-supply')) {
+    const h=String(ev.canonicalHeadline||'').toLowerCase();
+    const disruption=/\b(shutdown|shuts|halted|disruption|outage|supply cut|output cut|embargo|blocked|closed)\b/.test(h);
+    const recovery=/\b(resumes|resumed|reopens|reopened|restored|increases output|production rises|supply increase)\b/.test(h);
+    if(disruption&&!recovery)return 'If the reported disruption materially cuts supply, relevant crude or gas prices may rise and importers may face higher costs. Spare capacity, inventories or weaker demand could offset this.';
+    if(recovery&&!disruption)return 'If the reported recovery adds meaningful supply, relevant energy prices may face downward pressure. Demand, inventories and remaining disruptions could offset this.';
+    return 'Energy markets may be exposed; net supply impact and market direction are not established by the headline.';
+  }
   if (t.includes('geopolitical-sanctions')) return 'IF escalation -> risk-off, energy/defense bid; BUT diplomatic off-ramps frequently reverse moves fast';
   if (t.includes('macro-releases')) return 'Direction depends on actual-vs-expected — expectation evidence currently unknown';
   if (t.includes('weather')) return 'IF severe disruption -> localized supply/insurance impact; BUT macro impact usually limited unless energy/agriculture hubs hit';

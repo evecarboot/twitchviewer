@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'source-test-'));
+process.env.INTEL_DATA_ROOT=tmp;
+const {SOURCES,parsePublicFeed,relatedOfficialRelease,refreshPublicSources,publicSourceStatus}=await import('../src/public-sources.mjs');
+const now=Date.now(),date=new Date(now-60000).toUTCString();
+const rss=(title,link,d=date)=>'<rss version="2.0"><channel><item><title>'+title+'</title><link>'+link+'</link><pubDate>'+d+'</pubDate></item></channel></rss>';
+test('official RSS retains actual timestamp and allowed source link',()=>{const s=SOURCES[0];const r=parsePublicFeed(s,rss('Federal Reserve publishes monetary policy statement','https://www.federalreserve.gov/newsevents/pressreleases/test.htm'));assert.equal(r.length,1);assert.equal(r[0].source,'fed');assert.equal(r[0].publishedAt,new Date(date).toISOString());});
+test('rejects foreign links, invalid times, DTD and future publications',()=>{const s=SOURCES[0];assert.equal(parsePublicFeed(s,rss('Fed news','https://not-official.example/x')).length,0);assert.equal(parsePublicFeed(s,rss('Fed news',s.url,'bad date')).length,0);assert.equal(parsePublicFeed(s,rss('Fed news',s.url,new Date(now+86400000).toUTCString())).length,0);assert.throws(()=>parsePublicFeed(s,'<!DOCTYPE rss SYSTEM "https://bad.example/a">'+rss('Fed news',s.url)));});
+test('only recent healthy source with substantial matched evidence supplies related release',()=>{const title='Federal Reserve publishes revised emergency lending facility rules';const x=parsePublicFeed(SOURCES[0],rss(title,SOURCES[0].url))[0];const cache={sources:[{id:'fed',ok:true,successAt:new Date(now).toISOString(),items:[x]}]};assert.equal(relatedOfficialRelease(title,cache,now)?.title,title);assert.equal(relatedOfficialRelease('Fed expected to raise rates today',cache,now),null);assert.equal(relatedOfficialRelease(title,cache,now+3600000),null);cache.sources[0].ok=false;assert.equal(relatedOfficialRelease(title,cache,now),null);});
+test('poll uses only fixed public URLs and distinguishes empty extreme warning list from failure',async()=>{const calls=[];const result=await refreshPublicSources(async(url,opts)=>{calls.push(url);assert.equal(opts.redirect,'error');const s=SOURCES.find(s=>s.url===url);assert.ok(s);return new Response(s.json?'{"features":[]}':rss('Official test publication',s.url),{status:200});});assert.deepEqual(calls,SOURCES.map(s=>s.url));assert.equal(publicSourceStatus(result).filter(s=>s.ok).length,4);assert.equal(result.sources[3].items.length,0);});
+test('failed refresh retains old items but marks unavailable',async()=>{const r=await refreshPublicSources(async()=>new Response('',{status:503}));assert.ok(r.sources.every(s=>!s.ok));assert.ok(r.sources[0].items.length);});
+test.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));

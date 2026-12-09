@@ -6,6 +6,7 @@
 // round-robin OCR budget, single OCR worker, low priority encouraged via
 // scheduled-task settings, bounded queues, pause on resource pressure.
 import fs from 'node:fs';
+import {refreshPublicSources, publicSourceStatus} from './public-sources.mjs';
 import { paths, ensureDirs } from './paths.mjs';
 import { loadConfig } from './config.mjs';
 import { utcNow, londonNow, msUntilLondonTime } from './clock.mjs';
@@ -73,6 +74,7 @@ export class Service {
       pipeline: this.pipeline.stats,
       outbox: { deliveryActive: this.outbox.deliveryActive(), ...this.outbox.stats },
       store: this.store.counts(),
+      publicSources: this.cfg.publicSources?.enabled ? publicSourceStatus() : [],
       llmMode: this.llm.available() ? 'small-model enhancement available (deterministic primary)' : 'deterministic-only (model disabled or unavailable)',
       deliveryMode: this.outbox.deliveryActive() ? 'LIVE DELIVERY ENABLED' : 'dry-run (spool only, no network)',
       recentLog: this.logLines.slice(-30),
@@ -100,6 +102,11 @@ export class Service {
     this.log(`llm available: ${this.llm.available()}`);
     this.scheduleDigest();
     this.scheduleBriefing();
+    if(this.cfg.publicSources?.enabled){
+      const refresh=()=>refreshPublicSources().catch(()=>this.log('Official source refresh failed; cached items remain unverified'));
+      void refresh();
+      this.publicSourceTimer=setInterval(refresh,5*60*1000);
+    }
     this.loop();
   }
 
@@ -269,6 +276,7 @@ export class Service {
     clearTimeout(this.cycleTimer);
     clearInterval(this.digestTimer);
     clearTimeout(this.briefingTimer);
+    clearInterval(this.publicSourceTimer);
     await this.ocr.terminate();
     this.writeStatus();
     this.releaseLock();
