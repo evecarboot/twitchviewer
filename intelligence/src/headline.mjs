@@ -135,3 +135,4 @@ export function extractHeadline({ lines, channel, cropHeight }) {
   const quality = Math.max(...dominant.slice(0, parts.length).map((l) => l.q));
   return { headline, zone: 'banner', quality: +quality.toFixed(3), rejected };
 }
+

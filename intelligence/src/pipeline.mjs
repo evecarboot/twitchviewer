@@ -10,6 +10,7 @@ import { relateObservation, chooseCanonical, isCorrectionText, independentOf } f
 import { scoreEvent } from './score.mjs';
 import { compactMarketMap } from './explain.mjs';
 import { extractHeadline } from './headline.mjs';
+import { refineHeadlineText } from './refine.mjs';
 
 const REPEAT_WINDOW_MS = 6 * 3600 * 1000;   // same-hash suppression window per channel
 const ACTIVE_WINDOW_MS = 8 * 3600 * 1000;   // how long events stay matchable
@@ -48,6 +49,15 @@ export class Pipeline {
       }
       extractedHeadline = ex.headline;
     }
+    // identity refinement: strip branding artifacts, split fused multi-story
+    // fragments (keep the coherent one), drop detached trailing noise — removal
+    // only, never invention. Applied to both extracted and raw fallback paths.
+    const refinedInput = refineHeadlineText(extractedHeadline || null);
+    if (extractedHeadline && !refinedInput) {
+      this.stats.noise++;
+      return { disposition: 'extraction-rejected', reason: 'identity-refinement-empty' };
+    }
+    if (refinedInput) extractedHeadline = refinedInput;
 
     // strip the channel's own brand tokens — OCR repeatedly reads the channel
     // logo/watermark, which is constant noise that inflates within-channel

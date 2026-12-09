@@ -177,12 +177,80 @@ function econOf(h) {
   return { name: 'US', bank: 'the Federal Reserve', currency: 'the US dollar', bonds: 'US government bonds (Treasuries)', yields: 'Treasury yields' };
 }
 
+// Verified issuer identity mapping — ONLY exact explicit company names map to
+// tickers; never infer a company from sector or topic words. Small deliberate
+// dictionary of globally significant frequently-televised issuers.
+const ISSUERS = [
+  { pattern: /\bnvidia\b/, name: 'NVIDIA', ticker: 'NVDA' },
+  { pattern: /\bapple\b/, name: 'Apple', ticker: 'AAPL' },
+  { pattern: /\bmicrosoft\b/, name: 'Microsoft', ticker: 'MSFT' },
+  { pattern: /\btesla\b/, name: 'Tesla', ticker: 'TSLA' },
+  { pattern: /\bamazon\b/, name: 'Amazon', ticker: 'AMZN' },
+  { pattern: /\bmeta\b/, name: 'Meta', ticker: 'META' },
+  { pattern: /\b(alphabet|google)\b/, name: 'Alphabet', ticker: 'GOOGL' },
+];
+export function issuerOf(h) {
+  for (const i of ISSUERS) if (i.pattern.test(h)) return i;
+  return null;
+}
+
 // Returns { causal, exposures[], established } — compact truth-preserving
 // market map. established=false means no specific market impact established.
 export function compactMarketMap(ev) {
   const h = String(ev.canonicalHeadline || '').toLowerCase();
   const tags = ev.taxonomy || [];
   const none = (why) => ({ causal: null, exposures: [], established: false, unknownReason: why });
+
+  // --- company-specific disclosures, ONLY with verified issuer identity ---
+  // material weakness / ineffective controls = reporting reliability concern,
+  // NEVER proof of fraud. Probe/legal action = investigation, NEVER guilt.
+  const issuer = issuerOf(h);
+  if (issuer) {
+    const instrument = `${issuer.ticker} (${issuer.name} shares)`;
+    const materialWeakness = /\b(material\s+\w*\s*weakness(?:es)?|internal controls? (?:were |was )?not effective|disclosure controls? (?:were |was )?not effective)\b/.test(h);
+    const delayedFiling = /\b(files? delayed|delayed (?:its )?(?:10-q|10-k|quarterly|annual)|late filing|delay in filing)\b/.test(h);
+    const probe = /\b(probe|probes|investigation|investigating|subpoena|charged|indictment|lawsuit|sued)\b/.test(h);
+    const guidanceUp = /\b(raises? (?:its )?(?:guidance|forecast|outlook)|beats? (?:expectations|estimates)|profit (?:jumps|surges|beats))\b/.test(h);
+    const guidanceDown = /\b(cuts? (?:its )?(?:guidance|forecast|outlook)|warns? (?:of |on )?(?:profit|revenue|sales)|misses? (?:expectations|estimates)|profit (?:falls|slumps|misses))\b/.test(h);
+    if (materialWeakness || delayedFiling) {
+      return {
+        causal: `A reporting-control problem means ${issuer.name}'s own financial reporting may be unreliable — a governance concern, not proof of fraud or of business decline.`,
+        established: true,
+        exposures: [
+          { instrument, direction: 'potentially bearish', why: 'investors typically demand a higher risk premium when reporting reliability is uncertain — conditional on the disclosure being confirmed' },
+        ],
+      };
+    }
+    if (probe) {
+      return {
+        causal: `An investigation or legal action involving ${issuer.name} creates legal and regulatory uncertainty — it is not proof of guilt.`,
+        established: true,
+        exposures: [
+          { instrument, direction: 'potentially bearish', why: 'uncertainty about fines, restrictions or management distraction raises risk — conditional on the report being accurate' },
+        ],
+      };
+    }
+    if (guidanceUp && !guidanceDown) {
+      return {
+        causal: `Stronger guidance or results from ${issuer.name} signal demand for its products is healthier than expected.`,
+        established: true,
+        exposures: [
+          { instrument, direction: 'potentially bullish', why: 'better expected earnings raise what investors will pay — conditional on figures being confirmed' },
+        ],
+      };
+    }
+    if (guidanceDown && !guidanceUp) {
+      return {
+        causal: `Weaker guidance or a profit warning from ${issuer.name} signals demand or costs are worse than expected.`,
+        established: true,
+        exposures: [
+          { instrument, direction: 'potentially bearish', why: 'lower expected earnings reduce what investors will pay — conditional on figures being confirmed' },
+        ],
+      };
+    }
+    // issuer named but no disclosure-quality event: do not invent exposure
+    return none(`${issuer.name} is named but no specific disclosure, legal or guidance event is established`);
+  }
 
   // central bank rate decision (not commentary — checked by caller/evidence)
   if (tags.includes('central-banks')) {
@@ -256,7 +324,7 @@ export function compactMarketMap(ev) {
       causal: 'Less supply available to buy can raise prices if demand holds; stockpiles or spare capacity can offset the impact.',
       established: true,
       exposures: [
-        { instrument: 'crude oil / natural gas (as relevant)', direction: 'potentially bullish', why: 'if the disruption materially cuts supply — spare capacity or stockpiles can offset' },
+        { instrument: /refinery|fuel|gasoline|diesel|petrol/.test(h) ? 'refined fuels (gasoline/diesel)' : 'crude oil / natural gas (as relevant)', direction: 'potentially bullish', why: /refinery|fuel|gasoline|diesel|petrol/.test(h) ? 'refinery outages cut fuel supply; crude itself may even soften as refineries buy less — they are different effects' : 'if the disruption materially cuts supply — spare capacity or stockpiles can offset' },
         { instrument: 'energy-importing economies\' currencies', direction: 'potentially bearish', why: 'higher import costs worsen the trade balance' },
       ],
     };

@@ -1,0 +1,126 @@
+{
+  "harvested_at": "2026-12-09T21:56:19.287Z",
+  "source": "read-only replay from live DB; these are RAW observations, NOT verified events",
+  "observations": [
+    {
+      "id": 268,
+      "captured_at": "2026-12-09T11:03:14.832Z",
+      "tile_index": 9,
+      "channel": "france-24",
+      "ocr_text": "wr Kingdom Tower skyscraper damaged in early morning attack HOUTHIS STRIKE SAUDI LANDMARK day: ITT",
+      "cleaned_text": "wr kingdom tower skyscraper damaged in early morning attack houthis strike saudi landmark day itt",
+      "ocr_confidence": 85,
+      "pixel_unchanged": 0
+    },
+    {
+      "id": 273,
+      "captured_at": "2026-12-09T11:03:49.847Z",
+      "tile_index": 15,
+      "channel": "bbc-news",
+      "ocr_text": "c IIA] BREAKING = Houthi projectile hits Riyadh skyscraper injuring at least 13 11:03",
+      "cleaned_text": "c iia breaking houthi projectile hits riyadh skyscraper injuring at least 13 11 03",
+      "ocr_confidence": 84,
+      "pixel_unchanged": 0
+    },
+    {
+      "id": 742,
+      "captured_at": "2026-12-09T20:47:06.398Z",
+      "tile_index": 14,
+      "channel": "schwab-network",
+      "ocr_text": "IMPORTANCE OF NVIDIA'S 10-Q TO THE MARKET [EGURESIN| azn 256.79 264] ANET 193.54 -0.05| ANT 11976 2.95] AVGO 310.88 1.16",
+      "cleaned_text": "importance of nvidia s 10 q to the market",
+      "ocr_confidence": 69,
+      "pixel_unchanged": 0
+    },
+    {
+      "id": 916,
+      "captured_at": "2026-12-09T21:21:56.137Z",
+      "tile_index": 5,
+      "channel": "dw",
+      "ocr_text": "[EDINEWE]- cera Reserve raises key interest rate by 0.25 percent and signals more hikes next year - System hh",
+      "cleaned_text": "edinewe cera reserve raises key interest rate by 0 25 percent and signals more hikes next year system",
+      "ocr_confidence": 76,
+      "pixel_unchanged": 0
+    },
+    {
+      "id": 1055,
+      "captured_at": "2026-12-09T21:44:31.095Z",
+      "tile_index": 13,
+      "channel": "bloomberg",
+      "ocr_text": "! BREAKING NVIDIA FILES 10-Q hi",
+      "cleaned_text": "breaking nvidia files 10 q hi",
+      "ocr_confidence": 62,
+      "pixel_unchanged": 0
+    },
+    {
+      "id": 1067,
+      "captured_at": "2026-12-09T21:46:03.821Z",
+      "tile_index": 13,
+      "channel": "bloomberg",
+      "ocr_text": "' BREAKING NVIDIA FILES DELAYED 10-Q",
+      "cleaned_text": "breaking nvidia files delayed 10 q",
+      "ocr_confidence": 72,
+      "pixel_unchanged": 0
+    },
+    {
+      "id": 1077,
+      "captured_at": "2026-12-09T21:48:12.946Z",
+      "tile_index": 13,
+      "channel": "bloomberg",
+      "ocr_text": "Ehsan | I V BREARSVG NVIDIA SAYS DISCLOSURE CONTROLS WERE NOT EFFECTIVE ME 0 A",
+      "cleaned_text": "brearsvg nvidia says disclosure controls were not effective",
+      "ocr_confidence": 50,
+      "pixel_unchanged": 0
+    },
+    {
+      "id": 1086,
+      "captured_at": "2026-12-09T21:49:48.879Z",
+      "tile_index": 13,
+      "channel": "bloomberg",
+      "ocr_text": "| 4 inde hed Cit ! ) CHAIR 3 0 1 —e— h 2 BREAKING | NVIDIA: GOVT PROBES COVER NEWS HUANG'S RELATIONSHIP, CONTROLS",
+      "cleaned_text": "breaking nvidia govt probes cover news huang s relationship controls",
+      "ocr_confidence": 56,
+      "pixel_unchanged": 0
+    },
+    {
+      "id": 1095,
+      "captured_at": "2026-12-09T21:51:45.680Z",
+      "tile_index": 1,
+      "channel": "cna",
+      "ocr_text": "mS em 4 79 \\'S8 cna “teriorating\" \\ Wall Street loses ground after Fed raises rates, flags more hikes \\ US Hou",
+      "cleaned_text": "cna teriorating wall street loses ground after fed raises rates flags more hikes us hou",
+      "ocr_confidence": 72,
+      "pixel_unchanged": 0
+    },
+    {
+      "id": 1098,
+      "captured_at": "2026-12-09T21:52:07.854Z",
+      "tile_index": 5,
+      "channel": "dw",
+      "ocr_text": "_ RAE N = 3 | st rate by 0.25 percent and signals more hikes next year - System outage disrupts flights in Japan : — FF 4. a I's",
+      "cleaned_text": "st rate by 0 25 percent and signals more hikes next year system outage disrupts flights in japan",
+      "ocr_confidence": 70,
+      "pixel_unchanged": 0
+    },
+    {
+      "id": 1104,
+      "captured_at": "2026-12-09T21:53:04.640Z",
+      "tile_index": 13,
+      "channel": "bloomberg",
+      "ocr_text": "R_______] = BREAKING | NVIDIA SAYS IDENTIFIED MATERIAL NEWS WEAKNESSES IN INTERNAL CONTROL",
+      "cleaned_text": "breaking nvidia says identified material news weaknesses in internal control",
+      "ocr_confidence": 74,
+      "pixel_unchanged": 0
+    },
+    {
+      "id": 1107,
+      "captured_at": "2026-12-09T21:53:24.065Z",
+      "tile_index": 1,
+      "channel": "cna",
+      "ocr_text": "4 - A CNA ‘or new military bases \\ 13 injured in Houthi attack on landmark skyscraper in Saudi capital",
+      "cleaned_text": "cna or new military bases 13 injured in houthi attack on landmark skyscraper in saudi capital",
+      "ocr_confidence": 87,
+      "pixel_unchanged": 0
+    }
+  ]
+}
