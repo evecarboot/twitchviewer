@@ -83,34 +83,46 @@ export class Outbox {
   }
 
   composeDigest(items) {
-    const lines = [`**📋 Digest — ${items.length} notable items**  🕒 ${londonNow()}`];
-    for (const ev of items.slice(0, this.cfg.discord.digestMaxItems)) {
-      const conf = ev.confirmationCount >= 2 ? 'multiple broadcast sightings, unverified' : 'single-source, unverified';
-      lines.push(`• **${ev.canonicalHeadline.slice(0, 110)}** — ${ev.taxonomy.slice(0, 2).join(', ') || 'general'} · ${ev.sources.join('/')} · ${conf}`);
-    }
-    lines.push('_Unverified broadcast OCR; publication/event times may differ. not investment advice._');
-    return lines.join('\n');
+    return this.composeReadableSummary(items, 'Market awareness digest', 'Since the previous digest');
   }
 
   composeBriefing(events, windowLabel) {
-    const lines = [`**🌅 05:00 Briefing — overnight scan**  🕒 ${londonNow()}`];
-    lines.push(`_${windowLabel}_`);
-    if (!events.length) {
-      lines.push('No qualifying events captured overnight. Either quiet news or the wall/capture was not running — check status CLI if unexpected.');
-    } else {
-      const byTier = { critical: [], high: [], medium: [], low: [] };
-      for (const ev of events) (byTier[ev.tier] || byTier.low).push(ev);
-      for (const tier of ['critical', 'high', 'medium']) {
-        if (!byTier[tier].length) continue;
-        lines.push(`**${tier.toUpperCase()}**`);
-        for (const ev of byTier[tier].slice(0, 6)) {
-          lines.push(`• ${ev.canonicalHeadline.slice(0, 110)} _(${ev.sources.join('/')}, ${ev.confirmationCount >= 2 ? 'multiple sightings, unverified' : 'unconfirmed'})_`);
-        }
-      }
-      lines.push(`_${events.length} events total; details in local store_`);
+    return this.composeReadableSummary(events, '05:00 Morning briefing', windowLabel);
+  }
+
+  composeReadableSummary(events, heading, windowLabel) {
+    const header = '**' + heading + '**\n' + londonNow() + '\n' + windowLabel;
+    const footer = '\n\n_Broadcast reports are unverified. Market effects are conditional; no live prices connected. not investment advice._';
+    const seen = new Set();
+    const candidates = [];
+    for (const ev of events) {
+      if (ev.scoreMeta?.cleanHeadline !== true || ev.status === 'corrected' || ev.tier === 'low') continue;
+      const headline = String(ev.canonicalHeadline || '').trim();
+      if (headline.length < 18 || headline.length > 220 || /[|~^\[\]{}]/.test(headline)) continue;
+      const key = headline.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      if (seen.has(key)) continue;
+      const c = analyzeCase(ev);
+      if ((c.noMarketEstablished || !c.marketLines.length) && ev.tier === 'medium') continue;
+      seen.add(key);
+      candidates.push({ev, headline, c});
     }
-    lines.push('_Unverified broadcast OCR; publication/event times may differ. not investment advice._');
-    return lines.join('\n');
+    candidates.sort((a,b) => (TIER_RANK[b.ev.tier] || 0) - (TIER_RANK[a.ev.tier] || 0) || (b.ev.relevance || 0) - (a.ev.relevance || 0));
+    const blocks = [];
+    const limit = Math.min(3, this.cfg.discord.digestMaxItems || 3);
+    for (const {ev, headline, c} of candidates) {
+      if (blocks.length >= limit) break;
+      const source = (ev.sources || []).join(', ') || 'source unknown';
+      const observed = ev.lastSeenAt || ev.updatedAt || ev.createdAt;
+      const verification = (ev.confirmationCount || 1) > 1 ? 'multiple sightings, unverified' : 'single-source, unverified';
+      const explanation = c.noMarketEstablished || !c.marketLines.length ? 'No specific market impact established yet. Missing: ' + (c.missing.join('; ') || 'verified economic exposure') + '.' : c.marketLines.slice(0, 3).join(' ');
+      const next = c.confirmLines[0] || 'Further reliable reporting.';
+      const block = '**' + (blocks.length + 1) + '. ' + headline + '**\nSource: ' + source + ' (' + verification + ')' + (observed ? ', ' + observed.slice(0,16) + 'Z' : '') + '\nWhy it matters: ' + explanation + '\nWatch next: ' + next;
+      if ((header + '\n\n' + [...blocks,block].join('\n\n') + footer).length > 1800) continue;
+      blocks.push(block);
+    }
+    const body = blocks.length ? blocks.join('\n\n') : 'No qualifying events with readable evidence and a useful market connection. This does not mean markets are quiet; reports may have been excluded for insufficient evidence.';
+    const omitted = events.length - blocks.length;
+    return header + '\n\n' + body + (omitted > 0 ? '\n\n' + omitted + ' other observations omitted (unclear, repetitive, insufficient economic relevance or space limit).' : '') + footer;
   }
 
   // Queue an item. Tier policy per milestone: high/critical -> immediate;

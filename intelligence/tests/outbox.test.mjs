@@ -136,11 +136,11 @@ test('rate limit suppresses excess sends within the hour', async () => {
 test('digest composition includes medium items and honest labels', () => {
   const { outbox } = makeStack();
   const events = [{
-    canonicalHeadline: 'Test headline medium item', taxonomy: ['energy-supply'],
+    canonicalHeadline: 'Major refinery shutdown halts fuel output across region', taxonomy: ['energy-supply'], scoreMeta: { cleanHeadline: true },
     sources: ['bbc-news'], confirmationCount: 1, tier: 'medium',
   }];
   const content = outbox.composeDigest(events);
-  assert.equal(content.includes('Digest'), true);
+  assert.equal(content.toLowerCase().includes('digest'), true);
   assert.equal(content.includes('single-source'), true);
   assert.equal(content.includes('not investment advice'), true);
 });
@@ -231,5 +231,22 @@ test('Discord delivery wraps links once and suppresses embeds', async () => {
   assert.equal(calls[0].content, 'Sources: <https://example.com/release>\n<https://example.org/verified>\nSee <https://example.net/data>.');
   assert.equal(calls[0].flags, 4);
   assert.deepEqual(calls[0].allowed_mentions, { parse: [] });
+  store.close();
+});
+
+
+test('readable summaries omit legacy OCR and explain relevant clean events', () => {
+  const {outbox, store} = makeStack();
+  const good = {canonicalHeadline:'Major refinery shutdown halts fuel output across region',taxonomy:['energy-supply'],tier:'medium',sources:['bbc-news'],confirmationCount:1,scoreMeta:{cleanHeadline:true}};
+  const bad = {...good,canonicalHeadline:'Garble OLD OCR record 00 AJX XX',scoreMeta:{}};
+  const unknown = {...good,canonicalHeadline:'Cyclone Bertrand described as Category 4',taxonomy:['weather'],regions:[]};
+  for (const content of [outbox.composeDigest([bad,good,unknown,good]),outbox.composeBriefing([bad,good,unknown,good],'overnight')]) {
+    assert.match(content,/Major refinery shutdown/);
+    assert.match(content,/less available to buy/);
+    assert.match(content,/Watch next:/);
+    assert.doesNotMatch(content,/OLD OCR|Cyclone Bertrand/);
+    assert.equal(content.split('Major refinery shutdown').length,2);
+    assert.ok(content.length<1990);
+  }
   store.close();
 });

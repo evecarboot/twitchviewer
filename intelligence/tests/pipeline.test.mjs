@@ -128,14 +128,18 @@ test('correction detection: corrected headline creates correction event and mark
 test('medium events are covered by digest composition, never individual alerts', async () => {
   const { pipeline, store, outbox } = makeStack();
   // single-source medium-confidence macro story -> medium tier
-  const r = await pipeline.ingest(0, 'bbc-news', 'UK inflation rises to 4.2 percent in November CPI data ONS', 75, false);
+  const headline = 'UK inflation rises to 4.2 percent in November CPI data ONS';
+  const r = await pipeline.ingest(0, 'bbc-news', headline, 90, false, undefined, [{text:headline, confidence:90, meanWordConf:90, wordCount:11, bbox:{x0:10,y0:15,x1:800,y1:45}}]);
   assert.equal(r.disposition, 'new-event');
   const ev = store.getEvent(r.eventId);
   if (ev.tier === 'medium') {
     assert.equal(store.db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE kind = 'alert'").get().n, 0,
       'medium alerts are never individually enqueued');
     const digest = outbox.composeDigest([ev]);
-    assert.equal(digest.includes('inflation'), true, 'medium event appears in digest');
+    assert.equal(ev.scoreMeta.cleanHeadline, true);
+    assert.match(digest, /inflation/);
+    assert.match(digest, /British pound/);
+    assert.match(digest, /higher than investors expected/);
   }
 });
 

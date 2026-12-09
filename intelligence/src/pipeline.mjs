@@ -92,7 +92,7 @@ export class Pipeline {
     }
 
     const activeSince = new Date(Date.now() - ACTIVE_WINDOW_MS).toISOString();
-    const activeEvents = this.store.activeEvents(activeSince);
+    const activeEvents = this.store.activeEvents(activeSince).filter(ev => !extractedHeadline || ev.scoreMeta?.cleanHeadline === true);
     const relation = relateObservation({ channel, cleanedText }, activeEvents);
 
     const now = capturedAt;
@@ -115,7 +115,7 @@ export class Pipeline {
         const ev = relation.event;
         const corrected = await this.buildEvent({
           channel, ocrText, classification, urgencyInfo, relevanceInfo, ocrConfidence, now,
-          correctionOf: ev.id, extractedHeadline,
+          correctionOf: ev.id, extractedHeadline, horizonInfo,
         });
         corrected.id = this.store.insertEvent(corrected);
         this.store.linkObservation(corrected.id, obsId, now);
@@ -128,7 +128,7 @@ export class Pipeline {
 
       case 'update': {
         const ev = relation.event;
-        const newHeadline = chooseCanonical(ev.canonicalHeadline, ocrText);
+        const newHeadline = extractedHeadline || chooseCanonical(ev.canonicalHeadline, ocrText);
         const sources = ev.sources.includes(channel) ? ev.sources : [...ev.sources, channel];
         const confirmationCount = countIndependent(sources);
         const score = scoreEvent({
@@ -136,6 +136,8 @@ export class Pipeline {
           ocrConfidence, sourceReliability: this.cfg.sourceReliability, llmStatus: ev.llmStatus,
           headline: newHeadline,
         });
+        if (extractedHeadline) score.meta.cleanHeadline = true;
+        if (horizonInfo?.horizon) score.meta.horizon = horizonInfo.horizon;
         this.store.updateEvent(ev.id, {
           updatedAt: now, canonicalHeadline: newHeadline, sources,
           confirmationCount, urgency: score.urgency, confidence: score.confidence,
@@ -168,6 +170,8 @@ export class Pipeline {
           ocrConfidence, sourceReliability: this.cfg.sourceReliability, llmStatus: ev.llmStatus,
           headline: ev.canonicalHeadline,
         });
+        if (ev.scoreMeta?.cleanHeadline === true) score.meta.cleanHeadline = true;
+        if (ev.scoreMeta?.horizon) score.meta.horizon = ev.scoreMeta.horizon;
         const tierBefore = ev.tier;
         this.store.updateEvent(ev.id, {
           updatedAt: now, sources, confirmationCount,
@@ -208,6 +212,7 @@ export class Pipeline {
       ocrConfidence, sourceReliability: this.cfg.sourceReliability, llmStatus: 'none',
       headline: canonicalHeadline,
     });
+    if (extractedHeadline) score.meta.cleanHeadline = true;
     // time-horizon framing reaches alerts via scoreMeta (was computed but never stored)
     if (horizonInfo?.horizon) {
       score.meta.horizon = horizonInfo.horizon;

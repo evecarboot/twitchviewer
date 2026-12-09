@@ -134,6 +134,26 @@ export function analyzeCase(ev) {
     return c;
   }
 
+  // Inflation releases: a rise/fall versus the preceding period is not a
+  // surprise versus forecasts. Explain the difference and name only markets
+  // supported by an explicitly identified economy.
+  if (tags.includes('macro-releases') && /\b(inflation|cpi|consumer price index|pce)\b/.test(h)) {
+    const economy = /\b(uk|britain|british|united kingdom|ons)\b/.test(h) ? { name: 'UK', bank: 'Bank of England', currency: 'British pound (GBP)', bonds: 'UK government bonds (gilts)' }
+      : /\b(us|u\.s\.|united states|american|bls)\b/.test(h) ? { name: 'US', bank: 'Federal Reserve', currency: 'US dollar (USD)', bonds: 'US government bonds (Treasuries)' }
+      : /\b(eurozone|euro area|euro-area)\b/.test(h) ? { name: 'euro area', bank: 'European Central Bank', currency: 'euro (EUR)', bonds: 'euro-area government bonds' } : null;
+    c.what = 'An inflation report appeared on screen. Inflation measures how quickly prices of goods and services are changing.';
+    if (!economy) {
+      c.noMarketEstablished = true;
+      c.missing.push('the country or economic region measured', 'official reading and expectations');
+    } else {
+      c.whereLines.push('The ' + economy.bank + ' uses inflation data when deciding interest rates, which influence borrowing costs.');
+      c.marketLines.push('If ' + economy.name + ' inflation is higher than investors expected, the ' + economy.bank + ' may keep borrowing costs higher for longer. That can support the ' + economy.currency + ' and push yields on ' + economy.bonds + ' up (bond prices down).');
+      c.marketLines.push('Lower-than-expected inflation can have the opposite effect. The actual surprise and current price reaction are unknown.');
+    }
+    c.confirmLines.push('the official inflation release, its prior reading and the market forecast; a rise versus last month is not necessarily a surprise');
+    return c;
+  }
+
   // --- fallback: honest insufficient-evidence case ---
   c.noMarketEstablished = true;
   c.missing.push('a clear, specific connection between this story and any commodity, currency, bond market, index, sector or company');
