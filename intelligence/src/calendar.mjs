@@ -115,3 +115,144 @@ export function isLikelyStaleReleaseReport(firstSeenAt, now = new Date()) {
   }
   return { stale: false };
 }
+
+// ---------------------------------------------------------------------------
+// Production release-result integration. Outcomes are NEVER hardcoded: the
+// official statement is fetched from the fixed official URL pattern and the
+// decision sentence parsed with a strict parser. provenance recorded.
+import fs from 'node:fs';
+import path from 'node:path';
+import {paths} from './paths.mjs';
+
+// verified 2027 dates extracted from the same official page on 2026-12-09
+// (table structure; statement links do not exist yet for future meetings)
+const FOMC_2027 = ['20270127', '20270317', '20270428', '20270609', '20270728', '20270915', '20271027', '20271117'];
+for (const d of FOMC_2027) {
+  SCHEDULE.push({
+    id: `fomc-${d}`,
+    kind: 'central-bank-decision',
+    institution: 'Federal Reserve (FOMC)',
+    releaseAt: fomcReleaseInstant(d).toISOString(),
+    provenance: 'federalreserve.gov/monetarypolicy/fomccalendars.htm (2027 table, fetched 2026-12-09)',
+    verified: true,
+  });
+}
+
+const resultsFile = () => path.join(paths.root, 'release-results.json');
+export function readReleaseResults() {
+  try {
+    const v = JSON.parse(fs.readFileSync(resultsFile(), 'utf8'));
+    return v.version === 1 && typeof v.results === 'object' ? v.results : {};
+  } catch { return {}; }
+}
+function writeReleaseResults(r) {
+  try {
+    fs.mkdirSync(paths.root, {recursive: true});
+    const tmp = resultsFile() + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({version: 1, results: r}, null, 2));
+    fs.renameSync(tmp, resultsFile());
+  } catch { /* best-effort */ }
+}
+
+// Strict parser for FOMC statement decision sentences. Input: plain text of
+// the official statement. Returns null unless an explicit decision sentence
+// is present — absence of parse is result-unknown, never a guess.
+export function parseFomcDecision(text) {
+  const t = String(text || '').replace(/\s+/g, ' ');
+  const m = t.match(/decided to (raise|lower|maintain) the target range for the federal funds rate(?:\s+by\s+([\d/]+)\s+percentage\s+point)?(?:\s+to\s+([\d][^.]{0,30}?percent))?/i);
+  if (!m) return null;
+  const action = m[1].toLowerCase();
+  const outcome = action === 'raise' ? 'hike' : action === 'lower' ? 'cut' : 'hold';
+  let magnitude = null;
+  if (m[2]) {
+    magnitude = m[2].includes('/') ? (parseInt(m[2].split('/')[0], 10) / parseInt(m[2].split('/')[1], 10)) : parseFloat(m[2]);
+  }
+  let rangeText = null;
+  if (m[3]) rangeText = m[3].replace(/\s+/g, ' ').replace(/percent/i, 'percent').trim();
+  else {
+    const r2 = t.match(/target range (?:of|at)\s+([\d][^.]{0,30}?percent)/i);
+    if (r2) rangeText = r2[1].trim();
+  }
+  return {outcome, magnitude, rangeText, decisionSentence: m[0].slice(0, 260)};
+}
+
+// The fixed official statement URL for an FOMC release id.
+export function fomcStatementUrl(yyyymmdd) {
+  return `https://www.federalreserve.gov/newsevents/pressreleases/monetary${yyyymmdd}a.htm`;
+}
+
+async function boundedText(res, cap = 512 * 1024) {
+  const reader = res.body.getReader();
+  const chunks = [];
+  let n = 0;
+  try {
+    for (;;) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      n += value.length;
+      if (n > cap) throw new Error('cap-exceeded');
+      chunks.push(value);
+    }
+  } finally { await reader.cancel().catch(() => {}); }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+// For each past-due FOMC release without a cached result, fetch the official
+// statement once and parse the decision. Read-only public probe; failures
+// leave result unknown. Bounded: at most 2 fetches per invocation.
+export async function refreshReleaseResults(fetcher = fetch, now = new Date()) {
+  const results = readReleaseResults();
+  let fetched = 0;
+  for (const ev of SCHEDULE) {
+    if (!ev.id.startsWith('fomc-')) continue;
+    const at = Date.parse(ev.releaseAt);
+    if (now.getTime() - at < 20 * 60000) continue;          // not yet 20min past release moment
+    if (now.getTime() - at > 30 * 24 * 3600 * 1000) continue; // far past — one-shot history, skip
+    if (results[ev.id]?.parsed) continue;
+    if (fetched >= 2) break;
+    const yyyymmdd = ev.id.slice(5);
+    const url = fomcStatementUrl(yyyymmdd);
+    fetched++;
+    try {
+      const res = await fetcher(url, {redirect: 'error', signal: AbortSignal.timeout(9000), headers: {'User-Agent': 'TwitchViewerIntelligence/1.0 (local reader)'}});
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const html = await boundedText(res);
+      const text = html.replace(/<script[\s\S]*?<\/script\s*>/gi, ' ').replace(/<style[\s\S]*?<\/style\s*>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+      const parsed = parseFomcDecision(text);
+      results[ev.id] = {
+        fetchedAt: now.toISOString(), url, parsed,
+        error: parsed ? null : 'decision-sentence-not-found',
+      };
+    } catch (e) {
+      results[ev.id] = {fetchedAt: now.toISOString(), url, parsed: null, error: String(e?.message || e).slice(0, 120)};
+    }
+  }
+  if (fetched) writeReleaseResults(results);
+  return results;
+}
+
+// Status of a release including verified result when present.
+export function releaseResultStatus(ev, results = readReleaseResults(), now = new Date()) {
+  const at = Date.parse(ev.releaseAt);
+  const t = now.getTime();
+  if (t < at) return {state: t > at - 24 * 3600000 ? 'imminent' : 'upcoming'};
+  const r = results[ev.id];
+  if (r?.parsed) return {state: 'released-result-known', result: r.parsed, url: r.url, fetchedAt: r.fetchedAt};
+  return {state: 'released-result-unknown'};
+}
+
+// Compact verified-result line for alerts — never claims more than parsed.
+export function releaseResultNote(now = new Date(), results = readReleaseResults()) {
+  for (const ev of SCHEDULE) {
+    const st = releaseResultStatus(ev, results, now);
+    if (st.state !== 'released-result-known') continue;
+    const ageH = (now.getTime() - Date.parse(ev.releaseAt)) / 3600000;
+    if (ageH > 72) continue;
+    const r = st.result;
+    const verb = r.outcome === 'hike' ? 'raised' : r.outcome === 'cut' ? 'cut' : 'held';
+    const mag = r.magnitude != null ? ` by ${r.magnitude}pt` : '';
+    const range = r.rangeText ? ` to ${r.rangeText}` : '';
+    return `📋 Official ${ev.institution} decision (verified ${ev.releaseAt.slice(0, 10)}): ${verb}${mag}${range} — broadcast commentary is not the decision`;
+  }
+  return null;
+}

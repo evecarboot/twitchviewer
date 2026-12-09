@@ -7,6 +7,7 @@
 // scheduled-task settings, bounded queues, pause on resource pressure.
 import fs from 'node:fs';
 import {refreshPublicSources, publicSourceStatus} from './public-sources.mjs';
+import {refreshReleaseResults} from './calendar.mjs';
 import { paths, ensureDirs } from './paths.mjs';
 import { loadConfig } from './config.mjs';
 import { utcNow, londonNow, msUntilLondonTime } from './clock.mjs';
@@ -106,6 +107,10 @@ export class Service {
       const refresh=()=>refreshPublicSources().catch(()=>this.log('Official source refresh failed; cached items remain unverified'));
       void refresh();
       this.publicSourceTimer=setInterval(refresh,5*60*1000);
+      // verified release results: bounded official-statement probes for due releases
+      const refreshResults=()=>refreshReleaseResults().catch(()=>this.log('Release result refresh failed; results remain unknown'));
+      void refreshResults();
+      this.releaseResultTimer=setInterval(refreshResults,15*60*1000);
     }
     this.loop();
   }
@@ -277,6 +282,7 @@ export class Service {
     clearInterval(this.digestTimer);
     clearTimeout(this.briefingTimer);
     clearInterval(this.publicSourceTimer);
+    clearInterval(this.releaseResultTimer);
     await this.ocr.terminate();
     this.writeStatus();
     this.releaseLock();

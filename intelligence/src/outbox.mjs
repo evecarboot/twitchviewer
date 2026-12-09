@@ -1,3 +1,4 @@
+const chr10=String.fromCharCode(10);
 // Discord webhook outbox. DRY-RUN BY DEFAULT: nothing is ever sent over the
 // network unless BOTH a DPAPI-protected webhook secret exists AND the owner
 // explicitly enables delivery in config. In dry-run, every would-be message is
@@ -5,6 +6,7 @@
 // even decrypted in dry-run).
 import fs from 'node:fs';
 import {relatedOfficialRelease, publicSourceStatus} from './public-sources.mjs';
+import {releaseResultNote} from './calendar.mjs';
 import {analyzeCase, explainTerms, verificationLabel, compactMarketMap} from './explain.mjs';
 import path from 'node:path';
 import { utcNow, londonNow } from './clock.mjs';
@@ -56,6 +58,8 @@ export class Outbox {
     if(this.cfg.publicSources?.enabled){try{related=relatedOfficialRelease(headline)}catch{}}
     const verif=related?'related official release (not confirmation)':(ev.confirmationCount||1)>1?'multiple sightings, not fact-checked':'unverified single source';
     const footer='_'+source+(obs?' · '+obs.slice(11,16)+' UTC':'')+' · '+verif+' · conditional, not a recommendation_';
+    const macroRel=(ev.taxonomy||[]).some(t=>/central-bank|macro-release|inflation/.test(t));
+    const resNote=macroRel?releaseResultNote():null;
     const lines=[
       (withSeverity?sev:'')+'**Alert:** '+short(headline,125),
       '**Why it matters:** '+short(why,165),
@@ -63,6 +67,7 @@ export class Outbox {
       '**Direction:** '+(names.length?short(direction,155):'Unknown'),
       footer
     ];
+    if(resNote){const withNote=[...lines.slice(0,4),resNote,lines[4]].join(chr10);if(withNote.length<=640){lines.splice(4,0,resNote)}}
     if(related?.url && lines.join('\n').length+related.url.length+4<=640) lines.push('<'+related.url+'>');
     return lines.join('\n');
   }
