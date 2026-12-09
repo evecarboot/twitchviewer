@@ -109,6 +109,8 @@ export class Service {
       const refresh=()=>refreshPublicSources().then(()=>this.runResearchPass()).catch(()=>this.log('Official source refresh failed; cached items remain unverified'));
       void refresh();
       this.publicSourceTimer=setInterval(refresh,5*60*1000);
+      // Independent of feed refresh, including refresh failures.
+      this.pendingResearchTimer=setInterval(()=>{if(this.running && this.pipeline.pendingResearch.length)void this.runResearchPass();},15000);
       // verified release results: bounded official-statement probes for due releases
       const refreshResults=()=>refreshReleaseResults().catch(()=>this.log('Release result refresh failed; results remain unknown'));
       void refreshResults();
@@ -206,8 +208,7 @@ export class Service {
         // strip stale research verified against a different headline
         const meta = { ...(ev.scoreMeta || {}), pendingResearch: false };
         if (meta.research?.checkedHeadline && meta.research.checkedHeadline !== ev.canonicalHeadline) delete meta.research;
-        this.pipeline.store.updateEvent(ev.id, { scoreMeta: meta });
-        const fresh = this.pipeline.store.getEvent(ev.id);
+        const fresh = {...ev,scoreMeta:meta};
         const content = this.outbox.composeAlert(fresh);
         if (content != null) {
           const queued = this.outbox.enqueue(item.kind, fresh.tier, fresh.id, content);
@@ -216,8 +217,10 @@ export class Service {
             this.pipeline.store.updateEvent(ev.id, { scoreMeta: { ...meta, notifiedFirst: true } });
             this.log(`pending-research notification: ${fresh.canonicalHeadline?.slice(0, 60)} (${fresh.scoreMeta?.research?.status || 'unverified-deadline'})`);
           } else {
-            remaining.push(item); // not deliverable yet (tier gating etc) — keep for next pass
+            remaining.push(item); // keep the persisted pending flag until a durable queue entry exists
           }
+        } else {
+          this.pipeline.store.updateEvent(ev.id, {scoreMeta:meta});
         }
       }
       this.pipeline.pendingResearch = remaining;
@@ -395,6 +398,7 @@ export class Service {
     clearInterval(this.digestTimer);
     clearTimeout(this.briefingTimer);
     clearInterval(this.publicSourceTimer);
+    clearInterval(this.pendingResearchTimer);
     clearInterval(this.releaseResultTimer);
     await this.ocr.terminate();
     this.writeStatus();

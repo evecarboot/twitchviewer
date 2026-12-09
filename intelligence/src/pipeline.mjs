@@ -153,7 +153,7 @@ export class Pipeline {
         this.store.updateEvent(ev.id, {
           updatedAt: now, canonicalHeadline: newHeadline, sources,
           confirmationCount, urgency: score.urgency, confidence: score.confidence,
-          relevance: score.relevance, tier: score.tier, scoreMeta: score.meta,
+          relevance: score.relevance, tier: score.tier, scoreMeta: { ...score.meta, pendingResearch: ev.scoreMeta?.pendingResearch === true, notifiedFirst: ev.scoreMeta?.notifiedFirst === true, ...(newHeadline === ev.canonicalHeadline && ev.scoreMeta?.research ? {research:ev.scoreMeta.research} : {}) },
           novelty: 'update', materialChanges: ev.materialChanges + 1, lastSeenAt: now,
         });
         this.store.linkObservation(ev.id, obsId, now);
@@ -188,7 +188,7 @@ export class Pipeline {
         this.store.updateEvent(ev.id, {
           updatedAt: now, sources, confirmationCount,
           urgency: score.urgency, confidence: score.confidence, relevance: score.relevance,
-          tier: score.tier, scoreMeta: score.meta, lastSeenAt: now,
+          tier: score.tier, scoreMeta: { ...score.meta, pendingResearch: ev.scoreMeta?.pendingResearch === true, notifiedFirst: ev.scoreMeta?.notifiedFirst === true, ...(ev.scoreMeta?.research ? {research:ev.scoreMeta.research} : {}) }, lastSeenAt: now,
         });
         this.store.linkObservation(ev.id, obsId, now);
         this.stats.crossSource++;
@@ -273,7 +273,8 @@ export class Pipeline {
       meta.cleanHeadline === true &&
       !meta.research &&
       !meta.notifiedFirst &&
-      !alreadyQueued
+      !alreadyQueued &&
+      (meta.pendingResearch || this.pendingResearch.some(i=>i.eventId===ev.id) || this.pendingResearch.length < 32)
     ) {
       if (meta.pendingResearch || this.pendingResearch.some((i) => i.eventId === ev.id)) {
         // already held: suppress this update — the drain composes FRESH content
