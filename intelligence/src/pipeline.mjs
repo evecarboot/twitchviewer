@@ -23,6 +23,7 @@ export class Pipeline {
     this.llm = llm;
     this.outbox = outbox;
     this.log = log;
+    this.pendingResearch = [];
     this.stats = {
       observations: 0, suppressedRepeat: 0, noise: 0,
       newEvents: 0, updates: 0, corrections: 0, crossSource: 0, repeats: 0,
@@ -256,8 +257,30 @@ export class Pipeline {
       this.outbox.stats.suppressedTier++;
       return { id: null, disposition: 'insufficient-market-evidence' };
     }
+    // pending research lane: when public sources are enabled, high/critical
+    // clean events are held briefly so verification can inform the FIRST
+    // notification — deadline fail-safe in the service guarantees delivery
+    // (unverified) even if research never completes.
+    if (
+      this.cfg.publicSources?.enabled &&
+      (ev.tier === 'high' || ev.tier === 'critical') &&
+      ev.scoreMeta?.cleanHeadline === true &&
+      !ev.scoreMeta?.research &&
+      !ev.scoreMeta?.notifiedFirst
+    ) {
+      if (ev.scoreMeta?.pendingResearch) {
+        // already held: suppress this update — the drain composes FRESH content
+        // at notification time, so interim updates are never lost
+        return { id: null, disposition: 'pending-research-held' };
+      }
+      this.pendingResearch.push({ eventId: ev.id, kind, enqueuedAt: Date.now(), deadlineAt: Date.now() + (this.cfg.research?.pendingDeadlineMs || 4 * 60000) });
+      const scoreMeta = { ...(ev.scoreMeta || {}), pendingResearch: true };
+      this.store.updateEvent(ev.id, { scoreMeta });
+      return { id: null, disposition: 'pending-research' };
+    }
     const content = this.outbox.composeAlert(ev);
     if (content == null) { this.outbox.stats.suppressedTier++; return { id: null, disposition: 'overbudget-suppressed' }; }
+    if (!ev.scoreMeta?.notifiedFirst) this.store.updateEvent(ev.id, { scoreMeta: { ...(ev.scoreMeta || {}), notifiedFirst: true } });
     return this.outbox.enqueue(kind, ev.tier, ev.id ?? null, content);
   }
 

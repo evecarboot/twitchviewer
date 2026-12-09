@@ -25,7 +25,7 @@ function makeStack() {
   const cfg = structuredClone(DEFAULT_CONFIG);
   cfg.dataRoot = tmp;
   const store = new Store(path.join(tmp, `test-${Math.random().toString(36).slice(2)}.sqlite`));
-  const outbox = new Outbox(cfg, { db: store.db, updateOutbox: () => {} }, { hasWebhook: () => false }, () => {});
+  const outbox = new Outbox(cfg, store, { hasWebhook: () => false }, () => {});
   const pipeline = new Pipeline(cfg, store, null, outbox, () => {});
   return { pipeline, store, outbox };
 }

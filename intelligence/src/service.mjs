@@ -112,6 +112,15 @@ export class Service {
       const refreshResults=()=>refreshReleaseResults().catch(()=>this.log('Release result refresh failed; results remain unknown'));
       void refreshResults();
       this.releaseResultTimer=setInterval(refreshResults,15*60*1000);
+      // restart recovery: events held for research when the service stopped
+      // would otherwise never notify — re-queue them with an immediate deadline
+      // so the very next pass delivers them (with research if it completes fast)
+      const since = new Date(Date.now() - 30 * 60000).toISOString();
+      for (const ev of this.pipeline.store.activeEvents(since)) {
+        if (ev.scoreMeta?.pendingResearch && !ev.scoreMeta?.notifiedFirst) {
+          this.pipeline.pendingResearch.push({ eventId: ev.id, kind: 'alert', enqueuedAt: Date.now(), deadlineAt: Date.now() });
+        }
+      }
     }
     this.loop();
   }
@@ -119,16 +128,37 @@ export class Service {
   // Bounded background research: verify recent high-value unverified events
   // against approved-source articles. Max 2 per pass, one at a time — never
   // blocks capture, never invents; unmatched/mismatch are recorded honestly.
+  // Then drain the pending-research lane: events held for first-notification
+  // verification are re-read fresh (race-safe), composed with whatever
+  // verification state they reached, and sent — deadline guarantees delivery.
   async runResearchPass() {
     if (this._researchRunning) return;
     this._researchRunning = true;
     try {
       const cache = readSourceCache();
       if (!cache) return;
+      const lane = this.pipeline.pendingResearch || [];
+      // prioritize lane events: research them first so verification can land
+      // before the first notification (bounded: 2 fetches per pass total)
+      let fetches = 0;
+      for (const item of lane) {
+        if (fetches >= 2) break;
+        const ev = this.pipeline.store.getEvent(item.eventId);
+        if (!ev || ev.status !== 'active' || ev.scoreMeta?.research) continue;
+        try {
+          const research = await researchEventVerification(ev.canonicalHeadline, cache);
+          fetches++;
+          const current = this.pipeline.store.getEvent(item.eventId);
+          if (!current || current.status !== 'active' || current.canonicalHeadline !== ev.canonicalHeadline) continue;
+          this.pipeline.store.updateEvent(item.eventId, { scoreMeta: { ...(current.scoreMeta || {}), research } });
+        } catch { /* individual verification failure must never crash the pass */ }
+      }
+      // non-lane backlog: recent unverified high/critical events (verification
+      // still improves later digest/briefing content even post-alert)
       const since = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
       const candidates = this.pipeline.store.activeEvents(since)
         .filter((ev) => (ev.tier === 'high' || ev.tier === 'critical') && !ev.scoreMeta?.research && ev.scoreMeta?.cleanHeadline === true)
-        .slice(0, 2);
+        .slice(0, Math.max(0, 2 - fetches));
       for (const ev of candidates) {
         try {
           const research = await researchEventVerification(ev.canonicalHeadline, cache);
@@ -141,6 +171,25 @@ export class Service {
           }
         } catch { /* individual verification failure must never crash the pass */ }
       }
+      // drain the lane: deadline fail-safe OR research-complete -> notify now
+      const now = Date.now();
+      const remaining = [];
+      for (const item of lane) {
+        const ev = this.pipeline.store.getEvent(item.eventId);
+        if (!ev || ev.status !== 'active' || ev.scoreMeta?.notifiedFirst) continue;
+        const ready = ev.scoreMeta?.research || now >= item.deadlineAt;
+        if (!ready) { remaining.push(item); continue; }
+        const scoreMeta = { ...(ev.scoreMeta || {}), pendingResearch: false };
+        this.pipeline.store.updateEvent(ev.id, { scoreMeta });
+        const fresh = this.pipeline.store.getEvent(ev.id);
+        const content = this.outbox.composeAlert(fresh);
+        if (content != null) {
+          this.pipeline.store.updateEvent(ev.id, { scoreMeta: { ...scoreMeta, notifiedFirst: true } });
+          this.outbox.enqueue(item.kind, fresh.tier, fresh.id, content);
+          this.log(`pending-research notification: ${fresh.canonicalHeadline?.slice(0, 60)} (${fresh.scoreMeta?.research?.status || 'unverified-deadline'})`);
+        }
+      }
+      this.pipeline.pendingResearch = remaining;
     } catch (e) {
       this.log('research pass failed; events remain unverified');
     } finally {
