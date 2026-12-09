@@ -50,7 +50,19 @@ export class OcrEngine {
       const ms = Date.now() - t;
       this.stats.recognized++;
       this.stats.totalMs += ms;
-      job.resolve({ text: data.text, confidence: data.confidence, ms });
+      // Geometry-aware line extraction: keep only serializable fields —
+      // tesseract line objects are circular (line.paragraph.block...).
+      // Per-line bbox + confidence drive ticker/banner separation downstream.
+      const lines = Array.isArray(data.lines) ? data.lines.map((l) => ({
+        text: String(l.text || '').trim(),
+        confidence: l.confidence ?? 0,
+        bbox: l.bbox ? { x0: l.bbox.x0, y0: l.bbox.y0, x1: l.bbox.x1, y1: l.bbox.y1 } : null,
+        wordCount: Array.isArray(l.words) ? l.words.filter((w) => String(w.text || '').trim()).length : 0,
+        meanWordConf: Array.isArray(l.words) && l.words.length
+          ? l.words.reduce((a, w) => a + (w.confidence ?? 0), 0) / l.words.length
+          : (l.confidence ?? 0),
+      })).filter((l) => l.text) : null;
+      job.resolve({ text: data.text, confidence: data.confidence, ms, lines });
     } catch (err) {
       this.stats.errors++;
       job.resolve(null);

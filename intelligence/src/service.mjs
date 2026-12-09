@@ -241,7 +241,7 @@ export class Service {
       if (!res) continue;
       const channel = tile.channel;
       if (!channel || channel === '-') continue;
-      await this.pipeline.ingest(tile.idx, channel, res.text, res.confidence, false);
+      await this.pipeline.ingest(tile.idx, channel, res.text, res.confidence, false, undefined, res.lines);
     }
 
     // 5. delivery processing (spool in dry-run)

@@ -8,6 +8,7 @@ import { sha256, normalizeText, sanitizeOcrText, significantTokens } from './uti
 import { classifyText, urgencyOf, relevanceOf, horizonOf } from './classify.mjs';
 import { relateObservation, chooseCanonical, isCorrectionText, independentOf } from './cluster.mjs';
 import { scoreEvent } from './score.mjs';
+import { extractHeadline } from './headline.mjs';
 
 const REPEAT_WINDOW_MS = 6 * 3600 * 1000;   // same-hash suppression window per channel
 const ACTIVE_WINDOW_MS = 8 * 3600 * 1000;   // how long events stay matchable
@@ -28,14 +29,34 @@ export class Pipeline {
 
   // Ingest one OCR result for one tile. Fully synchronous except the optional
   // async LLM enhancement, which is fire-and-forget bounded internally.
-  async ingest(tileIndex, channel, rawOcrText, ocrConfidence, pixelUnchanged, capturedAt = utcNow()) {
+  async ingest(tileIndex, channel, rawOcrText, ocrConfidence, pixelUnchanged, capturedAt = utcNow(), ocrLines = null) {
     const ocrText = sanitizeOcrText(rawOcrText);
+
+    // Geometry-aware extraction gate: when line geometry is present (always
+    // in production), ONLY the coherent banner headline may proceed — ticker
+    // lines, map noise, truncated numerals and unrelated adjacent stories are
+    // rejected here and can never become events. Raw OCR is still stored
+    // untouched in the observation record for provenance.
+    let extractedHeadline = null;
+    if (ocrLines) {
+      const cropH = Math.round((2160 / (this.cfg.capture.tiles.rows || 4)) * (this.cfg.capture.bannerFraction || 0.25));
+      const ex = extractHeadline({ lines: ocrLines, channel, cropHeight: cropH });
+      if (!ex.headline) {
+        this.stats.noise++;
+        return { disposition: 'extraction-rejected', reason: ex.reason };
+      }
+      extractedHeadline = ex.headline;
+    }
+
     // strip the channel's own brand tokens — OCR repeatedly reads the channel
     // logo/watermark, which is constant noise that inflates within-channel
     // similarity and pollutes signatures
     const brandRe = brandTokens(channel);
     const debranded = brandRe ? ocrText.replace(brandRe, ' ') : ocrText;
-    const cleanedText = normalizeText(debranded);
+    // when extraction succeeded, classification/signatures work on the clean
+    // headline only — not the ticker/noise full text
+    const workingText = extractedHeadline || debranded;
+    const cleanedText = normalizeText(workingText);
     if (!cleanedText || cleanedText.length < MIN_MEANINGFUL_LEN) {
       this.stats.noise++;
       return { disposition: 'noise' };
@@ -56,11 +77,14 @@ export class Pipeline {
     });
     this.stats.observations++;
 
-    // classification + urgency + relevance (deterministic, always computed)
-    const classification = classifyText(ocrText);
-    const urgencyInfo = urgencyOf(ocrText, classification);
+    // classification + urgency + relevance (deterministic, always computed).
+    // When extraction succeeded these run on the clean extracted headline —
+    // ticker noise can no longer inject spurious taxonomy or urgency.
+    const classifyInput = extractedHeadline || ocrText;
+    const classification = classifyText(classifyInput);
+    const urgencyInfo = urgencyOf(classifyInput, classification);
     const relevanceInfo = relevanceOf(classification.tags);
-    const horizonInfo = horizonOf(ocrText, classification.tags);
+    const horizonInfo = horizonOf(classifyInput, classification.tags);
 
     // noise floor: nothing taxonomy-relevant AND not urgent -> never an event
     if (classification.score === 0 && urgencyInfo.level === 'low') {
@@ -78,7 +102,7 @@ export class Pipeline {
         return { disposition: 'noise', obsId };
 
       case 'new-event': {
-        const ev = await this.buildEvent({ channel, ocrText, classification, urgencyInfo, relevanceInfo, horizonInfo, ocrConfidence, now });
+        const ev = await this.buildEvent({ channel, ocrText, classification, urgencyInfo, relevanceInfo, horizonInfo, ocrConfidence, now, extractedHeadline });
         ev.id = this.store.insertEvent(ev);
         this.store.linkObservation(ev.id, obsId, now);
         this.stats.newEvents++;
@@ -91,7 +115,7 @@ export class Pipeline {
         const ev = relation.event;
         const corrected = await this.buildEvent({
           channel, ocrText, classification, urgencyInfo, relevanceInfo, ocrConfidence, now,
-          correctionOf: ev.id,
+          correctionOf: ev.id, extractedHeadline,
         });
         corrected.id = this.store.insertEvent(corrected);
         this.store.linkObservation(corrected.id, obsId, now);
@@ -172,13 +196,13 @@ export class Pipeline {
     }
   }
 
-  async buildEvent({ channel, ocrText, classification, urgencyInfo, relevanceInfo, horizonInfo, ocrConfidence, now, correctionOf = null }) {
+  async buildEvent({ channel, ocrText, classification, urgencyInfo, relevanceInfo, horizonInfo, ocrConfidence, now, correctionOf = null, extractedHeadline = null }) {
     const sources = [channel];
     const confirmationCount = 1;
     // canonical headline: first line-ish fragment, trimmed — the raw sanitized
     // OCR capped honestly; LLM may later refine it (marked in llm_status).
     // Computed before scoring because evidence specificity depends on it.
-    const canonicalHeadline = headlineFrom(ocrText);
+    const canonicalHeadline = extractedHeadline || headlineFrom(ocrText);
     const score = scoreEvent({
       urgencyInfo, relevanceInfo, classification, confirmationCount, sources,
       ocrConfidence, sourceReliability: this.cfg.sourceReliability, llmStatus: 'none',
