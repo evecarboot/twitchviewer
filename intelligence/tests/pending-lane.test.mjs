@@ -120,16 +120,47 @@ test('no replay: notifiedFirst events are never re-notified by the lane', async 
   assert.equal(spool.length, 0, 'already-notified never replayed');
 });
 
-test('lane disabled entirely when publicSources off — immediate delivery as before', () => {
+test('publicSources off: ordinary events deliver immediately, while exact FOMC decisions still wait for release evidence', () => {
   const cfg = structuredClone(DEFAULT_CONFIG);
   cfg.publicSources = { enabled: false };
   const store = new Store(path.join(tmp, `laneoff-${Math.random().toString(36).slice(2)}.sqlite`));
   const outbox = new Outbox(cfg, store, { hasWebhook: () => false }, () => {});
   const pipeline = new Pipeline(cfg, store, null, outbox, () => {});
-  const id = strongEvent(store);
-  const r = pipeline.enqueueForEvent(store.getEvent(id), 'alert');
-  assert.notEqual(r.disposition, 'pending-research');
+
+  const ordinary = strongEvent(store, {
+    canonicalHeadline: 'Major refinery shutdown halts fuel output',
+    taxonomy: ['energy-supply'], entities: [], regions: [],
+  });
+  const rOrdinary = pipeline.enqueueForEvent(store.getEvent(ordinary), 'alert');
+  assert.notEqual(rOrdinary.disposition, 'pending-research');
   assert.equal(pipeline.pendingResearch.length, 0);
+
+  const fed = strongEvent(store);
+  const rFed = pipeline.enqueueForEvent(store.getEvent(fed), 'alert');
+  assert.equal(rFed.disposition, 'pending-research', 'release-surprise evidence hold is independent of public-source research');
+  assert.equal(pipeline.pendingResearch.length, 1);
+
+  const cfgOff = structuredClone(cfg);
+  cfgOff.economicCalendar.releaseSurprise.enabled = false;
+  const storeOff = new Store(path.join(tmp, `laneoff2-${Math.random().toString(36).slice(2)}.sqlite`));
+  const pipelineOff = new Pipeline(cfgOff, storeOff, null, new Outbox(cfgOff, storeOff, { hasWebhook: () => false }, () => {}), () => {});
+  const fedOff = strongEvent(storeOff);
+  const rOff = pipelineOff.enqueueForEvent(storeOff.getEvent(fedOff), 'alert');
+  assert.notEqual(rOff.disposition, 'pending-research');
+  assert.equal(pipelineOff.pendingResearch.length, 0);
+});
+
+test('disabling release-surprise evidence also restores the ordinary research deadline', () => {
+  const cfg = structuredClone(DEFAULT_CONFIG);
+  cfg.publicSources = { enabled: true };
+  cfg.research = { pendingDeadlineMs: 3000 };
+  cfg.economicCalendar.releaseSurprise.enabled = false;
+  const store = new Store(path.join(tmp, `lanedeadline-${Math.random().toString(36).slice(2)}.sqlite`));
+  const pipeline = new Pipeline(cfg, store, null, new Outbox(cfg, store, { hasWebhook: () => false }, () => {}), () => {});
+  const fed = strongEvent(store);
+  const r = pipeline.enqueueForEvent(store.getEvent(fed), 'alert');
+  assert.equal(r.disposition, 'pending-research');
+  assert.equal(pipeline.pendingResearch[0].deadlineAt - pipeline.pendingResearch[0].enqueuedAt, 3000);
 });
 
 test.after(() => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {} });

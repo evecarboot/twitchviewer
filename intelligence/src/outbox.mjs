@@ -6,13 +6,32 @@ const chr10=String.fromCharCode(10);
 // even decrypted in dry-run).
 import fs from 'node:fs';
 import {relatedOfficialRelease, publicSourceStatus} from './public-sources.mjs';
-import {releaseResultNote} from './calendar.mjs';
 import {analyzeCase, explainTerms, verificationLabel, compactMarketMap} from './explain.mjs';
+import {headlineMatchesRateAssessment} from './release-surprise.mjs';
 import path from 'node:path';
 import { utcNow, londonNow } from './clock.mjs';
 import { redactSecret } from './util.mjs';
 
 const TIER_RANK = { low: 0, medium: 1, high: 2, critical: 3 };
+
+function fmtPct(v) {
+  if (!Number.isFinite(v)) return null;
+  return `${+v.toFixed(3)}%`;
+}
+
+// Compact numeric provenance for the headline line. It is derived only from an
+// exact same-release assessment already attached to the event — never from a
+// generic "latest Fed release" note, which could be stale or unrelated.
+export function releaseNumbersTag(rs, headline) {
+  if (!rs?.applicable || !rs.exactIdentity || !rs.officialActual || !Number.isFinite(rs.actualValue)) return null;
+  if (!headlineMatchesRateAssessment(rs, headline)) return null;
+  const actual = fmtPct(rs.actualValue);
+  const parts = [`official actual ${actual}`];
+  parts.push(Number.isFinite(rs.forecastValue) ? `forecast ${fmtPct(rs.forecastValue)}` : 'forecast unknown');
+  if (Number.isFinite(rs.previousValue)) parts.push(`prior ${fmtPct(rs.previousValue)}`);
+  const basis = rs.rateBasis === 'target-range-midpoint' ? ' — midpoint' : '';
+  return parts.join(', ') + basis;
+}
 
 export class Outbox {
   constructor(cfg, store, secrets, log = () => {}) {
@@ -72,15 +91,16 @@ export class Outbox {
       meaning = sentences.find((x) => /expect|surprise|because|since|fear|if\b/i.test(x)) || sentences[0] || '';
     }
     if (!meaning || meaning.length < 25) meaning = mm.unknownReason ? 'Economic impact unclear — ' + mm.unknownReason + '.' : 'Economic impact unclear from current evidence.';
-    // verified official result: brief inline tag on the headline when relevant
-    const macroRel = /\b(federal reserve|fed|fomc)\b/i.test(headline) && (ev.taxonomy || []).includes('central-banks');
-    const resNote = macroRel && this.cfg.publicSources?.enabled ? releaseResultNote() : null;
-    const resTag = resNote ? (resNote.match(/decision \(verified [^)]+\): ([^—]+)/)?.[1] || '').trim() : '';
+    // verified exact-release numbers: brief inline tag only when phase-2
+    // identity validation attached official actual evidence to THIS event.
+    const resTag = releaseNumbersTag(ev.scoreMeta?.releaseSurprise, headline);
     let related = null;
     if (this.cfg.publicSources?.enabled) { try { related = relatedOfficialRelease(headline); } catch {} }
     const source = (ev.sources || [])[0] || 'unknown';
 
-    // budget assembly: reduce asset count before ever cutting inside a pair
+    const releaseExtra = resTag && resTag.length <= 85 ? ` (${resTag})` : '';
+    // budget assembly: exact-release numbers are reserved before assets; reduce
+    // asset count before ever cutting inside a pair
     for (let keep = exposure.length; keep >= (exposure.length ? 1 : 0); keep--) {
       const names = exposure.slice(0, keep).map((x) => label(x.instrument));
       const dirs = exposure.slice(0, keep).map((x) => `${label(x.instrument)} ${arrow(x.direction)}`);
@@ -89,14 +109,16 @@ export class Outbox {
       const aLine = `**Assets:** ${names.length ? names.join(', ') : 'none established'}`;
       const dLine = `**Direction:** ${dirs.length ? dirs.join(' · ') + ' — conditional, not advice' : '? unknown — insufficient evidence, not advice'}`;
       let lines = [hLine, mLine, aLine, dLine];
-      let total = lines.join('\n').length;
+      let total = lines.join('\n').length + releaseExtra.length;
       // optional inline provenance extras, only while they fit
       const extras = [];
-      if (resTag && resTag.length <= 85) extras.push({text: ` (official: ${resTag})`, line: 0});
+      if (releaseExtra) extras.push({text: releaseExtra, line: 0});
       const linkUrl = ["related-authority-report","corroborated-by-broadcaster"].includes(research?.status) ? research.url : related?.url;
       if (linkUrl) extras.push({text: ` <${linkUrl}>`, line: 0});
       for (const ex of extras) {
-        if (total + ex.text.length <= 445) {
+        if (ex.text === releaseExtra) {
+          lines[ex.line] += ex.text;
+        } else if (total + ex.text.length <= 445) {
           lines[ex.line] += ex.text;
           total += ex.text.length;
         }

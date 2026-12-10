@@ -11,6 +11,7 @@ import { scoreEvent } from './score.mjs';
 import { compactMarketMap } from './explain.mjs';
 import { extractHeadline } from './headline.mjs';
 import { refineHeadlineText } from './refine.mjs';
+import { looksLikeFomcRateDecision } from './release-surprise.mjs';
 
 const REPEAT_WINDOW_MS = 6 * 3600 * 1000;   // same-hash suppression window per channel
 const ACTIVE_WINDOW_MS = 8 * 3600 * 1000;   // how long events stay matchable
@@ -257,18 +258,22 @@ export class Pipeline {
       this.outbox.stats.suppressedTier++;
       return { id: null, disposition: 'insufficient-market-evidence' };
     }
-    // pending research lane: when public sources are enabled, high/critical
-    // clean events are held briefly so verification can inform the FIRST
-    // notification — deadline fail-safe in the service guarantees delivery
-    // (unverified) even if research never completes.
+    // pending research lane: high/critical clean events are held briefly so
+    // verification can inform the FIRST notification. Public-source research
+    // covers all such events when enabled; exact FOMC rate decisions are also
+    // held for release-surprise evidence even when that research is disabled.
+    // Deadline fail-safe in the service guarantees delivery (unverified) even
+    // if research never completes.
     // lane decisions use PERSISTED state — a stale caller snapshot must never
     // bypass the dedup flags, and durable outbox evidence blocks replay even
     // across upgrade/restart where scoreMeta may have been regenerated
     const persisted = ev.id != null ? this.store.getEvent(ev.id) : null;
     const meta = persisted?.scoreMeta || ev.scoreMeta || {};
     const alreadyQueued = ev.id != null && this.store.hasOutboxFor(ev.id, kind);
+    const releaseEvidenceHold = looksLikeFomcRateDecision(ev.canonicalHeadline)
+      && this.cfg.economicCalendar?.releaseSurprise?.enabled !== false;
     if (
-      this.cfg.publicSources?.enabled &&
+      (this.cfg.publicSources?.enabled || releaseEvidenceHold) &&
       (ev.tier === 'high' || ev.tier === 'critical') &&
       meta.cleanHeadline === true &&
       !meta.research &&
@@ -281,7 +286,10 @@ export class Pipeline {
         // at notification time, so interim updates are never lost
         return { id: null, disposition: 'pending-research-held' };
       }
-      this.pendingResearch.push({ eventId: ev.id, kind, headline: ev.canonicalHeadline, enqueuedAt: Date.now(), deadlineAt: Date.now() + (this.cfg.research?.pendingDeadlineMs || 4 * 60000) });
+      const deadlineMs = releaseEvidenceHold
+        ? (this.cfg.economicCalendar?.releaseSurprise?.pendingDeadlineMs || 6 * 60000)
+        : (this.cfg.research?.pendingDeadlineMs || 4 * 60000);
+      this.pendingResearch.push({ eventId: ev.id, kind, headline: ev.canonicalHeadline, enqueuedAt: Date.now(), deadlineAt: Date.now() + deadlineMs });
       const scoreMeta = { ...meta, pendingResearch: true };
       this.store.updateEvent(ev.id, { scoreMeta });
       return { id: null, disposition: 'pending-research' };

@@ -9,7 +9,9 @@ import fs from 'node:fs';
 import { compactMarketMap } from './explain.mjs';
 import {researchEventVerification} from "./research.mjs";
 import {refreshPublicSources, publicSourceStatus, readSourceCache} from './public-sources.mjs';
-import {refreshReleaseResults} from './calendar.mjs';
+import {refreshReleaseResults, readReleaseResults} from './calendar.mjs';
+import {readConsensusInputs} from './consensus-inputs.mjs';
+import {assessBroadcastEvent, expectationEvidenceText, looksLikeFomcRateDecision} from './release-surprise.mjs';
 import { paths, ensureDirs } from './paths.mjs';
 import { loadConfig } from './config.mjs';
 import { utcNow, londonNow, msUntilLondonTime } from './clock.mjs';
@@ -54,6 +56,9 @@ export class Service {
     this.cycleTimer = null;
     this.startedAt = null;
     this.retentionCounter = 0;
+    // Indirection keeps prototype-bound research-pass tests fully offline: only
+    // the real service instance performs the bounded official-statement probe.
+    this.releaseResultRefresher = refreshReleaseResults;
   }
 
   status() {
@@ -128,6 +133,58 @@ export class Service {
     this.loop();
   }
 
+  // Resolve exact official release + pre-release consensus evidence for central
+  // bank events before the first-notification lane drains. Strictly local typed
+  // consensus input only; automatic provider collection remains disabled. Any
+  // nonexact/stale match removes prior releaseSurprise metadata instead of
+  // reusing it. This method never throws and never blocks the deadline drain.
+  async refreshReleaseSurpriseEvidence(lane = []) {
+    const cfg = this.cfg || this.pipeline?.cfg || {};
+    if (cfg.economicCalendar?.releaseSurprise?.enabled === false) return;
+    try {
+      const laneEvents = [];
+      for (const item of lane) {
+        const ev = this.pipeline.store.getEvent(item.eventId);
+        if (ev?.status === 'active') laneEvents.push(ev);
+      }
+      const needsOfficial = laneEvents.some((ev) => looksLikeFomcRateDecision(ev.canonicalHeadline));
+      if (needsOfficial && typeof this.releaseResultRefresher === 'function') {
+        try { await this.releaseResultRefresher(); } catch { /* unknown remains honest */ }
+      }
+      const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+      const byId = new Map();
+      for (const ev of laneEvents) byId.set(ev.id, ev);
+      for (const ev of this.pipeline.store.activeEvents(since)) {
+        if ((ev.taxonomy || []).includes('central-banks')) byId.set(ev.id, ev);
+      }
+      if (!byId.size) return;
+      const results = readReleaseResults();
+      const ledger = readConsensusInputs();
+      const consensusEntries = ledger.ledgerValid ? ledger.entries : [];
+      const now = new Date();
+      const maxPreReleaseAgeHours = cfg.economicCalendar?.consensus?.maxPreReleaseAgeHours || 72;
+      const postReleaseMatchHours = cfg.economicCalendar?.releaseSurprise?.postReleaseMatchHours || 6;
+      for (const ev of byId.values()) {
+        const assessment = assessBroadcastEvent(ev, { results, consensusEntries, now, maxPreReleaseAgeHours, postReleaseMatchHours });
+        const current = this.pipeline.store.getEvent(ev.id);
+        if (!current || current.status !== 'active' || current.canonicalHeadline !== ev.canonicalHeadline) continue;
+        const meta = { ...(current.scoreMeta || {}) };
+        const before = JSON.stringify(meta.releaseSurprise || null);
+        if (assessment.applicable) {
+          meta.releaseSurprise = assessment;
+          meta.expectationEvidence = expectationEvidenceText(assessment);
+        } else {
+          delete meta.releaseSurprise;
+          if ((current.taxonomy || []).includes('central-banks')) meta.expectationEvidence = 'unknown — no exact verified release match';
+        }
+        const after = JSON.stringify(meta.releaseSurprise || null);
+        if (before !== after || current.scoreMeta?.expectationEvidence !== meta.expectationEvidence) {
+          this.pipeline.store.updateEvent(ev.id, { scoreMeta: meta });
+        }
+      }
+    } catch { /* evidence failure must never delay or corrupt the alert lane */ }
+  }
+
   // Bounded background research: verify recent high-value unverified events
   // against approved-source articles. Max 2 per pass, one at a time — never
   // blocks capture, never invents; unmatched/mismatch are recorded honestly.
@@ -140,6 +197,7 @@ export class Service {
     try {
       const cache = readSourceCache();
       const lane = this.pipeline.pendingResearch || [];
+      await Service.prototype.refreshReleaseSurpriseEvidence.call(this, lane);
       // research fetches require the source cache — but the DEADLINE DRAIN below
       // must never depend on it (absence of cache must not delay notification)
       if (cache) {
@@ -179,7 +237,8 @@ export class Service {
         } catch { /* individual verification failure must never crash the pass */ }
       }
       }
-      // drain the lane: deadline fail-safe OR research-complete -> notify now.
+      // drain the lane: deadline fail-safe, research-complete, or exact verified
+      // release evidence (actual known even if consensus is missing) -> notify now.
       // Independent of cache/feed state. Before sending, re-validate the FRESH
       // event: still active, still high/critical, still clean, still actionable
       // (compactMarketMap) — a headline change to non-actionable content drops
@@ -194,7 +253,9 @@ export class Service {
           this.pipeline.store.updateEvent(item.eventId, { scoreMeta: { ...(ev.scoreMeta || {}), pendingResearch: false } });
           continue; // durable evidence of prior queue — never replay
         }
-        const ready = ev.scoreMeta?.research || now >= item.deadlineAt;
+        const rs = ev.scoreMeta?.releaseSurprise;
+        const releaseEvidenceReady = rs?.applicable === true && rs.exactIdentity === true && rs.officialActual === true;
+        const ready = ev.scoreMeta?.research || releaseEvidenceReady || now >= item.deadlineAt;
         if (!ready) { remaining.push(item); continue; }
         // re-validate actionable/tier/clean state at send time, not hold time
         const actionable = (ev.tier === 'high' || ev.tier === 'critical')
@@ -225,7 +286,7 @@ export class Service {
       }
       this.pipeline.pendingResearch = remaining;
     } catch (e) {
-      this.log('research pass failed; events remain unverified');
+      this.log(`research pass failed; events remain unverified (${String(e?.message || e).slice(0, 120)})`);
     } finally {
       this._researchRunning = false;
     }

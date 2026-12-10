@@ -1,3 +1,5 @@
+import { headlineMatchesRateAssessment } from './release-surprise.mjs';
+
 // Plain-English educational alert content. The owner is learning how world
 // events connect to markets: every alert explains what happened, where and
 // why that matters economically, the step-by-step causal chain (event ->
@@ -194,6 +196,60 @@ export function issuerOf(h) {
   return null;
 }
 
+// Exact validated rate-surprise mapping. Positive diff means the post-decision
+// rate level is higher than the validated pre-release consensus — relatively
+// hawkish even when the decision itself was a cut. The wording deliberately
+// avoids unqualified jargon and never equates consensus with market pricing.
+function rateSurpriseMap(rs, e, h) {
+  // This milestone is deliberately FOMC/US-only. Do not let a future or malformed
+  // non-USD assessment reuse the hardcoded USD mechanism below.
+  if (rs?.currency !== 'USD' || e.name !== 'US') return null;
+  if (!rs?.applicable || !rs.exactIdentity || !rs.officialActual || !headlineMatchesRateAssessment(rs, h)) return null;
+  const currency = e.currency;
+  const shortYields = e.name === 'US' ? 'short Treasury yields' : e.yields;
+  if (rs.status === 'hawkish' || rs.status === 'dovish') {
+    const hawkish = rs.status === 'hawkish';
+    const dir = hawkish ? 'potentially bullish' : 'potentially bearish';
+    return {
+      causal: hawkish
+        ? 'Rates beat consensus; higher returns can draw money into USD deposits, lifting USD and short yields — consensus is not market pricing.'
+        : 'Rates miss consensus; lower returns can move money abroad, selling USD and lowering short yields — consensus is not market pricing.',
+      established: true,
+      exposures: [
+        { instrument: currency, direction: dir, why: `actual rate is ${hawkish ? 'above' : 'below'} validated pre-release consensus; consensus is not market pricing` },
+        { instrument: shortYields, direction: dir, why: 'expected policy rates move in the same direction as the validated surprise' },
+        { instrument: 'rate-sensitive shares', direction: 'unknown', why: 'borrowing-cost effects can conflict with growth and inflation context' },
+      ],
+    };
+  }
+  if (rs.status === 'in-line') {
+    return {
+      causal: 'US rates matched the pre-release consensus, so there is no automatic currency or yield move from surprise; guidance and economic context can still matter.',
+      established: true,
+      exposures: [
+        { instrument: currency, direction: 'unknown', why: 'decision matched validated consensus — no automatic surprise move' },
+        { instrument: shortYields, direction: 'unknown', why: 'decision matched validated consensus — no automatic surprise move' },
+        { instrument: 'rate-sensitive shares', direction: 'unknown', why: 'guidance and economic context remain unknown' },
+      ],
+    };
+  }
+  if (rs.status === 'missing-consensus' || rs.status === 'conflicting-consensus') {
+    const conflict = rs.status === 'conflicting-consensus';
+    return {
+      causal: conflict
+        ? 'Validated pre-release forecasts conflict, so the decision cannot be honestly compared with consensus; direction remains unknown.'
+        : 'An official US rate decision is verified, but no validated pre-release forecast exists; direction is unknown rather than inferred from the rate change.',
+      established: true,
+      exposures: [
+        { instrument: currency, direction: 'unknown', why: conflict ? 'validated forecasts conflict' : 'validated pre-release forecast missing' },
+        { instrument: shortYields, direction: 'unknown', why: conflict ? 'validated forecasts conflict' : 'validated pre-release forecast missing' },
+        { instrument: 'rate-sensitive shares', direction: 'unknown', why: 'surprise and policy context unknown' },
+      ],
+    };
+  }
+  return null;
+}
+
 // Returns { causal, exposures[], established } — compact truth-preserving
 // market map. established=false means no specific market impact established.
 export function compactMarketMap(ev) {
@@ -302,22 +358,34 @@ export function compactMarketMap(ev) {
       return {established:true,causal:'Persistent inflation could delay rate cuts, supporting the currency and lifting yields if rate expectations rise.',exposures:[{instrument:e.currency,direction:'potentially bullish',why:'if expectations shift toward higher rates'},{instrument:e.yields,direction:'potentially bullish',why:'if rate expectations rise'},{instrument:'rate-sensitive shares',direction:'potentially bearish',why:'higher borrowing costs'}]};
     }
     const e = econOf(h);
+    const surprise = rateSurpriseMap(ev.scoreMeta?.releaseSurprise, e, h);
+    if (surprise) return surprise;
     const fxCode = e.name === 'UK' ? 'GBP' : e.name === 'euro area' ? 'EUR' : 'USD';
-    if (cut && !hike && !uncertain) return {
-      causal: `A rate cut makes borrowing cheaper; if investors expected less easing, lower relative returns can move money abroad, selling ${fxCode} for foreign currencies and weakening ${fxCode} — forecast unknown.`,
+    const hold = /\b(holds? (?:its |the |interest |policy |benchmark )*rates?|keeps? (?:its |the |interest |policy |benchmark )*rates?|leaves? (?:its |the |interest |policy |benchmark )*rates?|maintains? (?:its |the |interest |policy |benchmark )*rates?|rates? (?:held|kept|left) (?:unchanged|steady)|interest rates steady)\b/.test(h);
+    if (hold && !cut && !hike && !uncertain) return {
+      causal: `Rates are unchanged; the effect depends on what investors expected. If they expected a rise, relative returns can disappoint and weaken ${fxCode} — forecast unknown.`,
       established: true,
       exposures: [
-        { instrument: e.currency, direction: 'unknown', why: 'lower rates can weaken the currency only if the cut is more dovish than expected; forecast unknown' },
-        { instrument: e.yields, direction: 'unknown', why: 'yields can fall if the cut is more dovish than expected; an in-line or hawkish cut can differ — forecast unknown' },
+        { instrument: e.currency, direction: 'unknown', why: 'an unchanged rate can support or weaken the currency depending on the expected decision; forecast unknown' },
+        { instrument: e.yields, direction: 'unknown', why: 'yields depend on whether investors expected a rise, cut, or hold; forecast unknown' },
+        { instrument: 'rate-sensitive shares', direction: 'unknown', why: 'borrowing costs are unchanged, but the expected path and guidance matter; forecast unknown' },
+      ],
+    };
+    if (cut && !hike && !uncertain) return {
+      causal: `A rate cut makes borrowing cheaper; if investors expected a smaller cut, lower relative returns can move money abroad, selling ${fxCode} for foreign currencies and weakening ${fxCode} — forecast unknown.`,
+      established: true,
+      exposures: [
+        { instrument: e.currency, direction: 'unknown', why: 'lower rates can weaken the currency only if the cut is larger than expected; forecast unknown' },
+        { instrument: e.yields, direction: 'unknown', why: 'yields can fall if the cut is larger than expected; an in-line or smaller cut can differ — forecast unknown' },
         { instrument: 'rate-sensitive shares', direction: 'unknown', why: 'cheaper financing can help valuations, but growth-scare cuts can hurt shares; forecast and reason unknown' },
       ],
     };
     if (hike && !cut && !uncertain) return {
-      causal: `A rate rise makes borrowing costlier; if investors expected less tightening, higher relative returns can attract money into ${fxCode} deposits, strengthening ${fxCode} — forecast unknown.`,
+      causal: `A rate rise makes borrowing costlier; if investors expected a smaller rise, higher relative returns can attract money into ${fxCode} deposits, strengthening ${fxCode} — forecast unknown.`,
       established: true,
       exposures: [
-        { instrument: e.currency, direction: 'unknown', why: 'higher rates can support the currency only if the hike is more hawkish than expected; forecast unknown' },
-        { instrument: e.yields, direction: 'unknown', why: 'yields can rise if the hike is more hawkish than expected; an in-line or dovish hike can differ — forecast unknown' },
+        { instrument: e.currency, direction: 'unknown', why: 'higher rates can support the currency only if the rise is larger than expected; forecast unknown' },
+        { instrument: e.yields, direction: 'unknown', why: 'yields can rise if the rise is larger than expected; an in-line or smaller rise can differ — forecast unknown' },
         { instrument: 'rate-sensitive shares', direction: 'unknown', why: 'costlier borrowing can compress valuations, but the expected path and growth outlook matter; forecast unknown' },
       ],
     };
@@ -328,8 +396,10 @@ export function compactMarketMap(ev) {
   // inflation release — rise/fall vs prior is NOT a surprise vs forecasts
   if (tags.includes('macro-releases') && /\b(inflation|cpi|consumer price index|pce)\b/.test(h)) {
     const scheduledPreview = /\b(due\s+(?:tomorrow|today|later|this week)|tomorrow|next week|next month|report\s+due|data\s+due|preview|what to expect|upcoming)\b/.test(h)
-      || /\b(inflation|cpi|consumer price index|pce)\s+(?:may|might|could|is expected to|is forecast to|is projected to)\b/.test(h);
-    if (scheduledPreview) return none('scheduled preview or upcoming release, not a released result');
+      || /\b(inflation|cpi|consumer price index|pce)\s+(?:may|might|could|is expected to|expected to|is forecast to|forecast to|is projected to|projected to)\b/.test(h);
+    if (scheduledPreview) return none('scheduled preview or forecast, not a released result');
+    const numericReading = /\b(?:rises?|rose|increases?|increased|falls?|fell|eased|slowed|came in|comes in|printed|revised|was|were|at|to)\s+(?:to\s+|at\s+)?-?\d+(?:\.\d+)?\s*(?:percent|%)\b/.test(h);
+    if (!numericReading) return none('inflation is mentioned, but no actual released numeric reading is established');
     const identified = /\b(uk|britain|british|united kingdom|ons)\b/.test(h) || /\b(us|u\.s\.|united states|american|bls)\b/.test(h) || /\b(eurozone|euro area)\b/.test(h);
     if (!identified) return none('the economy measured is not identified in the evidence');
     const e = econOf(h);
@@ -375,13 +445,14 @@ export function compactMarketMap(ev) {
     const recovery = recoveryRe.test(h);
     const noLoss = /\b(unaffected|not affected|no (?:material |actual |oil |gas |fuel |output |production |supply )*(?:loss|reduction|disruption|interruption)|without (?:loss|disruption|interruption)|avoids? disruption|averted|output (?:remains|is|stays) (?:unchanged|stable|normal)|continues? (?:normally|operating|running)|remains? (?:open|operational|running))\b/.test(h);
     const denied = /\b(denies|denied|denying|no truth to|rejects? reports?|dismisses? reports?|refutes?)\b/.test(h);
-    const futureOrSpeculative = /\b(may|might|could|possibly|potentially|expected to|set to|poised to|considering|weighing|due to close|will close|tomorrow|next week|next month|next year)\b/.test(h);
+    const futureOrSpeculative = /\b(may|might|could|possibly|potentially|expected to|set to|poised to|considering|weighing|due to close|will close|will resume|will reopen|will restart|due to resume|due to reopen|due to restart|tomorrow|next week|next month|next year)\b/.test(h);
     const recoveryAfterPast = /\b(resumes?|resumed|restarts?|restarted|reopens?|reopened|restored|restores?|returns? online|back online)\b[^.]{0,60}\b(after|following)\b[^.]{0,80}\b(shutdown|shut down|closure|outage|repairs?|maintenance)\b/.test(h)
       || /\b(after|following)\b[^.]{0,80}\b(shutdown|shut down|closure|outage|repairs?|maintenance)\b[^.]{0,80}\b(resumes?|resumed|restarts?|restarted|reopens?|reopened|restored|restores?|returns? online|back online)\b/.test(h);
     const mixedContinuing = /\b(but|however|despite|while|ongoing|still|remains? (?:closed|shut|blocked)|continues? (?:closed|shut|blocked)|elsewhere)\b/.test(h);
     if (noLoss) return none('no actual loss of energy supply — output or deliveries are explicitly unaffected');
     if (denied) return none('denial or disputed report — no actual supply change established');
     if (disruption && !recovery && futureOrSpeculative) return none('possible or future disruption, not an actual supply loss');
+    if (recovery && futureOrSpeculative) return none('possible or future restoration, not actual returning supply');
     if (recovery && disruption && (!recoveryAfterPast || mixedContinuing)) {
       return none('mixed restoration and continuing disruption evidence — net supply direction not established');
     }

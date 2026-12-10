@@ -6,6 +6,7 @@ import os0 from 'node:os';
 import path0 from 'node:path';
 process.env.INTEL_DATA_ROOT = fs0.mkdtempSync(path0.join(os0.tmpdir(), 'cal-test-root-'));
 const {releaseContext, calendarNote, isLikelyStaleReleaseReport, SCHEDULE, parseFomcDecision, releaseResultStatus, refreshReleaseResults, fomcStatementUrl, readReleaseResults} = await import('../src/calendar.mjs');
+const {paths} = await import('../src/paths.mjs');
 const SCHED2 = SCHEDULE;
 import assert from 'node:assert/strict';
 
@@ -95,6 +96,9 @@ test('hold and cut parse correctly with magnitudes', () => {
   const cut = parseFomcDecision('The Committee decided to lower the target range for the federal funds rate by 1/2 percentage point to 3 to 3-1/4 percent.');
   assert.equal(cut.outcome, 'cut');
   assert.equal(cut.magnitude, 0.5);
+  const decimal = parseFomcDecision('The Committee decided to raise the target range for the federal funds rate by 0.25 percentage point to 4 to 4-1/4 percent.');
+  assert.equal(decimal.outcome, 'hike');
+  assert.equal(decimal.magnitude, 0.25);
 });
 
 test('2027 dates now seeded with provenance', () => {
@@ -115,16 +119,14 @@ test('release states: upcoming/imminent before, released-result-unknown without 
 });
 
 test('refresh failure leaves result unknown, never guesses', async () => {
-  const tmp = fs2.mkdtempSync(path2.join(os2.tmpdir(), 'relres-fail-'));
-  process.env.INTEL_DATA_ROOT = tmp;
+  fs2.rmSync(path2.join(paths.root, 'release-results.json'), {force: true});
   const results = await refreshReleaseResults(async () => { throw new Error('network down'); }, new Date('2026-12-09T21:00:00Z'));
   assert.equal(results['fomc-20261209'].parsed, null);
   assert.match(results['fomc-20261209'].error, /network/);
-  fs2.rmSync(tmp, {recursive: true, force: true});
+});
 
 test('refreshReleaseResults fetches official statement, parses, caches — mock transport', async () => {
-  const tmp = fs2.mkdtempSync(path2.join(os2.tmpdir(), 'relres-'));
-  process.env.INTEL_DATA_ROOT = tmp;
+  fs2.rmSync(path2.join(paths.root, 'release-results.json'), {force: true});
   const fixture = fs2.readFileSync(new URL('./fixtures/fed-statement-20261209.txt', import.meta.url), 'utf8');
   const html = '<html><body><p>' + fixture + '</p></body></html>';
   const bytes = Buffer.from(html);
@@ -137,8 +139,4 @@ test('refreshReleaseResults fetches official statement, parses, caches — mock 
   // second refresh must not refetch (cached)
   const again = await refreshReleaseResults(async () => { throw new Error('must not refetch'); }, new Date('2026-12-09T22:00:00Z'));
   assert.equal(again['fomc-20261209'].parsed.outcome, 'hike');
-  fs2.rmSync(tmp, {recursive: true, force: true});
-});
-
-
 });

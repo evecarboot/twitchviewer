@@ -12,6 +12,9 @@
 //   node src/cli.mjs delivery-off        — return to dry-run spooling
 //   node src/cli.mjs stop                — ask a running service to stop (removes lock if dead)
 //   node src/cli.mjs events [n]          — show recent events summary
+//   node src/cli.mjs consensus-template  — print typed pre-release consensus input shape
+//   node src/cli.mjs consensus-add file  — immutable-append one validated local consensus snapshot
+//   node src/cli.mjs consensus-list      — list local consensus ledger integrity and entries
 //   node src/cli.mjs doctor              — verify runtime prerequisites honestly
 import fs from 'node:fs';
 import readline from 'node:readline';
@@ -20,6 +23,7 @@ import { loadConfig, writeDefaultConfig, DEFAULT_CONFIG } from './config.mjs';
 import { Secrets } from './secrets.mjs';
 import { Store } from './store.mjs';
 import { londonNow } from './clock.mjs';
+import { appendConsensusInput, consensusInputTemplate, readConsensusInputs } from './consensus-inputs.mjs';
 
 const cmd = process.argv[2] || 'status';
 
@@ -183,6 +187,46 @@ async function main() {
         console.log(`   ${ev.taxonomy.join(',') || '-'} · updated ${ev.updatedAt}`);
       }
       store.close();
+      break;
+    }
+
+    case 'consensus-template': {
+      console.log(JSON.stringify(consensusInputTemplate(), null, 2));
+      console.log('\nSave one completed object as JSON, then: node src/cli.mjs consensus-add <file>');
+      console.log('The interface assigns recordedAt and a hash chain itself; both capture and record must predate the release.');
+      break;
+    }
+
+    case 'consensus-add': {
+      const file = process.argv[3];
+      if (!file) {
+        console.log('usage: node src/cli.mjs consensus-add <json-file>');
+        process.exit(2);
+      }
+      let input;
+      try {
+        input = JSON.parse(fs.readFileSync(file, 'utf8'));
+      } catch (err) {
+        console.log('failed to read JSON input:', err.message);
+        process.exit(2);
+      }
+      const r = appendConsensusInput(input);
+      if (!r.ok) {
+        console.log('consensus input rejected:', r.errors.join(', '));
+        process.exit(2);
+      }
+      console.log(`consensus snapshot immutable-appended for ${r.entry.releaseId} at ${r.entry.recordedAt}`);
+      console.log(`ledger: ${r.file}`);
+      break;
+    }
+
+    case 'consensus-list': {
+      const ledger = readConsensusInputs();
+      console.log(`ledger integrity: ${ledger.ledgerValid ? 'valid' : 'INVALID — all automatic use fails closed'}`);
+      if (!ledger.entries.length) console.log('no consensus snapshots recorded');
+      for (const e of ledger.entries) {
+        console.log(`${e.releaseId} ${e.currency} ${e.indicator} value=${e.value}${e.unit === 'percent' ? '%' : ''} captured=${e.capturedAt} recorded=${e.recordedAt} provider=${e.provider} basis=${e.permissionBasis}`);
+      }
       break;
     }
 

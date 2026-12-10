@@ -12,8 +12,9 @@
 //  - 'due-now'   : within the release window (release expected, not yet verified)
 //  - 'unverified-post' : after the expected moment; actual outcome unknown
 //                        unless a verified official release was matched
-// Consensus/expectation is ALWAYS unknown — no lawful free consensus source
-// verified on this PC (myfxbook access NOT verified as authorized; not used).
+// Consensus/expectation is unknown unless an exact typed pre-release snapshot
+// exists in the separate local evidence ledger. There is still no verified
+// automatic consensus provider on this PC; Forex Factory is not used.
 import { londonParts } from './clock.mjs';
 
 // provenance: https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
@@ -43,16 +44,33 @@ function fomcReleaseInstant(yyyymmdd) {
   return new Date(Date.UTC(y, mo, d, 14 + off, 0));   // 14:00 ET -> UTC
 }
 
+// Canonical machine identity for a US federal funds target-range decision.
+// Consensus/actual evidence must match every field exactly; target-range
+// midpoint is explicit so a midpoint is never silently mixed with a bound,
+// a percentage-point change, or another indicator.
+export const FOMC_RATE_IDENTITY = Object.freeze({
+  currency: 'USD',
+  region: 'US',
+  indicator: 'federal-funds-target-range-midpoint',
+  unit: 'percent',
+  measure: 'rate-level',
+  frequency: 'point-in-time',
+  rateBasis: 'target-range-midpoint',
+});
+
+const fomcEntry = (d, provenance) => ({
+  id: `fomc-${d}`,
+  kind: 'central-bank-decision',
+  institution: 'Federal Reserve (FOMC)',
+  releaseAt: fomcReleaseInstant(d).toISOString(),
+  provenance,
+  verified: true,
+  ...FOMC_RATE_IDENTITY,
+});
+
 // The verified seed set. kind/classification drive context annotations.
 export const SCHEDULE = [
-  ...FOMC_2026.map((d) => ({
-    id: `fomc-${d}`,
-    kind: 'central-bank-decision',
-    institution: 'Federal Reserve (FOMC)',
-    releaseAt: fomcReleaseInstant(d).toISOString(),
-    provenance: 'federalreserve.gov/monetarypolicy/fomccalendars.htm (fetched 2026-12-09)',
-    verified: true,
-  })),
+  ...FOMC_2026.map((d) => fomcEntry(d, 'federalreserve.gov/monetarypolicy/fomccalendars.htm (fetched 2026-12-09)')),
 ];
 
 const HOUR = 3600000;
@@ -81,7 +99,7 @@ export function releaseContext(now = new Date()) {
       ...ev, status,
       releaseAtUtc: ev.releaseAt,
       releaseAtLondon: `${lp.hour}:${String(lp.minute).padStart(2, '0')} London`,
-      consensus: 'unknown — no verified lawful consensus source',
+      consensus: 'unknown — no validated pre-release consensus evidence',
     });
   }
   return out.sort((a, b) => Date.parse(a.releaseAt) - Date.parse(b.releaseAt));
@@ -128,14 +146,7 @@ import {paths} from './paths.mjs';
 // (table structure; statement links do not exist yet for future meetings)
 const FOMC_2027 = ['20270127', '20270317', '20270428', '20270609', '20270728', '20270915', '20271027', '20271117'];
 for (const d of FOMC_2027) {
-  SCHEDULE.push({
-    id: `fomc-${d}`,
-    kind: 'central-bank-decision',
-    institution: 'Federal Reserve (FOMC)',
-    releaseAt: fomcReleaseInstant(d).toISOString(),
-    provenance: 'federalreserve.gov/monetarypolicy/fomccalendars.htm (2027 table, fetched 2026-12-09)',
-    verified: true,
-  });
+  SCHEDULE.push(fomcEntry(d, 'federalreserve.gov/monetarypolicy/fomccalendars.htm (2027 table, fetched 2026-12-09)'));
 }
 
 const resultsFile = () => path.join(paths.root, 'release-results.json');
@@ -159,7 +170,7 @@ function writeReleaseResults(r) {
 // is present — absence of parse is result-unknown, never a guess.
 export function parseFomcDecision(text) {
   const t = String(text || '').replace(/\s+/g, ' ');
-  const m = t.match(/decided to (raise|lower|maintain) the target range for the federal funds rate(?:\s+by\s+([\d/]+)\s+percentage\s+point)?(?:\s+to\s+([\d][^.]{0,30}?percent))?/i);
+  const m = t.match(/decided to (raise|lower|maintain) the target range for the federal funds rate(?:\s+by\s+(\d+(?:\.\d+)?(?:\/\d+)?)\s+percentage\s+point)?(?:\s+to\s+([\d][^.]{0,30}?percent))?/i);
   if (!m) return null;
   const action = m[1].toLowerCase();
   const outcome = action === 'raise' ? 'hike' : action === 'lower' ? 'cut' : 'hold';
@@ -206,9 +217,11 @@ export async function refreshReleaseResults(fetcher = fetch, now = new Date()) {
   for (const ev of SCHEDULE) {
     if (!ev.id.startsWith('fomc-')) continue;
     const at = Date.parse(ev.releaseAt);
-    if (now.getTime() - at < 20 * 60000) continue;          // not yet 20min past release moment
+    if (now.getTime() - at < 2 * 60000) continue;           // allow the official statement a short publication grace
     if (now.getTime() - at > 30 * 24 * 3600 * 1000) continue; // far past — one-shot history, skip
     if (results[ev.id]?.parsed) continue;
+    const priorErrorAt = Date.parse(results[ev.id]?.fetchedAt || '');
+    if (results[ev.id]?.error && Number.isFinite(priorErrorAt) && now.getTime() - priorErrorAt < 60000) continue; // negative-cache one minute
     if (fetched >= 2) break;
     const yyyymmdd = ev.id.slice(5);
     const url = fomcStatementUrl(yyyymmdd);
@@ -239,20 +252,4 @@ export function releaseResultStatus(ev, results = readReleaseResults(), now = ne
   const r = results[ev.id];
   if (r?.parsed) return {state: 'released-result-known', result: r.parsed, url: r.url, fetchedAt: r.fetchedAt};
   return {state: 'released-result-unknown'};
-}
-
-// Compact verified-result line for alerts — never claims more than parsed.
-export function releaseResultNote(now = new Date(), results = readReleaseResults()) {
-  for (const ev of SCHEDULE) {
-    const st = releaseResultStatus(ev, results, now);
-    if (st.state !== 'released-result-known') continue;
-    const ageH = (now.getTime() - Date.parse(ev.releaseAt)) / 3600000;
-    if (ageH > 72) continue;
-    const r = st.result;
-    const verb = r.outcome === 'hike' ? 'raised' : r.outcome === 'cut' ? 'cut' : 'held';
-    const mag = r.magnitude != null ? ` by ${r.magnitude}pt` : '';
-    const range = r.rangeText ? ` to ${r.rangeText}` : '';
-    return `📋 Official ${ev.institution} decision (verified ${ev.releaseAt.slice(0, 10)}): ${verb}${mag}${range} — broadcast commentary is not the decision`;
-  }
-  return null;
 }

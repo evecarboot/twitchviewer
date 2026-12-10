@@ -41,7 +41,7 @@ export function scoreEvent({ urgencyInfo, relevanceInfo, classification, confirm
     taxonomyEvidence: classification.evidence,
     confidenceComponents: [],
     confirmationNote: null,
-    expectationEvidence: 'unknown — no verified economic-calendar source configured',
+    expectationEvidence: 'unknown — no validated pre-release consensus evidence',
     independentSources: confirmationCount,
   };
 

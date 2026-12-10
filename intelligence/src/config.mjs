@@ -74,9 +74,20 @@ export const DEFAULT_CONFIG = {
   },
 
   economicCalendar: {
-    // No legitimate free automated source verified yet — explicitly unknown.
-    // Scoring treats expectation/surprise as unknown rather than fabricating.
+    // No legitimate free automated consensus source verified yet — explicitly
+    // unknown. The typed local input ledger is owner-entered/explicitly
+    // permitted evidence only; automatic collection is disabled by default.
     source: null,
+    consensus: {
+      automaticCollection: false,
+      provider: null,
+      maxPreReleaseAgeHours: 72,
+    },
+    releaseSurprise: {
+      enabled: true,
+      pendingDeadlineMs: 6 * 60000,
+      postReleaseMatchHours: 6,
+    },
   },
 
   sourceReliability: {

@@ -28,9 +28,10 @@ data, no extra screens/tiles/dashboards, no changes to the wall itself.
   sources never confirm each other; corrections detection; material-change
   tracking; exact-repeat suppression so stale tickers never re-fire.
 - **Explainable scoring** — urgency × confidence × relevance with the full
-  breakdown stored per event (`scoreMeta`). Surprise/expectation is honestly
-  **unknown** (no verified free economic-calendar source configured). No
-  fabricated prices, directions, or probabilities.
+  breakdown stored per event (`scoreMeta`). Surprise/expectation remains
+  honestly **unknown unless exact validated evidence exists** for the bounded
+  FOMC rate-decision lane described below. No fabricated prices, directions,
+  probabilities, forecasts, or market reactions.
 - **Discord outbox, dry-run default** — alerts/digests/corrections/briefings
   are composed and spooled to `D:\TwitchViewerIntelligence\outbox-spool\` as
   text files. **No network delivery happens in dry-run — verified by tests
@@ -94,22 +95,115 @@ data, no extra screens/tiles/dashboards, no changes to the wall itself.
 - **Live Discord delivery** — never tested with a real webhook (none exists;
   the owner configures it interactively later). Mock-transport tests cover
   retry/429/redaction logic only.
-- **Economic calendar / consensus** — not implemented. Validation probes of
-  the owner-supplied Forex Factory weekly JSON on 2026-12-09 returned
-  current-week rows with exactly `title`, `country`, `date`, `impact`,
-  `forecast` and `previous` string fields; there are no `actual` values,
-  values are formatted unit-bearing text, and blanks are common. The terms
-  page was not machine-verifiable (HTTP 403), and no developer licence or
-  automated-use permission was verified. Phase 2 therefore remains blocked on
-  explicit permission/legal review; if approved it must poll at
-  most hourly, snapshot pre-release forecast/previous values immutably, match
-  exact event and units, and keep official actual results separate.
+- **Automatic economic-calendar consensus collection** — still **not
+  implemented or verified**. The bounded calculation/input engine below exists,
+  but there is currently no approved live consensus provider on this PC.
+  Validation probes of the owner-supplied Forex Factory weekly JSON on
+  2026-12-09 returned current-week rows with exactly `title`, `country`,
+  `date`, `impact`, `forecast` and `previous` string fields; there are no
+  `actual` values, values are formatted unit-bearing text, and blanks are
+  common. The notices/terms page restricts copying, republication and
+  redistribution of the calendar database and was not machine-verifiable as
+  granting automated-use permission. Therefore this repository contains **no
+  Forex Factory polling, caching, scraping, copied database, or redistribution
+  bypass**. If permission is ever established, any future adapter must snapshot
+  pre-release forecast/previous values immutably, match exact event and units,
+  keep official actual results separate, and be separately owner-approved.
 - **Tile geometry assumes the kiosk 4×4 fullscreen grid** — toolbar-expanded
   or rearranged layouts will produce garbage OCR input until config is updated
   (see Configuration). Geometry is validated by window size but not by content.
 - **Occlusion detection is best-effort** — fail-closed covers minimized/
   invisible/resized/black; a window fully covered by another fullscreen app
   may not be distinguishable from normal operation.
+
+## Bounded release-surprise engine — implemented, FOMC rates only
+
+This phase deliberately implements **only US FOMC federal-funds target-range
+rate decisions**. It is not general macroeconomic-indicator coverage and does
+not claim CPI, payrolls, GDP, BoE, ECB or any other release support.
+
+Implemented locally and deterministically:
+
+- Exact machine identity: release id, currency, region, indicator, occurrence
+  timestamp, unit (`percent`), measure (`rate-level`), frequency
+  (`point-in-time`) and basis (`target-range-midpoint`) must all match.
+- Official actual evidence: seeded official FOMC dates have provenance; due
+  statements are fetched read-only from fixed `federalreserve.gov` statement
+  URLs after a two-minute publication grace, at most two fetches per refresh,
+  parsed strictly, and cached in `release-results.json`. Failure or missing
+  numeric parse leaves the result unknown — outcomes are never hardcoded.
+- Typed pre-release consensus input: `consensus-inputs.json` is an append-only
+  local ledger whose entries include capture time, record time, source
+  provenance, permission basis, exact identity, previous and revised-previous
+  fields separately, plus an integrity hash chain. `automaticCollection` is
+  `false` by default. The CLI can print and append owner-entered or explicitly
+  permitted snapshots:
+
+  ```
+  node src/cli.mjs consensus-template
+  node src/cli.mjs consensus-add <json-file>
+  node src/cli.mjs consensus-list
+  ```
+
+  The supported interface assigns `recordedAt` and hashes itself. Both capture
+  and record times must predate the release; post-release, stale, wrong-event,
+  wrong-region, wrong-unit, wrong-measure, wrong-frequency, malformed or
+  conflicting snapshots are rejected or ignored. Mutating the ledger breaks the
+  hash chain and all automatic use fails closed. Previous and revised-previous
+  values are never fallback forecasts.
+- Calculation: pure actual-minus-forecast in identical units, reported in basis
+  points for rate levels. Positive means the post-decision rate is higher than
+  validated consensus (relatively hawkish), negative means lower (relatively
+  dovish). This correctly makes a smaller-than-expected cut hawkish and a
+  larger-than-expected cut dovish. In-line decisions produce no automatic
+  direction. Zero/negative rate levels remain valid numeric inputs.
+- First-alert integration: likely FOMC decisions receive a six-minute pending
+  evidence window instead of the ordinary research deadline. This hold is
+  independent of unrelated public-source research being enabled. The service tries
+  to resolve official actual evidence and local typed consensus before the
+  first notification. The deadline still fails safe: missing evidence produces
+  `forecast unknown` and `?` directions rather than suppressing the alert or
+  inventing consensus. Exact validated numbers may appear compactly in the
+  headline only when same-event identity is proven; stale or unrelated
+  release-result metadata is stripped. Output remains exactly four lines and
+  within the 450-character cap. Consensus is explicitly **not market pricing**,
+  and no observed market move is claimed.
+
+Deployment prerequisites for useful live operation are therefore explicit:
+the service must have read-only access to `federalreserve.gov` for official
+statements, and an owner-entered/explicitly permitted consensus snapshot must
+be immutably appended **before** the release. Without that snapshot the engine
+still runs but correctly remains `missing-consensus`/unknown. There is no live
+consensus provider configured today, and this work has not been promoted to
+the live runtime.
+
+### MT5 native-calendar investigation — no verified provider
+
+The documented MQL5 economic-calendar API (`CalendarValueHistory`,
+`MqlCalendarValue`, etc.) exists only inside a MetaTrader 5 terminal/MQL5
+environment, not as a standalone free HTTP API. The structure can expose
+`actual_value`, `forecast_value`, `prev_value` and `revised_prev_value` scaled
+by 10^6, with absent values represented by `LONG_MIN`; event metadata can
+include type, sector, frequency, accuracy, unit/multiplier, digits, source URL,
+event code and name. Important proof obligations: calendar times use the
+**trade-server timezone**, event IDs can change, and terminal/broker server
+support must be verified rather than assumed.
+
+Local non-credential probe on this PC found no `terminal64.exe` in the standard
+MetaTrader 5 Program Files locations and no MT5 registry entry; only an IG
+MetaTrader 4 terminal was registered. A MetaQuotes roaming terminal directory
+exists, but that is not evidence of a working MT5 installation or calendar
+access. No credentials or account data were read, no terminal was installed,
+no account was created, and no trading/autotrading was enabled.
+
+A future adapter is feasible only as a separately owner-approved read-only
+terminal bridge. Before use it must prove: MT5 calendar availability on the
+selected server, exact server-time-to-UTC conversion, stable same-event ID
+resolution at runtime, pre-release snapshot capture, unit/field scaling, and
+permission/licensing. It must export typed local evidence into the same
+immutable input interface, never trade or autotrade, never read credentials
+into this repository, and never pretend to be a verified live provider until
+those proofs are independently demonstrated.
 
 ## Setup
 
@@ -175,7 +269,12 @@ control-char stripping, malformed LLM output rejection, schema validation,
 dry-run no-network proof, mock-transport send path, 429/500 retry + backoff +
 death cap, secret redaction, rate limiting, digest/briefing composition, DST
 correctness, governor pause logic, capture fail-closed, restart persistence,
-retention bounding, singleton lock protocol.
+retention bounding, singleton lock protocol, exact FOMC release identity and
+timing validation, immutable consensus-input integrity, missing/conflicting
+consensus fail-closed behavior, correct hawkish/dovish signs for larger and
+smaller hikes/cuts, in-line holds, first-alert integration, correction output,
+stale-evidence stripping, future oil-restoration rejection, and inflation
+preview/forecast rejection.
 
 ## Provenance
 

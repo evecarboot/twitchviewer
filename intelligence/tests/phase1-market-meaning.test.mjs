@@ -59,6 +59,20 @@ test('energy speculation, explicit non-loss and denial never trigger bullish sup
   }
 });
 
+test('future oil restoration is not treated as current returning supply', () => {
+  for (const headline of [
+    'Oil production may resume next week',
+    'Oil production will resume next week',
+    'Oil output is due to restart next week',
+    'Oil production is expected to resume next week',
+  ]) {
+    const m = compactMarketMap(ev(headline, ['energy-supply']));
+    assert.equal(m.established, false, headline);
+    assert.match(m.unknownReason, /possible or future restoration/);
+    assert.equal(m.exposures.length, 0);
+  }
+});
+
 test('mixed restoration plus continuing closure has no net direction', () => {
   const m = compactMarketMap(ev('Oil production resumes while export terminal remains closed', ['energy-supply']));
   assert.equal(m.established, false);
@@ -93,6 +107,26 @@ test('CPI/inflation previews and speculative future reports are not released res
     const m = compactMarketMap(ev(headline, ['macro-releases']));
     assert.equal(m.established, false, headline);
     assert.match(m.unknownReason, /scheduled preview|upcoming release/);
+  }
+});
+
+test('inflation forecasts require an actual numeric released reading, not a mere mention', () => {
+  for (const headline of [
+    'US inflation expected to rise',
+    'US inflation is forecast to rise',
+    'US CPI projected to increase',
+  ]) {
+    const m = compactMarketMap(ev(headline, ['macro-releases']));
+    assert.equal(m.established, false, headline);
+    assert.match(m.unknownReason, /scheduled preview or forecast/);
+  }
+  for (const headline of [
+    'US inflation in focus after Fed comments',
+    'US inflation rises',
+  ]) {
+    const m = compactMarketMap(ev(headline, ['macro-releases']));
+    assert.equal(m.established, false, headline);
+    assert.match(m.unknownReason, /no actual released numeric reading/);
   }
 });
 
