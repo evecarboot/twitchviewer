@@ -43,7 +43,7 @@ test('exactly four lines, correct labels, hard cap, no scoring or footer', () =>
 });
 
 test('arrows present, aligned with asset order, conditional marker', () => {
-  const out = makeOutbox().composeAlert(ev('Federal Reserve cuts interest rates by half a point in emergency move', ['central-banks'], ['us']));
+  const out = makeOutbox().composeAlert(ev('Microsoft raises its guidance', ['tech'], []));
   const lines = assertFourLines(out);
   const assets = lines[2].replace('**Assets:** ', '').split(/,\s*/);
   const arrows = (lines[3].match(/[↑↓↔]/g) || []).length;
@@ -53,11 +53,11 @@ test('arrows present, aligned with asset order, conditional marker', () => {
   assert.doesNotMatch(out, /will rise|will fall|price will/i, 'never actual observed moves');
 });
 
-test('cut decision: USD ↓, yields ↓, equities mixed ↔', () => {
+test('cut decision without proven consensus states forecast unknown and uses ? directions', () => {
   const out = makeOutbox().composeAlert(ev('Federal Reserve cuts interest rates by half a point in emergency move', ['central-banks'], ['us']));
-  assert.match(out, /USD ↓/);
-  assert.match(out, /Treasury yields ↓/);
-  assert.match(out, /↔/, 'equities honestly mixed');
+  assert.match(out, /forecast unknown/);
+  assert.match(out, /USD \?/);
+  assert.doesNotMatch(out, /surprise rate|USD ↑|USD ↓/, 'no assumed surprise or directional FX signal');
 });
 
 test('inflation warning: conditional upside for USD, no certainty', () => {

@@ -94,8 +94,16 @@ data, no extra screens/tiles/dashboards, no changes to the wall itself.
 - **Live Discord delivery** — never tested with a real webhook (none exists;
   the owner configures it interactively later). Mock-transport tests cover
   retry/429/redaction logic only.
-- **Economic calendar** — no legitimate free automated source verified;
-  expectation/surprise scoring stays explicitly unknown.
+- **Economic calendar / consensus** — not implemented. Validation probes of
+  the owner-supplied Forex Factory weekly JSON on 2026-12-09 returned
+  current-week rows with exactly `title`, `country`, `date`, `impact`,
+  `forecast` and `previous` string fields; there are no `actual` values,
+  values are formatted unit-bearing text, and blanks are common. The terms
+  page was not machine-verifiable (HTTP 403), and no developer licence or
+  automated-use permission was verified. Phase 2 therefore remains blocked on
+  explicit permission/legal review; if approved it must poll at
+  most hourly, snapshot pre-release forecast/previous values immutably, match
+  exact event and units, and keep official actual results separate.
 - **Tile geometry assumes the kiosk 4×4 fullscreen grid** — toolbar-expanded
   or rearranged layouts will produce garbage OCR input until config is updated
   (see Configuration). Geometry is validated by window size but not by content.
@@ -155,8 +163,10 @@ lock), fail closed when the session/wall is unavailable.
 
 ```
 cd intelligence
-npm test                          # synthetic unit/integration suite (43 tests)
-node --test tests/hardware.test.mjs   # real-hardware verification (skips gracefully)
+npm run test:nonhardware          # isolated synthetic/nonhardware suite
+npm run test:scenarios            # owner market-scenario matrix, isolated temp DB
+npm test                          # all tests including real-hardware probes
+node --test tests/hardware.test.mjs   # real-hardware verification only (skips gracefully)
 ```
 
 Synthetic coverage: observations, dedup, corrections, cross-source

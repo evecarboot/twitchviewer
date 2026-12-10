@@ -5,7 +5,9 @@
   "description": "Local-only capture/OCR/event-intelligence sidecar for the TwitchViewer wall. No cloud inference.",
   "type": "module",
   "scripts": {
-    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs",
+    "test:nonhardware": "node tests/run-nonhardware.mjs",
+    "test:scenarios": "node owner-market-scenarios.mjs"
   },
   "dependencies": {
     "tesseract.js": "5.1.1"

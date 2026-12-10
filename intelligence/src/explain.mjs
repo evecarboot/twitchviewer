@@ -91,7 +91,7 @@ export function analyzeCase(ev) {
   if (tags.includes('central-banks')) {
     const cut = /\b(emergency (?:interest )?rate cut|cuts? (?:its |the |interest |policy |benchmark )*rates?|rate cut|lowers? (?:its |the |interest |policy |benchmark )*rates?)\b/.test(h);
     const hike = /\b(emergency (?:interest )?rate hike|rate hike|raises? (?:its |the |interest |policy |benchmark )*rates?|hikes? (?:its |the |interest |policy |benchmark )*rates?)\b/.test(h);
-    const uncertain = /\b(expected|expects|forecast|could|may|might|whether|weighs|considers|calls for|urges|rumou?r|pressure|preview|no rate cut|not cut|unlikely)\b/.test(h) || h.includes('?');
+    const uncertain = /\b(expected to|expected (?:rate )?(?:cut|hike)|(?:rate )?(?:cut|hike) expected|decision expected|expects|forecast|could|may|might|whether|weighs|considers|calls for|urges|rumou?r|pressure|preview|no rate cut|not cut|unlikely)\b/.test(h) || h.includes('?');
     if (cut && !hike && !uncertain) {
       c.what = 'A central bank interest rate cut was reported. A rate cut means borrowing money becomes cheaper — it usually aims to support borrowing, spending and investment.';
       c.marketLines.push('Step by step, IF the cut is confirmed and larger than expected: cheaper borrowing tends to push down short-term government bond yields (the interest rate the government pays to borrow)');
@@ -270,7 +270,7 @@ export function compactMarketMap(ev) {
     }
     if (upMatch && !downMatch && bound(upMatch.index)) {
       return {
-        causal: `Stronger guidance or results from ${issuer.name} signal demand for its products is healthier than expected — conditional on the report being accurate.`,
+        causal: `Stronger guidance or results lift expected future earnings at ${issuer.name}; investors often reward higher expected cash flows, which can support the share price.`,
         established: true,
         exposures: [
           { instrument, direction: 'potentially bullish', why: 'better expected earnings usually support the share price — conditional on confirmation' },
@@ -279,7 +279,7 @@ export function compactMarketMap(ev) {
     }
     if (downMatch && bound(downMatch.index)) {
       return {
-        causal: `Weaker guidance or results from ${issuer.name} signal demand or margins are worse than expected — conditional on the report being accurate.`,
+        causal: `Weaker guidance or results lower expected future earnings at ${issuer.name}; investors often pay less when expected cash flows fall, which can weigh on the share price.`,
         established: true,
         exposures: [
           { instrument, direction: 'potentially bearish', why: 'worse expected earnings usually weigh on the share price — conditional on confirmation' },
@@ -294,7 +294,7 @@ export function compactMarketMap(ev) {
   if (tags.includes('central-banks')) {
     const cut = /\b(emergency (?:interest )?rate cut|cuts? (?:its |the |interest |policy |benchmark )*rates?|rate cut|lowers? (?:its |the |interest |policy |benchmark )*rates?)\b/.test(h);
     const hike = /\b(emergency (?:interest )?rate hike|rate hike|raises? (?:its |the |interest |policy |benchmark )*rates?|hikes? (?:its |the |interest |policy |benchmark )*rates?)\b/.test(h);
-    const uncertain = /\b(expected|expects|forecast|could|may|might|whether|weighs|considers|calls for|urges|rumou?r|pressure|preview|no rate cut|not cut|unlikely|says|said|comments|speech|testifies|speaks)\b/.test(h) || h.includes('?');
+    const uncertain = /\b(expected to|expected (?:rate )?(?:cut|hike)|(?:rate )?(?:cut|hike) expected|decision expected|expects|forecast|could|may|might|whether|weighs|considers|calls for|urges|rumou?r|pressure|preview|no rate cut|not cut|unlikely|says|said|comments|speech|testifies|speaks)\b/.test(h) || h.includes('?');
     const knownBank=/\b(uk|britain|british|bank of england|boe|eurozone|euro area|ecb|european central bank|us|u\.s\.|united states|federal reserve|fed|fomc)\b/.test(h);
     if (!knownBank) return none('Central bank not identified; no specific market link');
     if (/\b(inflation (?:has remained|remains|is|stays) too high|inflation remains elevated|inflation still too high)\b/.test(h) && !cut && !hike) {
@@ -302,22 +302,23 @@ export function compactMarketMap(ev) {
       return {established:true,causal:'Persistent inflation could delay rate cuts, supporting the currency and lifting yields if rate expectations rise.',exposures:[{instrument:e.currency,direction:'potentially bullish',why:'if expectations shift toward higher rates'},{instrument:e.yields,direction:'potentially bullish',why:'if rate expectations rise'},{instrument:'rate-sensitive shares',direction:'potentially bearish',why:'higher borrowing costs'}]};
     }
     const e = econOf(h);
+    const fxCode = e.name === 'UK' ? 'GBP' : e.name === 'euro area' ? 'EUR' : 'USD';
     if (cut && !hike && !uncertain) return {
-      causal: `A surprise rate cut lowers borrowing costs and currency yields, but an emergency cut can signal economic stress.`,
+      causal: `A rate cut makes borrowing cheaper; if investors expected less easing, lower relative returns can move money abroad, selling ${fxCode} for foreign currencies and weakening ${fxCode} — forecast unknown.`,
       established: true,
       exposures: [
-        { instrument: e.currency, direction: 'potentially bearish', why: 'lower rates mean deposits earn less interest, if the cut surprises' },
-        { instrument: e.yields, direction: 'potentially bearish', why: 'short-term yields tend to fall with the policy rate (bond prices rise)' },
-        { instrument: 'rate-sensitive shares', direction: 'mixed', why: 'cheaper financing helps, but recession-signalling cuts hurt — the reason matters' },
+        { instrument: e.currency, direction: 'unknown', why: 'lower rates can weaken the currency only if the cut is more dovish than expected; forecast unknown' },
+        { instrument: e.yields, direction: 'unknown', why: 'yields can fall if the cut is more dovish than expected; an in-line or hawkish cut can differ — forecast unknown' },
+        { instrument: 'rate-sensitive shares', direction: 'unknown', why: 'cheaper financing can help valuations, but growth-scare cuts can hurt shares; forecast and reason unknown' },
       ],
     };
     if (hike && !cut && !uncertain) return {
-      causal: `A surprise rate rise supports the currency and raises borrowing costs, which can weigh on shares.`,
+      causal: `A rate rise makes borrowing costlier; if investors expected less tightening, higher relative returns can attract money into ${fxCode} deposits, strengthening ${fxCode} — forecast unknown.`,
       established: true,
       exposures: [
-        { instrument: e.currency, direction: 'potentially bullish', why: 'higher rates attract interest-seeking capital, if the hike surprises' },
-        { instrument: e.yields, direction: 'potentially bullish', why: 'yields tend to rise with the policy rate (bond prices fall)' },
-        { instrument: 'rate-sensitive shares', direction: 'potentially bearish', why: 'costlier borrowing compresses valuations' },
+        { instrument: e.currency, direction: 'unknown', why: 'higher rates can support the currency only if the hike is more hawkish than expected; forecast unknown' },
+        { instrument: e.yields, direction: 'unknown', why: 'yields can rise if the hike is more hawkish than expected; an in-line or dovish hike can differ — forecast unknown' },
+        { instrument: 'rate-sensitive shares', direction: 'unknown', why: 'costlier borrowing can compress valuations, but the expected path and growth outlook matter; forecast unknown' },
       ],
     };
     if (uncertain) return none('the evidence is commentary/expectation, not an actual decision — no policy change established');
@@ -326,15 +327,20 @@ export function compactMarketMap(ev) {
 
   // inflation release — rise/fall vs prior is NOT a surprise vs forecasts
   if (tags.includes('macro-releases') && /\b(inflation|cpi|consumer price index|pce)\b/.test(h)) {
+    const scheduledPreview = /\b(due\s+(?:tomorrow|today|later|this week)|tomorrow|next week|next month|report\s+due|data\s+due|preview|what to expect|upcoming)\b/.test(h)
+      || /\b(inflation|cpi|consumer price index|pce)\s+(?:may|might|could|is expected to|is forecast to|is projected to)\b/.test(h);
+    if (scheduledPreview) return none('scheduled preview or upcoming release, not a released result');
     const identified = /\b(uk|britain|british|united kingdom|ons)\b/.test(h) || /\b(us|u\.s\.|united states|american|bls)\b/.test(h) || /\b(eurozone|euro area)\b/.test(h);
     if (!identified) return none('the economy measured is not identified in the evidence');
     const e = econOf(h);
+    const cash = e.name === 'UK' ? 'sterling deposits' : e.name === 'euro area' ? 'euro deposits' : 'dollar deposits';
+    const bondNoun = e.name === 'UK' ? 'gilts' : e.name === 'euro area' ? 'euro-area bonds' : 'Treasuries';
     return {
-      causal: `Inflation affects rate decisions; an upside surprise can support the currency and lift yields, but forecasts are unknown.`,
+      causal: `If ${e.name} inflation is higher than investors expected, traders may price higher interest rates: ${cash} become relatively more attractive while fixed-rate ${bondNoun} look less attractive — forecast unknown.`,
       established: true,
       exposures: [
-        { instrument: e.currency, direction: 'unknown', why: 'bullish only if inflation proves higher than expected; actual forecast comparison not in evidence' },
-        { instrument: e.bonds, direction: 'unknown', why: 'higher-than-expected inflation pushes yields up (prices down); lower does the reverse — surprise unknown' },
+        { instrument: e.currency, direction: 'unknown', why: 'higher-than-expected inflation can support the currency through higher relative rates; lower-than-expected can do the reverse — forecast unknown' },
+        { instrument: e.bonds, direction: 'unknown', why: 'higher-than-expected inflation can push yields up and prices down; lower does the reverse — forecast unknown' },
       ],
     };
   }
@@ -356,21 +362,42 @@ export function compactMarketMap(ev) {
 
   // energy supply disruption/recovery
   if (tags.includes('energy-supply')) {
-    const disruption = /\b(shutdown|shuts|halted|disruption|outage|supply cut|output cut|embargo|blocked|closed)\b/.test(h);
-    const recovery = /\b(resumes|resumed|reopens|reopened|restored|increases output|production rises|supply increase)\b/.test(h);
+    const refined = /\b(refinery|refineries|fuel|gasoline|diesel|petrol)\b/.test(h);
+    const explicitOil = /\b(oil|crude|brent|wti)\b/.test(h);
+    const explicitGas = !explicitOil && /\b(natural gas|lng|gas pipeline|gas supply|gas output|gas production)\b/.test(h);
+    const asset = refined ? 'refined fuels (gasoline/diesel)' : explicitOil ? 'crude oil' : explicitGas ? 'natural gas' : null;
+    const priceNoun = refined ? 'fuel prices' : explicitOil ? 'crude prices' : 'gas prices';
+    const supplyNoun = refined ? 'fuel supply' : explicitOil ? 'oil supply' : 'gas supply';
+    const scarceNoun = refined ? 'fuel' : explicitOil ? 'crude' : 'gas';
+    const disruptionRe = /\b(shutdowns?|shut(?:s|down)?|closures?|closed|halts?|halted|disruptions?|outages?|supply cuts?|output cuts?|embargo(?:es|ed)?|blocked|curtail(?:ed|ment)?)\b/;
+    const recoveryRe = /\b(resumes?|resumed|restarts?|restarted|reopens?|reopened|restored|restores?|returns? online|back online|increases output|production rises|supply increase)\b/;
+    const disruption = disruptionRe.test(h);
+    const recovery = recoveryRe.test(h);
+    const noLoss = /\b(unaffected|not affected|no (?:material |actual |oil |gas |fuel |output |production |supply )*(?:loss|reduction|disruption|interruption)|without (?:loss|disruption|interruption)|avoids? disruption|averted|output (?:remains|is|stays) (?:unchanged|stable|normal)|continues? (?:normally|operating|running)|remains? (?:open|operational|running))\b/.test(h);
+    const denied = /\b(denies|denied|denying|no truth to|rejects? reports?|dismisses? reports?|refutes?)\b/.test(h);
+    const futureOrSpeculative = /\b(may|might|could|possibly|potentially|expected to|set to|poised to|considering|weighing|due to close|will close|tomorrow|next week|next month|next year)\b/.test(h);
+    const recoveryAfterPast = /\b(resumes?|resumed|restarts?|restarted|reopens?|reopened|restored|restores?|returns? online|back online)\b[^.]{0,60}\b(after|following)\b[^.]{0,80}\b(shutdown|shut down|closure|outage|repairs?|maintenance)\b/.test(h)
+      || /\b(after|following)\b[^.]{0,80}\b(shutdown|shut down|closure|outage|repairs?|maintenance)\b[^.]{0,80}\b(resumes?|resumed|restarts?|restarted|reopens?|reopened|restored|restores?|returns? online|back online)\b/.test(h);
+    const mixedContinuing = /\b(but|however|despite|while|ongoing|still|remains? (?:closed|shut|blocked)|continues? (?:closed|shut|blocked)|elsewhere)\b/.test(h);
+    if (noLoss) return none('no actual loss of energy supply — output or deliveries are explicitly unaffected');
+    if (denied) return none('denial or disputed report — no actual supply change established');
+    if (disruption && !recovery && futureOrSpeculative) return none('possible or future disruption, not an actual supply loss');
+    if (recovery && disruption && (!recoveryAfterPast || mixedContinuing)) {
+      return none('mixed restoration and continuing disruption evidence — net supply direction not established');
+    }
+    if (!asset) return none('the commodity affected is not identified (oil, gas or refined fuel)');
     if (disruption && !recovery) return {
-      causal: 'Less supply available to buy can raise prices if demand holds; stockpiles or spare capacity can offset the impact.',
+      causal: `A disruption means less supply available to buy; if demand holds, buyers may pay more for scarce ${scarceNoun}, pushing ${priceNoun} up unless stockpiles or spare capacity offset it.`,
       established: true,
       exposures: [
-        { instrument: /refinery|fuel|gasoline|diesel|petrol/.test(h) ? 'refined fuels (gasoline/diesel)' : 'crude oil / natural gas (as relevant)', direction: 'potentially bullish', why: /refinery|fuel|gasoline|diesel|petrol/.test(h) ? 'refinery outages cut fuel supply; crude itself may even soften as refineries buy less — they are different effects' : 'if the disruption materially cuts supply — spare capacity or stockpiles can offset' },
-        { instrument: 'energy-importing economies\' currencies', direction: 'potentially bearish', why: 'higher import costs worsen the trade balance' },
+        { instrument: asset, direction: 'potentially bullish', why: refined ? 'refinery outages cut fuel supply; crude itself may even soften as refineries buy less — they are different effects' : 'actual lost supply can raise prices if demand holds; stockpiles or spare capacity can offset the impact' },
       ],
     };
-    if (recovery && !disruption) return {
-      causal: 'More supply available can ease prices, depending on demand and remaining outages.',
+    if (recovery) return {
+      causal: `Restarted ${explicitOil ? 'oil production' : supplyNoun} adds supply for buyers; if meaningful supply returns while demand is unchanged, reduced scarcity can push ${priceNoun} down unless remaining outages or stockpile rebuilding absorb it.`,
       established: true,
       exposures: [
-        { instrument: 'crude oil / natural gas (as relevant)', direction: 'potentially bearish', why: 'returning supply adds availability — demand strength can absorb it' },
+        { instrument: asset, direction: 'potentially bearish', why: 'meaningful returning supply adds availability — demand strength or remaining outages can absorb it' },
       ],
     };
     return none('direction and size of any actual supply change not established');
