@@ -263,6 +263,19 @@ export function compactMarketMap(ev) {
   const narrative = analyzeNarrativeCoherence(ev.canonicalHeadline);
   if (narrative.ambiguous) return none(`ambiguous mixed unrelated fragments (${narrative.places.join('/') || 'unbound locations'}) — cannot bind actor, action and location`);
 
+  // Explicit issuer/sector policy lane. Proposals and long-dated targets are
+  // not enacted facts; corroborated actual changes are useful but direction is
+  // only claimed where the mechanism is direct.
+  const policy = parseIssuerPolicyHeadline(h);
+  if (policy?.isIssuerPolicy) {
+    if (!policy.actual) return none('proposed, planned or long-dated policy target — not an enacted change');
+    const pr = ev.scoreMeta?.research?.claimSupport?.issuerPolicy;
+    const okStatus = ['related-authority-report', 'corroborated-by-broadcaster'].includes(ev.scoreMeta?.research?.status);
+    if (!okStatus || !pr?.supportedActual) return none(pr?.supportReason || 'policy claim lacks actor/action corroboration');
+    if (policy.kind === 'security-spending') return { causal: 'An enacted rise in security spending increases expected government demand for security and defence suppliers; company-level beneficiaries are not established.', established: true, exposures: [{ instrument: 'security/defense suppliers (economic exposure)', direction: 'potentially bullish', why: 'actual enacted spending policy corroborated; no individual company or price move claimed' }] };
+    return { causal: 'A corroborated ownership/export-control policy changes control over resale and distribution, but the net earnings effect is uncertain.', established: true, exposures: [{ instrument: policy.asset ? policy.asset + ' shares' : 'affected issuer shares', direction: 'unknown', why: 'control benefits and sales restrictions conflict; no price prediction' }] };
+  }
+
   // --- company-specific disclosures, ONLY with verified issuer identity ---
   // Strict subject-binding: the issuer must be the grammatical SUBJECT of the
   // disclosure/legal/guidance event. Denials, negations, negative findings,
@@ -367,19 +380,6 @@ export function compactMarketMap(ev) {
       established: true,
       exposures: move.moves.map((m) => ({ instrument: m.instrument, direction: m.direction === 'down' ? 'reported lower' : m.direction === 'up' ? 'reported higher' : 'mixed', why: 'reported move corroborated; no forward price prediction' })),
     };
-  }
-
-  // Explicit issuer/sector policy lane. Proposals and long-dated targets are
-  // not enacted facts; corroborated actual changes are useful but direction is
-  // only claimed where the mechanism is direct.
-  const policy = parseIssuerPolicyHeadline(h);
-  if (policy?.isIssuerPolicy) {
-    if (!policy.actual) return none('proposed, planned or long-dated policy target — not an enacted change');
-    const pr = ev.scoreMeta?.research?.claimSupport?.issuerPolicy;
-    const okStatus = ['related-authority-report', 'corroborated-by-broadcaster'].includes(ev.scoreMeta?.research?.status);
-    if (!okStatus || !pr?.supportedActual) return none(pr?.supportReason || 'policy claim lacks actor/action corroboration');
-    if (policy.kind === 'security-spending') return { causal: 'An enacted rise in security spending increases expected government demand for security and defence suppliers; company-level beneficiaries are not established.', established: true, exposures: [{ instrument: 'security/defense suppliers (economic exposure)', direction: 'potentially bullish', why: 'actual enacted spending policy corroborated; no individual company or price move claimed' }] };
-    return { causal: 'A corroborated ownership/export-control policy changes control over resale and distribution, but the net earnings effect is uncertain.', established: true, exposures: [{ instrument: policy.asset ? policy.asset + ' shares' : 'affected issuer shares', direction: 'unknown', why: 'control benefits and sales restrictions conflict; no price prediction' }] };
   }
 
   // Reported gold market reaction: this is not another rate decision and it

@@ -137,32 +137,61 @@ export async function fetchArticle(rawUrl, fetcher = fetch) {
 // risk); official/disaster sources can genuinely verify. Never sends anything
 // outbound except the fixed allowlisted GET; text is inert data.
 
-const stopWords = new Set('the and for from with that this will says said news after before more than today into about over under amid against during breaking watch live update'.split(' '));
-const sigTokens = (s) => [...new Set((String(s).toLowerCase().match(/[a-z]{4,}/g) || []).filter((w) => !stopWords.has(w)))];
+const stopWords = new Set('the and for from with that this will says said news after before more than today into about over under amid against during breaking watch live update as on in to by of at it its'.split(' '));
+// Canonicalisation is only a candidate-retrieval aid. Typed claim validation
+// below still has to prove asset/action/actor; aliases never corroborate by themselves.
+const tokenAlias = new Map(Object.entries({
+  stocks:'equity',stock:'equity',equities:'equity',shares:'equity',share:'equity',
+  bonds:'bond',treasuries:'bond',treasury:'bond',gilts:'bond',gilt:'bond',
+  plunge:'down-move',plunges:'down-move',plunged:'down-move',falls:'down-move',fall:'down-move',fell:'down-move',drops:'down-move',drop:'down-move',dropped:'down-move',slump:'down-move',slumps:'down-move',slumped:'down-move',tumble:'down-move',tumbles:'down-move',tumbled:'down-move',
+  rally:'up-move',rallies:'up-move',rallied:'up-move',rises:'up-move',rise:'up-move',rose:'up-move',gains:'up-move',gain:'up-move',gained:'up-move',surge:'up-move',surges:'up-move',surged:'up-move',jump:'up-move',jumps:'up-move',jumped:'up-move',
+  concerns:'concern',concern:'concern',mount:'concern-mount',mounted:'concern-mount',mounting:'concern-mount',worries:'concern',worry:'concern',fears:'concern',fear:'concern',
+  artificial:'ai',intelligence:'ai',ai:'ai',
+}));
+const sigTokens = (s) => [...new Set((String(s).toLowerCase().match(/[a-z]{2,}/g) || [])
+  .filter((w) => !stopWords.has(w))
+  .map((w) => tokenAlias.get(w) || w))];
+const tokenSignature = (s) => sigTokens(s).sort().join(' ');
 
-// Match an event headline to the best approved-feed item by token overlap.
-// Returns {item, source, overlapRatio} or null. Minimum bar is deliberately high.
-export function matchEventToFeedItem(headline, cache, matchEventObservedAt = null) {
+// Match an event headline to the best approved-feed item by typed/token overlap.
+// Detailed diagnostics distinguish missing fresh evidence, stale dates, ambiguous
+// candidates and genuine absence of corroboration instead of one opaque unmatched.
+export function matchEventToFeedItemDetailed(headline, cache, matchEventObservedAt = null) {
   const hTokens = sigTokens(headline);
-  if (hTokens.length < 4) return null;
-  let best = null, bestScore = 0;
+  if (hTokens.length < 4) return {match: null, reason: 'missing-asset'};
+  let best = null, bestScore = 0, secondDistinct = null, secondScore = 0, sawFreshSource = false, sawCurrentItem = false;
   for (const src of cache?.sources || []) {
     if (!src.ok || !src.items?.length) continue;
     const age = Date.now() - Date.parse(src.successAt);
     if (!Number.isFinite(age) || age < 0 || age > 20 * 60000) continue;
+    sawFreshSource = true;
     for (const item of src.items.slice(0, 25)) {
       const p = Date.parse(item.publishedAt);
       if (!Number.isFinite(p) || p > Date.now() || Date.now() - p > 36 * 3600000) continue;
+      sawCurrentItem = true;
       const iTokens = sigTokens(item.title);
       const overlap = hTokens.filter((w) => iTokens.includes(w)).length;
       const score = overlap / Math.max(hTokens.length, 5);
-      if (overlap >= 4 && score >= 0.5 && score > bestScore) {
-        best = {item: {...item, eventObservedAt: matchEventObservedAt}, source: src};
-        bestScore = score;
+      if (overlap >= 4 && score >= 0.5) {
+        const candidate = {item: {...item, eventObservedAt: item.eventObservedAt || matchEventObservedAt}, source: src, score};
+        if (score > bestScore + 0.001) {
+          if (best && tokenSignature(best.item.title) !== tokenSignature(item.title)) { secondDistinct = best; secondScore = bestScore; }
+          best = candidate; bestScore = score;
+        } else if (best && Math.abs(score - bestScore) <= 0.03 && tokenSignature(best.item.title) !== tokenSignature(item.title)) {
+          secondDistinct = candidate; secondScore = score;
+        }
       }
     }
   }
-  return best;
+  if (!best) {
+    return {match: null, reason: !sawFreshSource ? 'no-fresh-source-cache' : !sawCurrentItem ? 'missing-current-date' : 'no-corroboration'};
+  }
+  if (secondDistinct && bestScore - secondScore <= 0.03) return {match: null, reason: 'ambiguity', candidates: [best.item.title, secondDistinct.item.title].slice(0,2)};
+  return {match: best, reason: 'matched'};
+}
+
+export function matchEventToFeedItem(headline, cache, matchEventObservedAt = null) {
+  return matchEventToFeedItemDetailed(headline, cache, matchEventObservedAt).match;
 }
 
 // Identity verification inside fetched article text: the same significant
@@ -170,8 +199,8 @@ export function matchEventToFeedItem(headline, cache, matchEventObservedAt = nul
 export function articleConfirmsIdentity(articleText, headline) {
   const hTokens = sigTokens(headline).slice(0, 10);
   if (!hTokens.length) return false;
-  const t = String(articleText || '').toLowerCase();
-  const present = hTokens.filter((w) => t.includes(w)).length;
+  const articleTokens = sigTokens(articleText);
+  const present = hTokens.filter((w) => articleTokens.includes(w)).length;
   return present / hTokens.length >= 0.6;
 }
 
@@ -189,8 +218,9 @@ function actionVerbOrTrue(rd, text) {
 // Full verification pass for one event. Returns a compact provenance record —
 // never throws, never blocks long, never invents.
 export async function researchEventVerification(headline, cache, fetcher = fetch, event = null) {
-  const match = matchEventToFeedItem(headline, cache, event?.createdAt || event?.lastSeenAt || null);
-  if (!match) return {status: 'unmatched', failureReason: 'no-corroboration', checkedAt: new Date().toISOString()};
+  const matchDetail = matchEventToFeedItemDetailed(headline, cache, event?.createdAt || event?.lastSeenAt || null);
+  const match = matchDetail.match;
+  if (!match) return {status: 'unmatched', failureReason: matchDetail.reason, checkedAt: new Date().toISOString()};
   const {item, source} = match;
   const art = await fetchArticle(item.url, fetcher);
   if (!art.ok) return {status: 'fetch-failed', failureReason: art.error || 'fetch-failed', source: source.id, url: item.url, checkedAt: new Date().toISOString()};
@@ -235,7 +265,7 @@ export async function researchEventVerification(headline, cache, fetcher = fetch
   const marketMove = marketMoveClaimSupport(headline, text, item.publishedAt, item.eventObservedAt);
   if (marketMove) {
     claimSupport.marketMove = marketMove;
-    if (!marketMove.supportedActual || marketMove.contradictory || marketMove.forecastOnly) claimSupport.actorAction = false;
+    if (!marketMove.supportedActual || marketMove.contradictory || marketMove.forecastOnly || marketMove.dateConsistency === false) claimSupport.actorAction = false;
   }
   const issuerPolicy = issuerPolicyClaimSupport(headline, text);
   if (issuerPolicy) {
@@ -254,7 +284,8 @@ export async function researchEventVerification(headline, cache, fetcher = fetch
   claimSupport.occurrenceDate = eventDay && evidenceDay && eventDay === evidenceDay ? evidenceDay : null;
   const supported = Object.values(claimSupport).every((v) => v !== false);
   if (!claimSupport.actorAction || !supported) {
-    return {status: 'claim-mismatch', failureReason: claimSupport.weather?.supportReason || claimSupport.marketMove?.supportReason || claimSupport.issuerPolicy?.supportReason || 'typed-claim-not-corroborated', source: source.id, url: item.url, publishedAt: item.publishedAt, checkedAt: new Date().toISOString(), claimSupport};
+    const typedReason = claimSupport.marketMove?.contradictory ? 'contradictory' : claimSupport.marketMove?.dateConsistency === false ? 'missing-current-date' : claimSupport.marketMove && !claimSupport.marketMove.supportedActual ? 'missing-asset' : claimSupport.issuerPolicy?.forecastOnly ? 'future-or-proposed' : claimSupport.issuerPolicy && !claimSupport.issuerPolicy.supportedActual ? 'missing-actor-action' : null;
+    return {status: 'claim-mismatch', failureReason: typedReason || claimSupport.weather?.supportReason || claimSupport.marketMove?.supportReason || claimSupport.issuerPolicy?.supportReason || 'typed-claim-not-corroborated', source: source.id, url: item.url, publishedAt: item.publishedAt, checkedAt: new Date().toISOString(), claimSupport};
   }
   return {
     status, source: source.id, sourceName: source.name, url: item.url, publishedAt: item.publishedAt,

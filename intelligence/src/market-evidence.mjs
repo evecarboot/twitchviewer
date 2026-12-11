@@ -16,7 +16,7 @@ const ASSETS=[
 function dirOf(x){const down=DOWN.test(x),up=UP.test(x);return down&&up?'mixed':down?'down':up?'up':null}
 export function parseMarketMoveHeadline(headline){
  const h=norm(headline);
- if(/\b(heads for|set for|expected to|forecast|could|may|might|poised to)\b/.test(h)) return {isMarketMove:false,forecastOnly:true,moves:[],reason:null};
+ const forecastOnly=/\b(heads for|set for|expected to|forecast|could|may|might|poised to)\b/.test(h);
  const reason=(h.match(/\b(?:as|after|on)\s+([a-z\s]{4,60})$/)||[])[1]?.trim()||null;
  const clauses=String(headline||"").toLowerCase().split(/,| and | as | after | on /).map(x=>norm(x)).filter(Boolean);
  const moves=[];const seen=new Set();
@@ -26,16 +26,17 @@ export function parseMarketMoveHeadline(headline){
      if(!seen.has(key)){seen.add(key);moves.push({asset:key,instrument:label.trim(),direction,clause:c});}
    }
  }
- return {isMarketMove:moves.length>0,moves,reason,forecastOnly:false};
+ return {isMarketMove:moves.length>0,moves,reason,forecastOnly};
 }
-function supportClause(clause,m){return new RegExp('\\b'+m.asset+'\\b|'+({stocks:'stocks|equities|shares',bonds:'bonds|treasuries|gilts',oil:'oil|crude|brent|wti',usd:'usd|dollar',sterling:'sterling|pound',gold:'gold',yen:'yen'}[m.asset])).test(clause)&&dirOf(clause)===m.direction}
+const ASSET_TEXT={stocks:/\b(stocks|equities|shares)\b/,bonds:/\b(bonds|treasuries|gilts)\b/,oil:/\b(oil|crude|brent|wti)\b/,usd:/\b(usd|dollar)\b/,sterling:/\b(sterling|pound)\b/,gold:/\bgold\b/,yen:/\byen\b/};
+function supportClause(clause,m){return ASSET_TEXT[m.asset]?.test(clause)&&dirOf(clause)===m.direction}
 export function marketMoveClaimSupport(headline,articleText,publishedAt=null,eventObservedAt=null){
  const target=parseMarketMoveHeadline(headline);if(!target.isMarketMove)return target.forecastOnly?{isMarketMove:true,forecastOnly:true,supportedActual:false,supportReason:'forward-looking or incomplete market move'}:null;
  const clauses=String(articleText||'').toLowerCase().split(/[.!?\n;]+| and /).map(norm).filter(Boolean);
  const supported=[],contradictory=[];
  for(const m of target.moves){
    const yes=clauses.some(c=>supportClause(c,m));
-   const opposite=clauses.some(c=>new RegExp({stocks:'stocks|equities|shares',bonds:'bonds|treasuries|gilts',oil:'oil|crude|brent|wti',usd:'usd|dollar',sterling:'sterling|pound',gold:'gold',yen:'yen'}[m.asset]).test(c)&&dirOf(c)&&dirOf(c)!==m.direction&&dirOf(c)!=='mixed');
+   const opposite=clauses.some(c=>ASSET_TEXT[m.asset]?.test(c)&&dirOf(c)&&dirOf(c)!==m.direction&&dirOf(c)!=='mixed');
    if(yes)supported.push(m);if(opposite)contradictory.push(m);
  }
  const all=supported.length===target.moves.length&&contradictory.length===0;

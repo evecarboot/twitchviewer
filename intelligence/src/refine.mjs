@@ -60,6 +60,10 @@ export function refineHeadlineText(raw) {
   }
   // after debris stripping, retry branding (noise often precedes the brand tag)
   for (let i = 0; i < 3 && BRAND_NOISE.test(t); i++) t = t.replace(BRAND_NOISE, '').trim();
+  // detached leading lower-case overlay/country fragments (for example the
+  // captured 'fr STOCKS PLUNGE...' bleed) — only before an all-caps headline,
+  // never a genuine lowercase first word.
+  if (/^[a-z]{1,2}\s+[A-Z][A-Z\s,0-9%&'-]{8,}/.test(t)) t = t.replace(/^[a-z]{1,2}\s+/, '').trim();
   // detached one-digit ticker fragments at the very start (for example the
   // real OCR bleed '4 2 Warsh ...') — never removing a genuine year or quantity
   if (/^\d\s+\d\s+[A-Za-z]{3,}/.test(t)) t = t.replace(/^\d\s+\d\s+/, '').trim();

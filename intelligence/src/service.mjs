@@ -30,13 +30,28 @@ import { Secrets } from './secrets.mjs';
 
 function researchLaneOf(headline){
   if(parseWeatherHeadline(headline).isWeather)return'weather';
-  if(parseMarketMoveHeadline(headline).isMarketMove)return'market-move';
+  const mv=parseMarketMoveHeadline(headline);
+  if(mv.isMarketMove&&!mv.forecastOnly)return'market-move';
   if(parseIssuerPolicyHeadline(headline)?.isIssuerPolicy)return'issuer-policy';
   if(analyzeRateHeadline(headline).isDecision)return'central-bank';
   return'other';
 }
-function recordResearchCoverage(svc,headline,research){
-  const lane=researchLaneOf(headline);const reason=research?.status==='related-authority-report'||research?.status==='corroborated-by-broadcaster'?'matched':(research?.failureReason||research?.status||'pipeline-error');
+function recordResearchCoverage(svc,headline,research,eventId=null){
+  const lane=researchLaneOf(headline);let reason=research?.status==='related-authority-report'||research?.status==='corroborated-by-broadcaster'?'matched':(research?.failureReason||research?.status||'pipeline-error');
+  const fp=String(eventId??headline);
+  svc.researchCoverageSeen=svc.researchCoverageSeen||new Set();
+  if(reason==='duplicate'){
+    const dupSentinel=fp+'|duplicate-counted';
+    if(svc.researchCoverageSeen.has(dupSentinel))return;
+    svc.researchCoverageSeen.add(dupSentinel);
+  } else if(reason!=='pending-timeout'&&svc.researchCoverageSeen.has(fp)){
+    reason='duplicate';
+    const dupSentinel=fp+'|duplicate-counted';
+    if(svc.researchCoverageSeen.has(dupSentinel))return;
+    svc.researchCoverageSeen.add(dupSentinel);
+  } else {
+    svc.researchCoverageSeen.add(fp);
+  }
   svc.researchCoverage=svc.researchCoverage||{};svc.researchCoverage[lane]=svc.researchCoverage[lane]||{};svc.researchCoverage[lane][reason]=(svc.researchCoverage[lane][reason]||0)+1;
 }
 
@@ -76,6 +91,7 @@ export class Service {
     // the real service instance performs the bounded official-statement probe.
     this.releaseResultRefresher = refreshReleaseResults;
     this.researchCoverage = {};
+    this.researchCoverageSeen = new Set();
   }
 
   status() {
@@ -225,28 +241,29 @@ export class Service {
       for (const item of lane) {
         if (fetches >= 2) break;
         const ev = this.pipeline.store.getEvent(item.eventId);
-        if (!ev || ev.status !== 'active' || ev.scoreMeta?.research) continue;
+        if (ev?.status === 'active' && ev.scoreMeta?.research) { recordResearchCoverage(this, ev.canonicalHeadline, {status:'duplicate',failureReason:'duplicate'}, ev.id); continue; }
+        if (!ev || ev.status !== 'active') continue;
         try {
           const research = await researchEventVerification(ev.canonicalHeadline, cache, fetch, ev);
           research.checkedHeadline = ev.canonicalHeadline;
-          recordResearchCoverage(this, ev.canonicalHeadline, research);
+          recordResearchCoverage(this, ev.canonicalHeadline, research, ev.id);
           fetches++;
           const current = this.pipeline.store.getEvent(item.eventId);
           if (!current || current.status !== 'active' || current.canonicalHeadline !== ev.canonicalHeadline) continue;
           this.pipeline.store.updateEvent(item.eventId, { scoreMeta: { ...(current.scoreMeta || {}), research } });
         } catch { /* individual verification failure must never crash the pass */ }
       }
-      // non-lane backlog: recent unverified high/critical events (verification
-      // still improves later digest/briefing content even post-alert)
+      // non-lane backlog: recent unverified high/critical events plus typed
+      // medium market/policy reports for later digest/briefing revalidation
       const since = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
       const candidates = this.pipeline.store.activeEvents(since)
-        .filter((ev) => (ev.tier === 'high' || ev.tier === 'critical') && !ev.scoreMeta?.research && ev.scoreMeta?.cleanHeadline === true)
+        .filter((ev) => ((ev.tier === 'high' || ev.tier === 'critical') || (ev.tier === 'medium' && researchLaneOf(ev.canonicalHeadline) !== 'other')) && !ev.scoreMeta?.research && ev.scoreMeta?.cleanHeadline === true)
         .slice(0, Math.max(0, 2 - fetches));
       for (const ev of candidates) {
         try {
           const research = await researchEventVerification(ev.canonicalHeadline, cache, fetch, ev);
           research.checkedHeadline = ev.canonicalHeadline;
-          recordResearchCoverage(this, ev.canonicalHeadline, research);
+          recordResearchCoverage(this, ev.canonicalHeadline, research, ev.id);
           const current = this.pipeline.store.getEvent(ev.id);
           if (!current || current.status !== "active" || current.canonicalHeadline !== ev.canonicalHeadline) continue;
           const scoreMeta = {...(current.scoreMeta || {}), research};
@@ -276,7 +293,7 @@ export class Service {
         const rs = ev.scoreMeta?.releaseSurprise;
         const releaseEvidenceReady = rs?.applicable === true && rs.exactIdentity === true && rs.officialActual === true;
         const ready = ev.scoreMeta?.research || releaseEvidenceReady || now >= item.deadlineAt;
-        if(!ev.scoreMeta?.research && !releaseEvidenceReady && now >= item.deadlineAt) recordResearchCoverage(this, ev.canonicalHeadline, {status:'pending-timeout',failureReason:'pending-timeout'});
+        if(!ev.scoreMeta?.research && !releaseEvidenceReady && now >= item.deadlineAt) recordResearchCoverage(this, ev.canonicalHeadline, {status:'pending-timeout',failureReason:'pending-timeout'}, ev.id);
         if (!ready) { remaining.push(item); continue; }
         // re-validate actionable/tier/clean state at send time, not hold time
         const actionable = (ev.tier === 'high' || ev.tier === 'critical')

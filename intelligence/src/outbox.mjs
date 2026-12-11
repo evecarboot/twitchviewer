@@ -104,7 +104,7 @@ export class Outbox {
     // asset count before ever cutting inside a pair
     for (let keep = exposure.length; keep >= (exposure.length ? 1 : 0); keep--) {
       const names = exposure.slice(0, keep).map((x) => label(x.instrument));
-      const dirs = exposure.slice(0, keep).map((x) => `${label(x.instrument)} ${arrow(x.direction)}`);
+      const dirs = exposure.slice(0, keep).map((x) => `${label(x.instrument)} ${arrow(x.direction)}${String(x.direction).startsWith('reported') ? ' reported' : ''}`);
       const hLine = `**Headline:** ${sev}${opts.headlinePrefix || ''}${headline} (${source}, ${marker})`;
       const mLine = `**Meaning:** ${meaning}`;
       const aLine = `**Assets:** ${names.length ? names.join(', ') : 'none established'}`;

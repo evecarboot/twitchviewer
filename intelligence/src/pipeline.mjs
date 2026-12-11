@@ -16,6 +16,7 @@ import { analyzeRateHeadline, hasUnreliableMixedStory, isDiagnosticTestMessage }
 import { buildEventIdentity, identitiesCompatible, identityStrength } from './event-identity.mjs';
 import { isAmbiguousMixedNarrative } from './narrative-coherence.mjs';
 import { parseWeatherHeadline } from './weather-evidence.mjs';
+import { parseMarketMoveHeadline, parseIssuerPolicyHeadline } from './market-evidence.mjs';
 
 const REPEAT_WINDOW_MS = 6 * 3600 * 1000;   // same-hash suppression window per channel
 const ACTIVE_WINDOW_MS = 8 * 3600 * 1000;   // how long events stay matchable
@@ -155,7 +156,7 @@ export class Pipeline {
         // Generic token-hash fallback is not a safe 48h identity: exact cluster
         // logic already owns that short-window behavior. Long-window semantic
         // merging is reserved for typed actor/action/figure identities.
-        const match = !['central-bank-rate-decision', 'asset-market-reaction', 'weather-impact-event'].includes(newIdentity.type) ? null
+        const match = !['central-bank-rate-decision', 'asset-market-reaction', 'weather-impact-event', 'market-move-report', 'issuer-sector-policy'].includes(newIdentity.type) ? null
           : candidates.find((candidate) => identitiesCompatible(newIdentity, candidate.eventIdentity || buildEventIdentity(candidate)));
         if (match) {
           const oldIdentity = match.eventIdentity || buildEventIdentity(match);
@@ -316,17 +317,22 @@ export class Pipeline {
   enqueueForEvent(ev, kind) {
     const initialMap = compactMarketMap(ev);
     const parsedWeather = parseWeatherHeadline(ev.canonicalHeadline);
-    const weatherAwaitingResearch = parsedWeather.isWeather && !!parsedWeather.exposureType
+    const parsedMarketMove = parseMarketMoveHeadline(ev.canonicalHeadline);
+    const parsedIssuerPolicy = parseIssuerPolicyHeadline(ev.canonicalHeadline);
+    const researchDependentTypedEvent = (parsedWeather.isWeather && !!parsedWeather.exposureType)
+      || (parsedMarketMove.isMarketMove && !parsedMarketMove.forecastOnly)
+      || parsedIssuerPolicy?.isIssuerPolicy === true;
+    const typedAwaitingResearch = researchDependentTypedEvent
       && this.cfg.publicSources?.enabled === true
       && ev.scoreMeta?.cleanHeadline === true
       && !ev.scoreMeta?.research
       && !initialMap.established;
-    // Weather has no unverified fallback: unknown exposure may wait for the
-    // bounded research lane, but must never fall through into broad commodity,
-    // energy or geopolitical mappings.
-    const isWeatherEvent = parseWeatherHeadline(ev.canonicalHeadline).isWeather;
-    if ((isWeatherEvent && !initialMap.established && !weatherAwaitingResearch)
-      || (ev.scoreMeta?.cleanHeadline === true && !initialMap.established && !weatherAwaitingResearch)) {
+    // Typed weather/market/policy claims have no unverified fallback: unknown
+    // exposure may wait for bounded research, but must never fall through into
+    // broad commodity, energy, geopolitical or market mappings.
+    const isResearchDependentEvent = researchDependentTypedEvent;
+    if ((isResearchDependentEvent && !initialMap.established && !typedAwaitingResearch)
+      || (ev.scoreMeta?.cleanHeadline === true && !initialMap.established && !typedAwaitingResearch)) {
       this.outbox.stats.suppressedTier++;
       return { id: null, disposition: 'insufficient-market-evidence' };
     }
