@@ -253,7 +253,7 @@ export class Outbox {
       const identity = ev?.eventIdentity || (ev ? buildEventIdentity(ev) : null);
       if (kind === 'alert' && identity && typeof this.store.compatibleIdentityDelivery === 'function') {
         const since = new Date(Date.now() - 45 * 86400000).toISOString();
-        const prior = this.store.compatibleIdentityDelivery(identity, ['alert'], since);
+        const prior = this.store.compatibleIdentityDelivery(identity, ['alert', 'digest', 'briefing'], since);
         if (prior) return { id: null, disposition: 'duplicate-identity-suppressed', duplicateOf: prior.id };
       }
       if (identity) {
@@ -264,25 +264,18 @@ export class Outbox {
         };
       }
     }
-    const id = this.store.insertOutbox({
-      createdAt: now.toISOString(),
-      kind,
-      tier,
-      eventId,
-      payload: { content, disposition: 'immediate' },
-      status: 'pending',
-    });
-    // A durable queue row is delivery evidence even before transport succeeds:
-    // failed rows retry from the same outbox and must never be re-queued as a
-    // second first-alert after process restart.
-    if (eventIdentityRecord && typeof this.store.recordIdentityDelivery === 'function') {
-      this.store.recordIdentityDelivery(eventIdentityRecord.identity, kind, eventId, now.toISOString(), eventIdentityRecord.evidenceVersion, content);
-    }
+    const records = [];
+    if (eventIdentityRecord) records.push({ ...eventIdentityRecord, kind });
     for (const rec of identityRecords || []) {
-      if (rec?.identity && typeof this.store.recordIdentityDelivery === 'function') {
-        this.store.recordIdentityDelivery(rec.identity, kind, rec.eventId ?? null, now.toISOString(), rec.evidenceVersion || materialEvidenceVersion(rec.identity), content);
-      }
+      if (rec?.identity) records.push({ ...rec, kind, evidenceVersion: rec.evidenceVersion || materialEvidenceVersion(rec.identity) });
     }
+    const item = {
+      createdAt: now.toISOString(), kind, tier, eventId,
+      payload: { content, disposition: 'immediate' }, status: 'pending',
+    };
+    const id = typeof this.store.insertOutboxWithIdentity === 'function'
+      ? this.store.insertOutboxWithIdentity(item, records)
+      : this.store.insertOutbox(item);
     return { id, disposition: 'immediate' };
   }
 
@@ -306,6 +299,7 @@ export class Outbox {
         // DRY RUN: write spool file, never network.
         const file = this.writeSpool(item);
         this.store.updateOutbox(item.id, { status: 'spooled', sentAt: now });
+        if (typeof this.store.updateIdentityDeliveryStatus === 'function') this.store.updateIdentityDeliveryStatus(item.id, 'spooled');
         this.stats.spooled++;
         results.push({ id: item.id, action: 'spooled', file });
       } else {

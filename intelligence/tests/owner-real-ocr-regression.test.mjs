@@ -31,10 +31,11 @@ function cfg() {
   return c;
 }
 function stack(name) {
-  const store = new Store(path.join(process.env.INTEL_DATA_ROOT, `${name}-${Math.random().toString(36).slice(2)}.sqlite`));
+  const dbPath = path.join(process.env.INTEL_DATA_ROOT, `${name}-${Math.random().toString(36).slice(2)}.sqlite`);
+  const store = new Store(dbPath);
   const outbox = new Outbox(cfg(), store, { hasWebhook: () => false }, () => {});
   const pipeline = new Pipeline(cfg(), store, outbox, { captureTile: async () => ({ lines: [], texts: [] }) });
-  return { store, outbox, pipeline };
+  return { store, outbox, pipeline, dbPath };
 }
 function ev(store, headline, tier = 'high', extra = {}) {
   const now = new Date().toISOString();
@@ -166,7 +167,7 @@ test('gold after Fed is suppressed without corroboration; corroborated report ex
   const uncorroborated = compactMarketMap(base);
   assert.equal(uncorroborated.established, false);
   assert.match(uncorroborated.unknownReason, /same-date corroborating evidence|no live quote/i);
-  const corroborated = compactMarketMap({ ...base, scoreMeta: { cleanHeadline: true, research: { status: 'related-authority-report', publishedAt: '2026-12-10T16:00:00.000Z', sameDate: true } } });
+  const corroborated = compactMarketMap({ ...base, scoreMeta: { cleanHeadline: true, research: { status: 'related-authority-report', publishedAt: '2026-12-10T16:00:00.000Z', sameDate: true, claimSupport: { assetDirection: true, actorAction: true } } } });
   assert.equal(corroborated.established, true);
   assert.match(corroborated.causal, /pays no interest|opportunity cost/i);
   assert.match(corroborated.causal, /stronger dollar/i);
@@ -225,4 +226,50 @@ test('overnight same-facts are compatible, but occurrences days apart are not me
   const daysLater = buildEventIdentity({ canonicalHeadline: 'FOMC UNANIMOUSLY RAISES RATES 25BPS', taxonomy: ['central-banks'], createdAt: '2026-12-14T15:59:00.000Z' });
   assert.equal(identitiesCompatible(a, overnight), true);
   assert.equal(identitiesCompatible(a, daysLater), false);
+});
+
+test('independent identity probes: missing magnitudes stay missing; facilities and gold direction stay distinct', () => {
+  const at1 = '2026-12-10T15:00:00.000Z', at2 = '2026-12-10T22:00:00.000Z';
+  const make = (h, tags = ['central-banks'], at = at1) => buildEventIdentity({ canonicalHeadline: h, taxonomy: tags, createdAt: at });
+  assert.equal(identitiesCompatible(make('US Fed hikes rates to between 4% and 4.25%'), make('FOMC UNANIMOUSLY RAISES RATES 25BPS', ['central-banks'], at2)), true);
+  assert.equal(identitiesCompatible(make('Fed raises rates'), make('FOMC UNANIMOUSLY RAISES RATES 25BPS', ['central-banks'], at2)), true);
+  assert.equal(identitiesCompatible(make('Major refinery in Texas shuts down fuel output', ['energy-supply']), make('Major refinery in Singapore shuts down fuel output', ['energy-supply'], at2)), false);
+  assert.equal(identitiesCompatible(make('Gold falls after Fed raises rates'), make('Gold rises after Fed raises rates', ['central-banks'], at2)), false);
+});
+
+test('digest-first durable identity suppresses later unchanged first alert after real store reopen', () => {
+  const st = stack('digest-first');
+  const a = ev(st.store, SCHWAB_A, 'medium');
+  let outbox = new Outbox(cfg(), st.store, { hasWebhook: () => false }, () => {});
+  const detail = outbox.composeDigestDetailed([a]);
+  assert.equal(outbox.enqueue('digest', 'medium', null, detail.content, new Date(), detail.identities).disposition, 'immediate');
+  st.store.close();
+  const reopened = new Store(st.dbPath);
+  const outbox2 = new Outbox(cfg(), reopened, { hasWebhook: () => false }, () => {});
+  assert.equal(outbox2.enqueue('alert', 'high', a.id, outbox2.composeAlert(a)).disposition, 'duplicate-identity-suppressed');
+  assert.equal(reopened.identityDeliveryCount(), 1);
+  reopened.close();
+});
+test('same-date gold corroboration without explicit asset/direction claim remains suppressed', () => {
+  const base = { canonicalHeadline: 'Gold falls after Fed raises interest rates', taxonomy: ['central-banks'], createdAt: '2026-12-10T15:10:00.000Z', scoreMeta: { cleanHeadline: true, research: { status: 'related-authority-report', publishedAt: '2026-12-10T16:00:00.000Z', sameDate: true } }, sources: ['cna'], confirmationCount: 1 };
+  assert.equal(compactMarketMap(base).established, false);
+});
+
+test('migration backfills only directly attributable legacy alert/digest deliveries idempotently', () => {
+  const st = stack('legacy-backfill');
+  const a = ev(st.store, SCHWAB_A, 'high');
+  const now = new Date().toISOString();
+  st.store.insertOutbox({ createdAt: now, kind: 'alert', tier: 'high', eventId: a.id, payload: { content: 'legacy alert' }, status: 'spooled' });
+  const content = `**Headline:** ${SCHWAB_A} (cna, reported, unverified)`;
+  st.store.insertOutbox({ createdAt: now, kind: 'digest', tier: 'medium', eventId: null, payload: { content }, status: 'spooled' });
+  st.store.close();
+  const reopened = new Store(st.dbPath);
+  assert.ok(reopened.identityDeliveryCount() >= 2, 'direct event id and exact digest headline backfilled');
+  const n = reopened.identityDeliveryCount();
+  reopened.close();
+  const again = new Store(st.dbPath);
+  assert.equal(again.identityDeliveryCount(), n, 'idempotent reopen');
+  const outbox = new Outbox(cfg(), again, { hasWebhook: () => false }, () => {});
+  assert.equal(outbox.enqueue('alert', 'high', a.id, outbox.composeAlert(a)).disposition, 'duplicate-identity-suppressed');
+  again.close();
 });

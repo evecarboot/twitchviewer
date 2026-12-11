@@ -355,7 +355,8 @@ export function compactMarketMap(ev) {
   const rateEvidence = analyzeRateHeadline(h);
   if (/\bgold\b/.test(h) && rateEvidence.marketReaction) {
     const research = ev.scoreMeta?.research;
-    const credible = research?.status === 'related-authority-report' || research?.status === 'corroborated-by-broadcaster';
+    const credible = (research?.status === 'related-authority-report' || research?.status === 'corroborated-by-broadcaster')
+      && research?.claimSupport?.assetDirection === true && research?.claimSupport?.actorAction !== false;
     const eventDay = String(ev.createdAt || ev.lastSeenAt || '').slice(0, 10);
     const evidenceDay = String(research?.publishedAt || '').slice(0, 10);
     const sameDate = research?.sameDate === true || (eventDay && evidenceDay && eventDay === evidenceDay);

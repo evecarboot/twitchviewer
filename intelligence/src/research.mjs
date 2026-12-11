@@ -173,6 +173,17 @@ export function articleConfirmsIdentity(articleText, headline) {
   return present / hTokens.length >= 0.6;
 }
 
+function actorTokensOrTrue(rd, text) {
+  if (!rd.isDecision && !rd.marketReaction) return true;
+  const xs = {fed:['federal reserve','fed'],boe:['bank of england','boe'],ecb:['european central bank','ecb'],boj:['bank of japan','boj']}[rd.institution] || [];
+  return !xs.length || xs.some((x) => text.includes(x));
+}
+function actionVerbOrTrue(rd, text) {
+  if (!rd.action) return true;
+  const xs = {hike:['raise','raised','raises','hike','hiked'],cut:['cut','cuts','lowered','reduced'],hold:['hold','held','unchanged','steady']}[rd.action] || [];
+  return xs.some((x) => text.includes(x));
+}
+
 // Full verification pass for one event. Returns a compact provenance record —
 // never throws, never blocks long, never invents.
 export async function researchEventVerification(headline, cache, fetcher = fetch, event = null) {
@@ -207,6 +218,16 @@ export async function researchEventVerification(headline, cache, fetcher = fetch
     if (rd.targetRange) {
       claimSupport.targetRange = text.includes(String(rd.targetRange.lower)) && text.includes(String(rd.targetRange.upper));
     }
+  }
+  if (rd.marketReaction && /gold/.test(String(headline).toLowerCase())) {
+    const hl = String(headline).toLowerCase();
+    const down = /(falls?|fell|drops?|dropped|slips?|slipped|declines?|declined)/.test(hl);
+    const up = /(rises?|rose|gains?|gained|climbs?|climbed|jumps?|jumped)/.test(hl);
+    const asset = /gold/.test(text);
+    const downInArticle = /(falls?|fell|drops?|dropped|slips?|slipped|declines?|declined)/.test(text);
+    const upInArticle = /(rises?|rose|gains?|gained|climbs?|climbed|jumps?|jumped)/.test(text);
+    claimSupport.assetDirection = asset && ((down && downInArticle && !upInArticle) || (up && upInArticle && !downInArticle));
+    claimSupport.actorAction = actorTokensOrTrue(rd, text) && actionVerbOrTrue(rd, text);
   }
   const eventDay = String(item.eventObservedAt || '').slice(0, 10);
   const evidenceDay = String(item.publishedAt || '').slice(0, 10);

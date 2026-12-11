@@ -9,7 +9,7 @@ import { analyzeEnergyEvidence } from './energy-evidence.mjs';
 
 const HOUR = 3600000;
 const round3 = (n) => Math.round((Number(n) + Number.EPSILON) * 1000) / 1000;
-const finite = (n) => Number.isFinite(Number(n)) ? Number(n) : null;
+const finite = (n) => (n === null || n === undefined || n === '') ? null : (Number.isFinite(Number(n)) ? Number(n) : null);
 
 function stable(value) {
   if (Array.isArray(value)) return value.map(stable);
@@ -85,6 +85,7 @@ export function buildEventIdentity(ev) {
         actor: rd.institution || 'unknown-macro-driver',
         occurrenceDate: explicitHeadlineDate(h),
         action: 'reported-move-after-rate-decision',
+        moveDirection: /\bfall|fell|drop|slip|declin/.test(h) ? 'down' : /\bris|rose|gain|climb|jump/.test(h) ? 'up' : 'unknown',
       };
       return { ...base, ...semantic, key: `asset-reaction|gold|${semantic.actor}|${semantic.occurrenceDate || 'undated'}`, strength: 35 };
     }
@@ -107,6 +108,7 @@ export function buildEventIdentity(ev) {
       occurrenceDate: explicitHeadlineDate(h),
       action: ee.status,
       commodity: ee.commodity.key,
+      subjectKey: energySubjectKey(headline),
     };
     return {
       ...base,
@@ -129,6 +131,13 @@ export function buildEventIdentity(ev) {
     key: `generic|${sha256(sig).slice(0, 24)}`,
     strength: Math.min(50, significantTokens(headline).length * 4),
   };
+}
+
+function energySubjectKey(headline) {
+  const original = String(headline || '');
+  const m = original.match(/\b(?:in|at|near)\s+([A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+)?)/);
+  if (m) return 'place:' + m[1].toLowerCase();
+  return 'content:' + significantTokens(original).slice(0, 18).join(' ');
 }
 
 function numbersConflict(a, b) {
@@ -155,18 +164,19 @@ export function identitiesCompatible(a, b) {
     if (a.releaseId && b.releaseId && a.releaseId !== b.releaseId) return false;
     if (a.occurrenceDate && b.occurrenceDate && a.occurrenceDate !== b.occurrenceDate) return false;
     if (numbersConflict(a, b)) return false;
+    if ((a.releaseId && a.releaseId === b.releaseId) || (a.occurrenceDate && a.occurrenceDate === b.occurrenceDate)) return true;
     // With no verified occurrence date, temporal proximity is only a fallback
     // disambiguator. It is deliberately not part of the durable identity key;
     // this lets an overnight recycled ticker remain the same occurrence.
     return closeInTime(a, b, 48);
   }
   if (a.type === 'energy-supply-event' || a.type === 'energy-demand-measure') {
-    if (a.commodity !== b.commodity || a.action !== b.action) return false;
+    if (a.commodity !== b.commodity || a.action !== b.action || a.subjectKey !== b.subjectKey) return false;
     if (a.occurrenceDate && b.occurrenceDate && a.occurrenceDate !== b.occurrenceDate) return false;
     return closeInTime(a, b, 48);
   }
   if (a.type === 'asset-market-reaction') {
-    if (a.asset !== b.asset || a.action !== b.action) return false;
+    if (a.asset !== b.asset || a.action !== b.action || a.actor !== b.actor || a.moveDirection !== b.moveDirection) return false;
     if (a.occurrenceDate && b.occurrenceDate && a.occurrenceDate !== b.occurrenceDate) return false;
     return closeInTime(a, b, 48);
   }

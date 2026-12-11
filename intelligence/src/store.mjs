@@ -110,6 +110,43 @@ export class Store {
       );
       CREATE INDEX IF NOT EXISTS idx_identity_deliveries_time ON identity_deliveries(last_delivered_at);
     `);
+    const dcols = this.db.prepare('PRAGMA table_info(identity_deliveries)').all().map((r) => r.name);
+    if (!dcols.includes('outbox_id')) this.db.exec('ALTER TABLE identity_deliveries ADD COLUMN outbox_id INTEGER');
+    if (!dcols.includes('delivery_status')) this.db.exec("ALTER TABLE identity_deliveries ADD COLUMN delivery_status TEXT NOT NULL DEFAULT 'queued'");
+    this.backfillIdentityDeliveries();
+  }
+
+  // Backfill only provably attributable pre-migration deliveries: alert rows
+  // with a direct event id, or exact canonical headline matches in payloads.
+  // Ambiguous/unmatched history is left unbackfilled rather than inferred.
+  backfillIdentityDeliveries() {
+    const rows = this.db.prepare("SELECT * FROM outbox WHERE kind IN ('alert','correction','digest','briefing')").all();
+    for (const row of rows) {
+      let events = [];
+      if (row.event_id != null) {
+        const er = this.db.prepare('SELECT * FROM events WHERE id = ?').get(row.event_id);
+        if (er) events = [decodeEvent(er)];
+      } else {
+        let payload = safeJson(row.payload, null);
+        const content = typeof payload === 'string' ? payload : payload?.content;
+        const heads = [...String(content || '').matchAll(/\*\*Headline:\*\*\s+(?:🟠|🔴|🟡|⚪)?\s*(?:earlier news — )?([^\n]+?)\s+\([^()\n]*(?:reported|verified|confirmed)[^()\n]*\)/g)].map((m) => m[1].trim());
+        for (const h of heads) {
+          const matches = this.db.prepare('SELECT * FROM events WHERE canonical_headline = ?').all(h).map(decodeEvent);
+          if (matches.length === 1) events.push(matches[0]);
+        }
+      }
+      for (const ev of events) {
+        const identity = ev.eventIdentity || buildEventIdentity(ev);
+        if (!identity.key || identity.malformed) continue;
+        const version = ev.evidenceVersion || materialEvidenceVersion(identity);
+        this.db.prepare(`INSERT OR IGNORE INTO identity_deliveries
+          (identity_key, identity_json, kind, event_id, evidence_version, first_delivered_at, last_delivered_at, delivery_count, payload_hash, outbox_id, delivery_status)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`)
+          .run(identity.key, JSON.stringify(identity), row.kind, ev.id ?? row.event_id ?? null, version,
+            row.sent_at || row.created_at, row.sent_at || row.created_at, sha256(String(row.payload || '')), row.id,
+            row.status === 'sent' || row.status === 'spooled' ? row.status : 'queued');
+      }
+    }
   }
 
   insertObservation(obs) {
@@ -186,18 +223,18 @@ export class Store {
     this.db.prepare(`UPDATE events SET ${cols.join(', ')} WHERE id = ?`).run(...vals);
   }
 
-  recordIdentityDelivery(identity, kind, eventId, atIso, evidenceVersion = null, payload = null) {
+  recordIdentityDelivery(identity, kind, eventId, atIso, evidenceVersion = null, payload = null, outboxId = null, deliveryStatus = 'queued') {
     if (!identity?.key || identity.malformed) return null;
     const version = evidenceVersion || materialEvidenceVersion(identity);
     const payloadHash = payload == null ? null : sha256(String(payload));
     this.db.prepare(`INSERT INTO identity_deliveries
-      (identity_key, identity_json, kind, event_id, evidence_version, first_delivered_at, last_delivered_at, delivery_count, payload_hash)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+      (identity_key, identity_json, kind, event_id, evidence_version, first_delivered_at, last_delivered_at, delivery_count, payload_hash, outbox_id, delivery_status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
       ON CONFLICT(identity_key, kind, evidence_version) DO UPDATE SET
         last_delivered_at = excluded.last_delivered_at,
         delivery_count = delivery_count + 1,
         payload_hash = excluded.payload_hash`)
-      .run(identity.key, JSON.stringify(identity), kind, eventId ?? null, version, atIso, atIso, payloadHash);
+      .run(identity.key, JSON.stringify(identity), kind, eventId ?? null, version, atIso, atIso, payloadHash, outboxId, deliveryStatus);
     return { identityKey: identity.key, evidenceVersion: version };
   }
 
@@ -252,6 +289,26 @@ export class Store {
       typeof item.payload === 'string' ? item.payload : JSON.stringify(item.payload),
       item.status || 'pending', item.nextRetryAt ?? null);
     return Number(info.lastInsertRowid);
+  }
+
+  insertOutboxWithIdentity(item, records = []) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const id = this.insertOutbox(item);
+      for (const rec of records || []) {
+        if (rec?.identity) this.recordIdentityDelivery(rec.identity, rec.kind || item.kind, rec.eventId ?? item.eventId ?? null,
+          item.createdAt, rec.evidenceVersion || null, typeof item.payload === 'string' ? item.payload : item.payload?.content, id, 'queued');
+      }
+      this.db.exec('COMMIT');
+      return id;
+    } catch (err) {
+      try { this.db.exec('ROLLBACK'); } catch {}
+      throw err;
+    }
+  }
+
+  updateIdentityDeliveryStatus(outboxId, status) {
+    this.db.prepare('UPDATE identity_deliveries SET delivery_status = ? WHERE outbox_id = ?').run(status, outboxId);
   }
 
   updateOutbox(id, fields) {
