@@ -209,7 +209,7 @@ export class Service {
         const ev = this.pipeline.store.getEvent(item.eventId);
         if (!ev || ev.status !== 'active' || ev.scoreMeta?.research) continue;
         try {
-          const research = await researchEventVerification(ev.canonicalHeadline, cache);
+          const research = await researchEventVerification(ev.canonicalHeadline, cache, fetch, ev);
           research.checkedHeadline = ev.canonicalHeadline;
           fetches++;
           const current = this.pipeline.store.getEvent(item.eventId);
@@ -225,7 +225,7 @@ export class Service {
         .slice(0, Math.max(0, 2 - fetches));
       for (const ev of candidates) {
         try {
-          const research = await researchEventVerification(ev.canonicalHeadline, cache);
+          const research = await researchEventVerification(ev.canonicalHeadline, cache, fetch, ev);
           research.checkedHeadline = ev.canonicalHeadline;
           const current = this.pipeline.store.getEvent(ev.id);
           if (!current || current.status !== "active" || current.canonicalHeadline !== ev.canonicalHeadline) continue;
@@ -329,9 +329,9 @@ export class Service {
     try {
       const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
       const events = this.store.recentEvents(since, 100).filter((e) => e.tier !== 'low');
-      const content = this.outbox.composeBriefing(events, 'events observed in the last 24h');
-      this.outbox.enqueue('briefing', 'high', null, content);
-      this.log(`briefing queued (${events.length} qualifying events)`);
+      const detail = this.outbox.composeBriefingDetailed(events, 'events observed in the last 24h');
+      this.outbox.enqueue('briefing', 'high', null, detail.content, new Date(), detail.identities);
+      this.log(`briefing queued (${detail.identities.length} qualifying event identities from ${events.length} events)`);
     } catch (err) {
       this.log(`briefing error: ${err.message}`);
     }
@@ -345,12 +345,12 @@ export class Service {
       const events = this.store.recentEvents(lastCheckpoint, 50).filter((e) => e.tier === 'medium');
       this.store.kvSet('digestCheckpoint', utcNow());
       if (!events.length) return;
-      const content = this.outbox.composeDigest(events);
-      this.store.insertOutbox({
-        createdAt: utcNow(), kind: 'digest', tier: 'medium', eventId: null,
-        payload: { content, disposition: 'immediate' }, status: 'pending',
-      });
-      this.log(`digest queued (${events.length} medium items)`);
+      const detail = this.outbox.composeDigestDetailed(events);
+      // An all-duplicate window must not become an empty/spam digest merely
+      // because stale medium rows still fall inside the checkpoint window.
+      if (!detail.identities.length) return;
+      const queued = this.outbox.enqueue('digest', 'medium', null, detail.content, new Date(), detail.identities);
+      this.log(`digest queued id=${queued.id} (${detail.identities.length} event identities from ${events.length} medium items)`);
     } catch (err) {
       this.log(`digest error: ${err.message}`);
     }

@@ -3,6 +3,7 @@
 // transparent keyword/regex evidence — no hidden magic. This is the always-on
 // layer; the optional LLM can refine but never replaces it.
 import { normalizeText, significantTokens } from './util.mjs';
+import { analyzeEnergyEvidence } from './energy-evidence.mjs';
 
 export const TAXONOMY = [
   'central-banks', 'macro-releases', 'geopolitical-sanctions', 'energy-supply',
@@ -64,6 +65,20 @@ export function classifyText(rawText) {
       if (ep.kind === 'place') regions.add(m[0].trim());
     }
   }
+  // Topic keyword evidence is necessary but not sufficient for the
+  // energy-supply taxonomy. Public-office shutdowns, conservation and rationing
+  // mention fuel, but they are demand/policy evidence unless a positive energy
+  // production/refining/transport/export/supply subject is actually impaired.
+  const energyIdx = tags.indexOf('energy-supply');
+  if (energyIdx >= 0) {
+    const energy = analyzeEnergyEvidence(rawText);
+    if (!energy.supplyLoss && !energy.restoration
+      && ['demand-reduction', 'unbound-disruption-word', 'ambiguous-shortage', 'mixed-demand-supply'].includes(energy.status)) {
+      tags.splice(energyIdx, 1);
+      score -= 3;
+      evidence.push('energy-demand-not-supply');
+    }
+  }
   // dedupe entities
   const seen = new Set();
   const deduped = entities.filter((e) => {
@@ -72,7 +87,7 @@ export function classifyText(rawText) {
     seen.add(k);
     return true;
   });
-  return { tags, evidence, score, entities: deduped, regions: [...regions] };
+  return { tags, evidence, score: Math.max(0, score), entities: deduped, regions: [...regions] };
 }
 
 // Urgency heuristics: explicit time-critical markers. Breaking/urgent frames

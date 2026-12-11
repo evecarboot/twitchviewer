@@ -4,6 +4,7 @@
 // actual-minus-forecast out. It never guesses missing consensus, never converts
 // between unlike units, and never treats a post-release snapshot as evidence.
 import { SCHEDULE, releaseResultStatus } from './calendar.mjs';
+import { analyzeRateHeadline, parseRateMoveMagnitude } from './rate-evidence.mjs';
 
 const MINUTE = 60000;
 const HOUR = 3600000;
@@ -289,17 +290,10 @@ const OTHER_BANK_RE = /\b(bank of england|boe|ecb|european central bank|bank of 
 const SPECULATIVE_RE = /\b(expected to|decision expected|rate (?:cut|hike) expected|forecast|could|may|might|whether|weighs|considers|calls for|urges|rumou?r|pressure|preview|unlikely|next week|next month|tomorrow)\b/;
 
 export function detectRateAction(headline) {
-  const h = String(headline || '').toLowerCase();
-  const speculative = SPECULATIVE_RE.test(h) || h.includes('?');
-  const cut = /\b(emergency (?:interest )?rate cut|cuts? (?:its |the |interest |policy |benchmark )*rates?|rate cut|lowers? (?:its |the |interest |policy |benchmark )*rates?)\b/.test(h);
-  const hike = /\b(emergency (?:interest )?rate hike|rate hike|raises? (?:its |the |interest |policy |benchmark )*rates?|hikes? (?:its |the |interest |policy |benchmark )*rates?)\b/.test(h);
-  const hold = /\b((?:holds?|keeps?|leaves?|maintains?) (?:its |the |interest |policy |benchmark )*rates?(?: steady| unchanged)?|rates? (?:held|kept|left|remain(?:ed)?) (?:steady|unchanged)|rate hold)\b/.test(h);
-  if (speculative) return { action: null, speculative: true };
-  const actionCount = [cut, hike, hold].filter(Boolean).length;
-  if (actionCount !== 1) return { action: null, speculative: false };
-  if (cut) return { action: 'cut', speculative: false };
-  if (hike) return { action: 'hike', speculative: false };
-  return { action: 'hold', speculative: false };
+  const rd = analyzeRateHeadline(headline);
+  if (rd.speculative || rd.kind === 'preview') return { action: null, speculative: true, evidence: rd };
+  if (rd.isDecision) return { action: rd.action, speculative: false, evidence: rd };
+  return { action: null, speculative: false, evidence: rd };
 }
 
 // Guard against stale metadata being reused after a correction or against a
@@ -313,16 +307,9 @@ export function headlineMatchesRateAssessment(assessment, headline) {
 }
 
 export function parseHeadlineRateMagnitude(headline) {
-  const h = String(headline || '').toLowerCase();
-  let m = h.match(/\b(\d+(?:\.\d+)?)\s*(?:basis points?|bp)\b/);
-  if (m) return parseFloat(m[1]) / 100;
-  m = h.match(/\b(\d+(?:\.\d+)?)\s*percentage points?\b/);
-  if (m) return parseFloat(m[1]);
-  m = h.match(/\b(\d+(?:\.\d+)?)\s*percent(?:age)?\b/);
-  if (m) return parseFloat(m[1]);
-  if (/\bquarter[- ]point\b/.test(h)) return 0.25;
-  if (/\bhalf[- ](?:a )?point\b|\bhalf a point\b/.test(h)) return 0.5;
-  return null;
+  // Only an explicit move magnitude counts. Target-range levels such as the
+  // real CNA text "between 4% and 4.25%" are rate levels, not a 4pp move.
+  return parseRateMoveMagnitude(String(headline || '').toLowerCase());
 }
 
 export function looksLikeFomcRateDecision(headline) {

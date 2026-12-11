@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {paths} from './paths.mjs';
 import {SOURCES} from './public-sources.mjs';
+import {analyzeRateHeadline} from './rate-evidence.mjs';
 
 const ALLOWED_HOSTS = new Set(SOURCES.flatMap((s) => [s.host,...(s.articleHosts||[])]));
 const BODY_CAP = 256 * 1024;
@@ -139,7 +140,7 @@ const sigTokens = (s) => [...new Set((String(s).toLowerCase().match(/[a-z]{4,}/g
 
 // Match an event headline to the best approved-feed item by token overlap.
 // Returns {item, source, overlapRatio} or null. Minimum bar is deliberately high.
-export function matchEventToFeedItem(headline, cache) {
+export function matchEventToFeedItem(headline, cache, matchEventObservedAt = null) {
   const hTokens = sigTokens(headline);
   if (hTokens.length < 4) return null;
   let best = null, bestScore = 0;
@@ -154,7 +155,7 @@ export function matchEventToFeedItem(headline, cache) {
       const overlap = hTokens.filter((w) => iTokens.includes(w)).length;
       const score = overlap / Math.max(hTokens.length, 5);
       if (overlap >= 4 && score >= 0.5 && score > bestScore) {
-        best = {item, source: src};
+        best = {item: {...item, eventObservedAt: matchEventObservedAt}, source: src};
         bestScore = score;
       }
     }
@@ -174,8 +175,8 @@ export function articleConfirmsIdentity(articleText, headline) {
 
 // Full verification pass for one event. Returns a compact provenance record —
 // never throws, never blocks long, never invents.
-export async function researchEventVerification(headline, cache, fetcher = fetch) {
-  const match = matchEventToFeedItem(headline, cache);
+export async function researchEventVerification(headline, cache, fetcher = fetch, event = null) {
+  const match = matchEventToFeedItem(headline, cache, event?.createdAt || event?.lastSeenAt || null);
   if (!match) return {status: 'unmatched', checkedAt: new Date().toISOString()};
   const {item, source} = match;
   const art = await fetchArticle(item.url, fetcher);
@@ -184,5 +185,44 @@ export async function researchEventVerification(headline, cache, fetcher = fetch
     return {status: 'identity-mismatch', source: source.id, url: item.url, checkedAt: new Date().toISOString()};
   }
   const status = source.kind === 'official' || source.kind === 'disaster' ? 'related-authority-report' : 'corroborated-by-broadcaster';
-  return {status, source: source.id, sourceName: source.name, url: item.url, publishedAt: item.publishedAt, checkedAt: new Date().toISOString()};
+  // Typed claim support: topical overlap is not enough. Record which concrete
+  // claims the article actually contains, separating event date from broadcast time.
+  const rd = analyzeRateHeadline(headline);
+  const text = String(art.text || '').toLowerCase();
+  const claimSupport = {
+    actorAction: true,
+    actionMagnitude: null,
+    targetRange: null,
+    occurrenceDate: null,
+  };
+  if (rd.isDecision) {
+    const actorTokens = {fed:['federal reserve','fed'],boe:['bank of england','boe'],ecb:['european central bank','ecb'],boj:['bank of japan','boj']}[rd.institution] || [];
+    const actionVerb = {hike:['raise','raised','raises','hike','hiked'],cut:['cut','cuts','lowered','reduced'],hold:['hold','held','unchanged','steady']}[rd.action] || [];
+    claimSupport.actorAction = actorTokens.some((x) => text.includes(x)) && actionVerb.some((x) => text.includes(x));
+    if (rd.magnitudePctPoints != null) {
+      const bp = Math.round(rd.magnitudePctPoints * 100);
+      const pct = String(rd.magnitudePctPoints).replace(/\.0+$/, '');
+      claimSupport.actionMagnitude = text.includes(bp + ' basis point') || text.includes(bp + 'bp') || text.includes(pct + ' percentage point');
+    }
+    if (rd.targetRange) {
+      claimSupport.targetRange = text.includes(String(rd.targetRange.lower)) && text.includes(String(rd.targetRange.upper));
+    }
+  }
+  const eventDay = String(item.eventObservedAt || '').slice(0, 10);
+  const evidenceDay = String(item.publishedAt || '').slice(0, 10);
+  claimSupport.occurrenceDate = eventDay && evidenceDay && eventDay === evidenceDay ? evidenceDay : null;
+  const supported = Object.values(claimSupport).every((v) => v !== false);
+  if (!claimSupport.actorAction || !supported) {
+    return {status: 'claim-mismatch', source: source.id, url: item.url, publishedAt: item.publishedAt, checkedAt: new Date().toISOString(), claimSupport};
+  }
+  return {
+    status, source: source.id, sourceName: source.name, url: item.url, publishedAt: item.publishedAt,
+    checkedAt: new Date().toISOString(), claimSupport,
+    occurrenceDate: claimSupport.occurrenceDate,
+    actor: rd.institution || null, action: rd.action || null,
+    magnitudePctPoints: rd.magnitudePctPoints ?? null,
+    targetRange: rd.targetRange || null,
+    sameDate: !!claimSupport.occurrenceDate,
+    broadcastObservationTimeDistinct: true,
+  };
 }

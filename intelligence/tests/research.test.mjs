@@ -180,3 +180,27 @@ test('composed alert uses research verification marker inline', async () => {
   assert.match(out, /related to Federal Reserve/);
   assert.ok(out.length <= 450, 'still within hard cap');
 });
+
+test('typed research claim support records actor/action/quantity and separates event date from broadcast time', async () => {
+  const cache = fresh(['Federal Reserve raises rates FOMC unanimously decision'], 'official', 'fed');
+  const articleText = 'The Federal Reserve raises interest rates by 25 basis points in a unanimous FOMC decision, with detailed policy context. '.repeat(5);
+  const event = { createdAt: new Date().toISOString(), lastSeenAt: new Date().toISOString() };
+  const r = await researchEventVerification('FOMC unanimously raises rates 25bps', cache, async () => mockRes('<html><body>' + articleText + '</body></html>'), event);
+  assert.equal(r.status, 'related-authority-report');
+  assert.equal(r.actor, 'fed');
+  assert.equal(r.action, 'hike');
+  assert.equal(r.magnitudePctPoints, 0.25);
+  assert.equal(r.claimSupport.actorAction, true);
+  assert.equal(r.claimSupport.actionMagnitude, true);
+  assert.equal(r.occurrenceDate, String(event.createdAt).slice(0, 10));
+  assert.equal(r.sameDate, true);
+  assert.equal(r.broadcastObservationTimeDistinct, true);
+});
+
+test('typed research rejects an article that does not support the claimed magnitude', async () => {
+  const cache = fresh(['Federal Reserve raises rates FOMC unanimously decision'], 'official', 'fed');
+  const wrongText = 'The Federal Reserve raises interest rates by 50 basis points in a unanimous FOMC decision, with detailed policy context. '.repeat(5);
+  const r = await researchEventVerification('FOMC unanimously raises rates 25bps', cache, async () => mockRes('<html><body>' + wrongText + '</body></html>'), { createdAt: new Date().toISOString() });
+  assert.equal(r.status, 'claim-mismatch');
+  assert.equal(r.claimSupport.actionMagnitude, false);
+});

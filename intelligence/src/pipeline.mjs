@@ -12,6 +12,8 @@ import { compactMarketMap } from './explain.mjs';
 import { extractHeadline } from './headline.mjs';
 import { refineHeadlineText } from './refine.mjs';
 import { looksLikeFomcRateDecision } from './release-surprise.mjs';
+import { analyzeRateHeadline, hasUnreliableMixedStory, isDiagnosticTestMessage } from './rate-evidence.mjs';
+import { buildEventIdentity, identitiesCompatible, identityStrength } from './event-identity.mjs';
 
 const REPEAT_WINDOW_MS = 6 * 3600 * 1000;   // same-hash suppression window per channel
 const ACTIVE_WINDOW_MS = 8 * 3600 * 1000;   // how long events stay matchable
@@ -51,21 +53,29 @@ export class Pipeline {
       }
       extractedHeadline = ex.headline;
     }
-    // identity refinement: strip branding artifacts, split fused multi-story
-    // fragments (keep the coherent one), drop detached trailing noise — removal
-    // only, never invention. Applied to both extracted and raw fallback paths.
-    const refinedInput = refineHeadlineText(extractedHeadline || null);
-    if (extractedHeadline && !refinedInput) {
-      this.stats.noise++;
-      return { disposition: 'extraction-rejected', reason: 'identity-refinement-empty' };
-    }
-    if (refinedInput) extractedHeadline = refinedInput;
-
     // strip the channel's own brand tokens — OCR repeatedly reads the channel
     // logo/watermark, which is constant noise that inflates within-channel
     // similarity and pollutes signatures
     const brandRe = brandTokens(channel);
     const debranded = brandRe ? ocrText.replace(brandRe, ' ') : ocrText;
+
+    // identity refinement: strip branding artifacts, split fused multi-story
+    // fragments only where a reliable separator exists, and drop detached
+    // trailing noise — removal only, never invention. This now applies to the
+    // raw fallback path as well as geometry-extracted headlines; previously a
+    // trailing fragment such as ': W' survived whenever line geometry was absent.
+    const geometryExtracted = !!extractedHeadline;
+    const candidateText = extractedHeadline || debranded;
+    const mixedCandidate = hasUnreliableMixedStory(candidateText);
+    const refinedInput = refineHeadlineText(candidateText);
+    if (!refinedInput) {
+      this.stats.noise++;
+      return {
+        disposition: mixedCandidate ? 'malformed-headline' : extractedHeadline ? 'extraction-rejected' : 'noise',
+        reason: mixedCandidate ? 'unreliable-mixed-story-fragment' : 'identity-refinement-empty',
+      };
+    }
+    if (refinedInput) extractedHeadline = refinedInput;
     // when extraction succeeded, classification/signatures work on the clean
     // headline only — not the ticker/noise full text
     const workingText = extractedHeadline || debranded;
@@ -90,6 +100,19 @@ export class Pipeline {
     });
     this.stats.observations++;
 
+    // Semantic fail-closed gate after the observation is durably recorded:
+    // diagnostics, unresolved mixed-story fragments, incomplete rate action/value
+    // fragments and conflicting actions may remain in audit history but must
+    // never become standalone events or notifications.
+    const rateEvidence = analyzeRateHeadline(workingText);
+    if (isDiagnosticTestMessage(workingText)) {
+      return { disposition: 'diagnostic-test', obsId, reason: 'owner-diagnostic-not-news' };
+    }
+    if (rateEvidence.malformedReason) {
+      this.stats.noise++;
+      return { disposition: 'malformed-headline', obsId, reason: rateEvidence.malformedReason };
+    }
+
     // classification + urgency + relevance (deterministic, always computed).
     // When extraction succeeded these run on the clean extracted headline —
     // ticker noise can no longer inject spurious taxonomy or urgency.
@@ -105,7 +128,7 @@ export class Pipeline {
     }
 
     const activeSince = new Date(Date.now() - ACTIVE_WINDOW_MS).toISOString();
-    const activeEvents = this.store.activeEvents(activeSince).filter(ev => !extractedHeadline || ev.scoreMeta?.cleanHeadline === true);
+    const activeEvents = this.store.activeEvents(activeSince).filter(ev => !geometryExtracted || ev.scoreMeta?.cleanHeadline === true);
     const relation = relateObservation({ channel, cleanedText }, activeEvents);
 
     const now = capturedAt;
@@ -115,7 +138,38 @@ export class Pipeline {
         return { disposition: 'noise', obsId };
 
       case 'new-event': {
-        const ev = await this.buildEvent({ channel, ocrText, classification, urgencyInfo, relevanceInfo, horizonInfo, ocrConfidence, now, extractedHeadline });
+        const ev = await this.buildEvent({ channel, ocrText, classification, urgencyInfo, relevanceInfo, horizonInfo, ocrConfidence, now, extractedHeadline, cleanHeadline: geometryExtracted });
+        // Semantic occurrence merge: cross-source wording can differ so much
+        // that token Jaccard cannot join it, but it is still the same decision.
+        // Merge only typed compatible identity; never unrelated entities, dates,
+        // actions or conflicting figures. No second first-alert is enqueued.
+        const newIdentity = buildEventIdentity(ev);
+        const identitySince = activeSince;
+        const candidates = this.store.activeEvents(identitySince);
+        // Generic token-hash fallback is not a safe 48h identity: exact cluster
+        // logic already owns that short-window behavior. Long-window semantic
+        // merging is reserved for typed actor/action/figure identities.
+        const match = !['central-bank-rate-decision', 'asset-market-reaction'].includes(newIdentity.type) ? null
+          : candidates.find((candidate) => identitiesCompatible(newIdentity, candidate.eventIdentity || buildEventIdentity(candidate)));
+        if (match) {
+          const oldIdentity = match.eventIdentity || buildEventIdentity(match);
+          const useNewHeadline = identityStrength(newIdentity, ev) > identityStrength(oldIdentity, match)
+            && !newIdentity.malformed && ev.canonicalHeadline.length <= 160;
+          const sources = match.sources.includes(channel) ? match.sources : [...match.sources, channel];
+          const confirmationCount = countIndependent(sources);
+          this.store.updateEvent(match.id, {
+            updatedAt: now,
+            canonicalHeadline: useNewHeadline ? ev.canonicalHeadline : match.canonicalHeadline,
+            sources,
+            confirmationCount,
+            lastSeenAt: now,
+            scoreMeta: { ...(match.scoreMeta || {}), identityMerged: true, ...(useNewHeadline ? ev.scoreMeta || {} : {}) },
+          });
+          this.store.linkObservation(match.id, obsId, now);
+          const independent = independentOf(channel, match.sources[0] || channel) && !match.sources.includes(channel);
+          if (independent) this.stats.crossSource++; else this.stats.repeats++;
+          return { disposition: independent ? 'cross-source-confirmation' : 'identity-repeat', obsId, eventId: match.id, identityMerged: true };
+        }
         ev.id = this.store.insertEvent(ev);
         this.store.linkObservation(ev.id, obsId, now);
         this.stats.newEvents++;
@@ -128,7 +182,7 @@ export class Pipeline {
         const ev = relation.event;
         const corrected = await this.buildEvent({
           channel, ocrText, classification, urgencyInfo, relevanceInfo, ocrConfidence, now,
-          correctionOf: ev.id, extractedHeadline, horizonInfo,
+          correctionOf: ev.id, extractedHeadline, cleanHeadline: geometryExtracted, horizonInfo,
         });
         corrected.id = this.store.insertEvent(corrected);
         this.store.linkObservation(corrected.id, obsId, now);
@@ -149,7 +203,7 @@ export class Pipeline {
           ocrConfidence, sourceReliability: this.cfg.sourceReliability, llmStatus: ev.llmStatus,
           headline: newHeadline,
         });
-        if (extractedHeadline) score.meta.cleanHeadline = true;
+        if (geometryExtracted) score.meta.cleanHeadline = true;
         if (horizonInfo?.horizon) score.meta.horizon = horizonInfo.horizon;
         this.store.updateEvent(ev.id, {
           updatedAt: now, canonicalHeadline: newHeadline, sources,
@@ -213,7 +267,7 @@ export class Pipeline {
     }
   }
 
-  async buildEvent({ channel, ocrText, classification, urgencyInfo, relevanceInfo, horizonInfo, ocrConfidence, now, correctionOf = null, extractedHeadline = null }) {
+  async buildEvent({ channel, ocrText, classification, urgencyInfo, relevanceInfo, horizonInfo, ocrConfidence, now, correctionOf = null, extractedHeadline = null, cleanHeadline = false }) {
     const sources = [channel];
     const confirmationCount = 1;
     // canonical headline: first line-ish fragment, trimmed — the raw sanitized
@@ -225,7 +279,7 @@ export class Pipeline {
       ocrConfidence, sourceReliability: this.cfg.sourceReliability, llmStatus: 'none',
       headline: canonicalHeadline,
     });
-    if (extractedHeadline) score.meta.cleanHeadline = true;
+    if (cleanHeadline) score.meta.cleanHeadline = true;
     // time-horizon framing reaches alerts via scoreMeta (was computed but never stored)
     if (horizonInfo?.horizon) {
       score.meta.horizon = horizonInfo.horizon;

@@ -1,4 +1,6 @@
 import { headlineMatchesRateAssessment } from './release-surprise.mjs';
+import { analyzeRateHeadline } from './rate-evidence.mjs';
+import { analyzeEnergyEvidence } from './energy-evidence.mjs';
 
 // Plain-English educational alert content. The owner is learning how world
 // events connect to markets: every alert explains what happened, where and
@@ -346,23 +348,57 @@ export function compactMarketMap(ev) {
       `${issuer.name} is named but no specific disclosure, legal or guidance event is established`);
   }
 
-  // central bank rate decision (not commentary — checked by caller/evidence)
-  if (tags.includes('central-banks')) {
-    const cut = /\b(emergency (?:interest )?rate cut|cuts? (?:its |the |interest |policy |benchmark )*rates?|rate cut|lowers? (?:its |the |interest |policy |benchmark )*rates?)\b/.test(h);
-    const hike = /\b(emergency (?:interest )?rate hike|rate hike|raises? (?:its |the |interest |policy |benchmark )*rates?|hikes? (?:its |the |interest |policy |benchmark )*rates?)\b/.test(h);
-    const uncertain = /\b(expected to|expected (?:rate )?(?:cut|hike)|(?:rate )?(?:cut|hike) expected|decision expected|expects|forecast|could|may|might|whether|weighs|considers|calls for|urges|rumou?r|pressure|preview|no rate cut|not cut|unlikely|says|said|comments|speech|testifies|speaks)\b/.test(h) || h.includes('?');
-    const knownBank=/\b(uk|britain|british|bank of england|boe|eurozone|euro area|ecb|european central bank|us|u\.s\.|united states|federal reserve|fed|fomc)\b/.test(h);
-    if (!knownBank) return none('Central bank not identified; no specific market link');
-    if (/\b(inflation (?:has remained|remains|is|stays) too high|inflation remains elevated|inflation still too high)\b/.test(h) && !cut && !hike) {
+  // Reported gold market reaction: this is not another rate decision and it
+  // must never collapse into a USD-only generic paragraph. The mechanism may be
+  // explained only when research supplies same-date corroborating evidence; the
+  // system has no live market quote feed and never claims observed prices itself.
+  const rateEvidence = analyzeRateHeadline(h);
+  if (/\bgold\b/.test(h) && rateEvidence.marketReaction) {
+    const research = ev.scoreMeta?.research;
+    const credible = research?.status === 'related-authority-report' || research?.status === 'corroborated-by-broadcaster';
+    const eventDay = String(ev.createdAt || ev.lastSeenAt || '').slice(0, 10);
+    const evidenceDay = String(research?.publishedAt || '').slice(0, 10);
+    const sameDate = research?.sameDate === true || (eventDay && evidenceDay && eventDay === evidenceDay);
+    if (!credible || !sameDate) {
+      return none('reported market reaction lacks same-date corroborating evidence — no live quote or price claim is available');
+    }
+    const falling = /\b(falls?|fell|drops?|dropped|slips?|slipped|declines?|declined)\b/.test(h);
+    return {
+      causal: 'Gold pays no interest; higher expected rates raise the opportunity cost of holding it versus interest-bearing assets, while a stronger dollar can make dollar-priced gold dearer for foreign buyers.',
+      established: true,
+      exposures: [
+        { instrument: 'gold', direction: falling ? 'potentially bearish' : 'unknown', why: 'higher expected rates raise the opportunity cost of non-interest-bearing gold; a stronger dollar can add pressure for foreign buyers — reported reaction corroborated, not a live quote' },
+      ],
+    };
+  }
+
+  // central bank rate decision (never commentary, a preview, a market reaction,
+  // or an incomplete fused OCR fragment)
+  const skipCentralForMacroPreview = rateEvidence.kind === 'preview' && tags.includes('macro-releases');
+  if (tags.includes('central-banks') && !skipCentralForMacroPreview) {
+    const rd = rateEvidence;
+    if (rd.mixedStory) return none('mixed-story OCR fragment — central-bank evidence cannot be separated reliably');
+    if (rd.incomplete) return none('incomplete rate action/value fragment — exact value missing or OCR truncated');
+    if (rd.conflictingActions) return none('conflicting or mixed rate actions in one fragment — decision direction not established');
+    if (!rd.bank) return none('Central bank not identified; no specific market link');
+    if (/\b(inflation (?:has remained|remains|is|stays) too high|inflation remains elevated|inflation still too high)\b/.test(h) && !rd.action) {
       const e=econOf(h);
       return {established:true,causal:'Persistent inflation could delay rate cuts, supporting the currency and lifting yields if rate expectations rise.',exposures:[{instrument:e.currency,direction:'potentially bullish',why:'if expectations shift toward higher rates'},{instrument:e.yields,direction:'potentially bullish',why:'if rate expectations rise'},{instrument:'rate-sensitive shares',direction:'potentially bearish',why:'higher borrowing costs'}]};
+    }
+    if (!rd.isDecision) {
+      if (rd.kind === 'preview') return none('scheduled preview or expectation, not an actual policy decision');
+      if (rd.kind === 'market-reaction') return none('reported market reaction or context, not a new policy decision');
+      if (rd.kind === 'commentary') return none('policy or political commentary, not an actual policy decision');
+      return none('the evidence is commentary/expectation, not an actual decision — no policy change established');
     }
     const e = econOf(h);
     const surprise = rateSurpriseMap(ev.scoreMeta?.releaseSurprise, e, h);
     if (surprise) return surprise;
     const fxCode = e.name === 'UK' ? 'GBP' : e.name === 'euro area' ? 'EUR' : 'USD';
-    const hold = /\b(holds? (?:its |the |interest |policy |benchmark )*rates?|keeps? (?:its |the |interest |policy |benchmark )*rates?|leaves? (?:its |the |interest |policy |benchmark )*rates?|maintains? (?:its |the |interest |policy |benchmark )*rates?|rates? (?:held|kept|left) (?:unchanged|steady)|interest rates steady)\b/.test(h);
-    if (hold && !cut && !hike && !uncertain) return {
+    const cut = rd.action === 'cut';
+    const hike = rd.action === 'hike';
+    const hold = rd.action === 'hold';
+    if (hold && !cut && !hike) return {
       causal: `Rates are unchanged; the effect depends on what investors expected. If they expected a rise, relative returns can disappoint and weaken ${fxCode} — forecast unknown.`,
       established: true,
       exposures: [
@@ -371,7 +407,7 @@ export function compactMarketMap(ev) {
         { instrument: 'rate-sensitive shares', direction: 'unknown', why: 'borrowing costs are unchanged, but the expected path and guidance matter; forecast unknown' },
       ],
     };
-    if (cut && !hike && !uncertain) return {
+    if (cut && !hike) return {
       causal: `A rate cut makes borrowing cheaper; if investors expected a smaller cut, lower relative returns can move money abroad, selling ${fxCode} for foreign currencies and weakening ${fxCode} — forecast unknown.`,
       established: true,
       exposures: [
@@ -380,7 +416,7 @@ export function compactMarketMap(ev) {
         { instrument: 'rate-sensitive shares', direction: 'unknown', why: 'cheaper financing can help valuations, but growth-scare cuts can hurt shares; forecast and reason unknown' },
       ],
     };
-    if (hike && !cut && !uncertain) return {
+    if (hike && !cut) return {
       causal: `A rate rise makes borrowing costlier; if investors expected a smaller rise, higher relative returns can attract money into ${fxCode} deposits, strengthening ${fxCode} — forecast unknown.`,
       established: true,
       exposures: [
@@ -389,7 +425,6 @@ export function compactMarketMap(ev) {
         { instrument: 'rate-sensitive shares', direction: 'unknown', why: 'costlier borrowing can compress valuations, but the expected path and growth outlook matter; forecast unknown' },
       ],
     };
-    if (uncertain) return none('the evidence is commentary/expectation, not an actual decision — no policy change established');
     return none('policy direction or surprise not established by this evidence');
   }
 
@@ -430,47 +465,59 @@ export function compactMarketMap(ev) {
     };
   }
 
-  // energy supply disruption/recovery
+  // energy supply disruption/recovery. The governing test is positive
+  // subject+action evidence: energy production, refining, transport, export or
+  // supply must itself be lost/restored. Public offices closing to conserve
+  // fuel, rationing, demand weakness, unrelated shutdowns and ambiguous
+  // shortages are never automatically bullish supply shocks.
   if (tags.includes('energy-supply')) {
-    const refined = /\b(refinery|refineries|fuel|gasoline|diesel|petrol)\b/.test(h);
-    const explicitOil = /\b(oil|crude|brent|wti)\b/.test(h);
-    const explicitGas = !explicitOil && /\b(natural gas|lng|gas pipeline|gas supply|gas output|gas production)\b/.test(h);
-    const asset = refined ? 'refined fuels (gasoline/diesel)' : explicitOil ? 'crude oil' : explicitGas ? 'natural gas' : null;
-    const priceNoun = refined ? 'fuel prices' : explicitOil ? 'crude prices' : 'gas prices';
-    const supplyNoun = refined ? 'fuel supply' : explicitOil ? 'oil supply' : 'gas supply';
-    const scarceNoun = refined ? 'fuel' : explicitOil ? 'crude' : 'gas';
-    const disruptionRe = /\b(shutdowns?|shut(?:s|down)?|closures?|closed|halts?|halted|disruptions?|outages?|supply cuts?|output cuts?|embargo(?:es|ed)?|blocked|curtail(?:ed|ment)?)\b/;
-    const recoveryRe = /\b(resumes?|resumed|restarts?|restarted|reopens?|reopened|restored|restores?|returns? online|back online|increases output|production rises|supply increase)\b/;
-    const disruption = disruptionRe.test(h);
-    const recovery = recoveryRe.test(h);
-    const noLoss = /\b(unaffected|not affected|no (?:material |actual |oil |gas |fuel |output |production |supply )*(?:loss|reduction|disruption|interruption)|without (?:loss|disruption|interruption)|avoids? disruption|averted|output (?:remains|is|stays) (?:unchanged|stable|normal)|continues? (?:normally|operating|running)|remains? (?:open|operational|running))\b/.test(h);
-    const denied = /\b(denies|denied|denying|no truth to|rejects? reports?|dismisses? reports?|refutes?)\b/.test(h);
-    const futureOrSpeculative = /\b(may|might|could|possibly|potentially|expected to|set to|poised to|considering|weighing|due to close|will close|will resume|will reopen|will restart|due to resume|due to reopen|due to restart|tomorrow|next week|next month|next year)\b/.test(h);
-    const recoveryAfterPast = /\b(resumes?|resumed|restarts?|restarted|reopens?|reopened|restored|restores?|returns? online|back online)\b[^.]{0,60}\b(after|following)\b[^.]{0,80}\b(shutdown|shut down|closure|outage|repairs?|maintenance)\b/.test(h)
-      || /\b(after|following)\b[^.]{0,80}\b(shutdown|shut down|closure|outage|repairs?|maintenance)\b[^.]{0,80}\b(resumes?|resumed|restarts?|restarted|reopens?|reopened|restored|restores?|returns? online|back online)\b/.test(h);
-    const mixedContinuing = /\b(but|however|despite|while|ongoing|still|remains? (?:closed|shut|blocked)|continues? (?:closed|shut|blocked)|elsewhere)\b/.test(h);
-    if (noLoss) return none('no actual loss of energy supply — output or deliveries are explicitly unaffected');
-    if (denied) return none('denial or disputed report — no actual supply change established');
-    if (disruption && !recovery && futureOrSpeculative) return none('possible or future disruption, not an actual supply loss');
-    if (recovery && futureOrSpeculative) return none('possible or future restoration, not actual returning supply');
-    if (recovery && disruption && (!recoveryAfterPast || mixedContinuing)) {
+    const ee = analyzeEnergyEvidence(h);
+    const asset = ee.commodity.asset;
+    const priceNoun = ee.commodity.priceNoun;
+    const supplyNoun = ee.commodity.supplyNoun;
+    const scarceNoun = ee.commodity.scarceNoun;
+    if (ee.noLoss) return none('no actual loss of energy supply — output or deliveries are explicitly unaffected');
+    if (ee.denied) return none('denial or disputed report — no actual supply change established');
+    if (ee.supplyLoss && !ee.restoration && ee.futureOrSpeculative) return none('possible or future disruption, not an actual supply loss');
+    if (ee.restoration && ee.futureOrSpeculative) return none('possible or future restoration, not actual returning supply');
+    if (ee.mixedDemandSupply) return none('mixed demand/conservation and supply clauses — net energy market direction not established');
+    if (ee.restoration && ee.supplyLoss && (!ee.recoveryAfterPast || ee.mixedContinuing)) {
       return none('mixed restoration and continuing disruption evidence — net supply direction not established');
     }
+    if (ee.demandReduction && !ee.supplyLoss && !ee.restoration) {
+      const research = ev.scoreMeta?.research;
+      const checked = !research?.checkedHeadline || String(research.checkedHeadline).toLowerCase() === h;
+      const verifiedDemand = research?.status === 'related-authority-report' && checked;
+      if (verifiedDemand && ee.materialDemand && asset) {
+        return {
+          causal: `Verified fuel-conservation measures can reduce demand: offices or users consume less fuel, so if supply is unchanged sellers may receive lower prices for ${scarceNoun}. This is a demand mechanism, not a supply outage.`,
+          established: true,
+          exposures: [
+            { instrument: asset, direction: 'potentially bearish', why: 'material verified demand reduction can lower prices when supply is unchanged; offsets include shortages elsewhere or mandatory stockbuilding' },
+          ],
+        };
+      }
+      return none('fuel conservation, rationing or public-office shutdown is demand-side evidence, not proof of an energy supply loss');
+    }
+    if (ee.ambiguousShortage) return none('ambiguous shortage or price evidence — no verified production, refining, transport, export or supply loss');
     if (!asset) return none('the commodity affected is not identified (oil, gas or refined fuel)');
-    if (disruption && !recovery) return {
-      causal: `A disruption means less supply available to buy; if demand holds, buyers may pay more for scarce ${scarceNoun}, pushing ${priceNoun} up unless stockpiles or spare capacity offset it.`,
-      established: true,
-      exposures: [
-        { instrument: asset, direction: 'potentially bullish', why: refined ? 'refinery outages cut fuel supply; crude itself may even soften as refineries buy less — they are different effects' : 'actual lost supply can raise prices if demand holds; stockpiles or spare capacity can offset the impact' },
-      ],
-    };
-    if (recovery) return {
-      causal: `Restarted ${explicitOil ? 'oil production' : supplyNoun} adds supply for buyers; if meaningful supply returns while demand is unchanged, reduced scarcity can push ${priceNoun} down unless remaining outages or stockpile rebuilding absorb it.`,
+    if (ee.restoration) return {
+      causal: `Restarted ${ee.commodity.key === 'oil' ? 'oil production' : supplyNoun} adds supply for buyers; if meaningful supply returns while demand is unchanged, reduced scarcity can push ${priceNoun} down unless remaining outages or stockpile rebuilding absorb it.`,
       established: true,
       exposures: [
         { instrument: asset, direction: 'potentially bearish', why: 'meaningful returning supply adds availability — demand strength or remaining outages can absorb it' },
       ],
     };
+    if (ee.supplyLoss) return {
+      causal: `A disruption means less supply available to buy; if demand holds, buyers may pay more for scarce ${scarceNoun}, pushing ${priceNoun} up unless stockpiles or spare capacity offset it.`,
+      established: true,
+      exposures: [
+        { instrument: asset, direction: 'potentially bullish', why: ee.commodity.key === 'refined' ? 'refinery outages cut fuel supply; crude itself may even soften as refineries buy less — they are different effects' : 'actual lost supply can raise prices if demand holds; stockpiles or spare capacity can offset the impact' },
+      ],
+    };
+    if (ee.disruptionWord || ee.recoveryWord) {
+      return none('shutdown/restoration wording is not bound to energy production, refining, transport, export or supply');
+    }
     return none('direction and size of any actual supply change not established');
   }
 

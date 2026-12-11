@@ -4,6 +4,8 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { paths } from './paths.mjs';
+import { buildEventIdentity, materialEvidenceVersion, identitiesCompatible } from './event-identity.mjs';
+import { sha256 } from './util.mjs';
 
 export class Store {
   constructor(dbPath = paths.db) {
@@ -85,6 +87,29 @@ export class Store {
         value TEXT NOT NULL
       );
     `);
+    // Non-destructive identity migration. Existing history is retained exactly;
+    // nullable columns are filled lazily/from event content on future reads and writes.
+    const cols = this.db.prepare('PRAGMA table_info(events)').all().map((r) => r.name);
+    if (!cols.includes('event_identity_key')) this.db.exec('ALTER TABLE events ADD COLUMN event_identity_key TEXT');
+    if (!cols.includes('event_identity')) this.db.exec('ALTER TABLE events ADD COLUMN event_identity TEXT');
+    if (!cols.includes('evidence_version')) this.db.exec('ALTER TABLE events ADD COLUMN evidence_version TEXT');
+    this.db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_events_identity ON events(event_identity_key);
+      CREATE TABLE IF NOT EXISTS identity_deliveries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        identity_key TEXT NOT NULL,
+        identity_json TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        event_id INTEGER,
+        evidence_version TEXT NOT NULL,
+        first_delivered_at TEXT NOT NULL,
+        last_delivered_at TEXT NOT NULL,
+        delivery_count INTEGER NOT NULL DEFAULT 1,
+        payload_hash TEXT,
+        UNIQUE(identity_key, kind, evidence_version)
+      );
+      CREATE INDEX IF NOT EXISTS idx_identity_deliveries_time ON identity_deliveries(last_delivered_at);
+    `);
   }
 
   insertObservation(obs) {
@@ -111,16 +136,19 @@ export class Store {
   }
 
   insertEvent(ev) {
+    const identity = ev.eventIdentity || buildEventIdentity(ev);
+    const evidenceVersion = ev.evidenceVersion || materialEvidenceVersion(identity);
     const stmt = this.db.prepare(`INSERT INTO events
       (created_at, updated_at, canonical_headline, taxonomy, entities, regions, status, sources,
        confirmation_count, urgency, confidence, relevance, tier, score_meta, novelty, correction_of,
-       llm_status, material_changes, last_seen_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+       llm_status, material_changes, last_seen_at, event_identity_key, event_identity, evidence_version)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     const info = stmt.run(
       ev.createdAt, ev.updatedAt, ev.canonicalHeadline, JSON.stringify(ev.taxonomy),
       JSON.stringify(ev.entities), JSON.stringify(ev.regions), ev.status, JSON.stringify(ev.sources),
       ev.confirmationCount, ev.urgency, ev.confidence, ev.relevance, ev.tier, JSON.stringify(ev.scoreMeta),
-      ev.novelty, ev.correctionOf ?? null, ev.llmStatus, ev.materialChanges, ev.lastSeenAt
+      ev.novelty, ev.correctionOf ?? null, ev.llmStatus, ev.materialChanges, ev.lastSeenAt,
+      identity?.key || null, JSON.stringify(identity || {}), evidenceVersion
     );
     return Number(info.lastInsertRowid);
   }
@@ -143,8 +171,51 @@ export class Store {
       vals.push(jsonCols.has(k) ? JSON.stringify(v) : v);
     }
     if (!cols.length) return;
+    // Keep semantic identity current when evidence-bearing fields change. This
+    // is derived, not owner history mutation: the original headline and event row remain.
+    if (['canonicalHeadline', 'taxonomy', 'scoreMeta', 'createdAt', 'lastSeenAt'].some((k) => fields[k] !== undefined)) {
+      const current = this.getEvent(id);
+      if (current) {
+        const merged = { ...current, ...fields };
+        const identity = buildEventIdentity(merged);
+        cols.push('event_identity_key = ?', 'event_identity = ?', 'evidence_version = ?');
+        vals.push(identity?.key || null, JSON.stringify(identity || {}), materialEvidenceVersion(identity));
+      }
+    }
     vals.push(id);
     this.db.prepare(`UPDATE events SET ${cols.join(', ')} WHERE id = ?`).run(...vals);
+  }
+
+  recordIdentityDelivery(identity, kind, eventId, atIso, evidenceVersion = null, payload = null) {
+    if (!identity?.key || identity.malformed) return null;
+    const version = evidenceVersion || materialEvidenceVersion(identity);
+    const payloadHash = payload == null ? null : sha256(String(payload));
+    this.db.prepare(`INSERT INTO identity_deliveries
+      (identity_key, identity_json, kind, event_id, evidence_version, first_delivered_at, last_delivered_at, delivery_count, payload_hash)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+      ON CONFLICT(identity_key, kind, evidence_version) DO UPDATE SET
+        last_delivered_at = excluded.last_delivered_at,
+        delivery_count = delivery_count + 1,
+        payload_hash = excluded.payload_hash`)
+      .run(identity.key, JSON.stringify(identity), kind, eventId ?? null, version, atIso, atIso, payloadHash);
+    return { identityKey: identity.key, evidenceVersion: version };
+  }
+
+  compatibleIdentityDelivery(identity, kinds = ['alert'], sinceIso = new Date(0).toISOString()) {
+    if (!identity?.key || identity.malformed) return null;
+    const marks = kinds.map(() => '?').join(',');
+    const rows = this.db.prepare(
+      `SELECT * FROM identity_deliveries WHERE kind IN (${marks}) AND last_delivered_at >= ? ORDER BY last_delivered_at DESC LIMIT 500`
+    ).all(...kinds, sinceIso);
+    for (const row of rows) {
+      const prior = safeJson(row.identity_json, null);
+      if (identitiesCompatible(identity, prior)) return { ...row, identity: prior };
+    }
+    return null;
+  }
+
+  identityDeliveryCount() {
+    return this.db.prepare('SELECT COUNT(*) AS n FROM identity_deliveries').get().n;
   }
 
   getEvent(id) {
@@ -271,6 +342,9 @@ function decodeEvent(row) {
     llmStatus: row.llm_status,
     materialChanges: row.material_changes,
     lastSeenAt: row.last_seen_at,
+    eventIdentityKey: row.event_identity_key || null,
+    eventIdentity: safeJson(row.event_identity, null),
+    evidenceVersion: row.evidence_version || null,
   };
 }
 

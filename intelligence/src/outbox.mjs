@@ -11,6 +11,7 @@ import {headlineMatchesRateAssessment} from './release-surprise.mjs';
 import path from 'node:path';
 import { utcNow, londonNow } from './clock.mjs';
 import { redactSecret } from './util.mjs';
+import { buildEventIdentity, identitiesCompatible, identityStrength, materialEvidenceVersion } from './event-identity.mjs';
 
 const TIER_RANK = { low: 0, medium: 1, high: 2, critical: 3 };
 
@@ -64,7 +65,7 @@ export class Outbox {
   // Aim 200-350 chars; hard cap 450 including any provenance link. No footer
   // line, no scoring, no repeated caveats. Never cut a number, essential
   // condition, or asset/direction pair — drop whole assets or suppress instead.
-  compactBlock(ev, withSeverity = false) {
+  compactBlock(ev, withSeverity = false, opts = {}) {
     const mm = compactMarketMap(ev);
     const headline = String(ev.canonicalHeadline || '').replace(/[\r\n]+/g, ' ').replace(/\s*\([^()]*$/, '').trim();
     if (!headline || headline.length > 160) return null;
@@ -104,7 +105,7 @@ export class Outbox {
     for (let keep = exposure.length; keep >= (exposure.length ? 1 : 0); keep--) {
       const names = exposure.slice(0, keep).map((x) => label(x.instrument));
       const dirs = exposure.slice(0, keep).map((x) => `${label(x.instrument)} ${arrow(x.direction)}`);
-      const hLine = `**Headline:** ${sev}${headline} (${source}, ${marker})`;
+      const hLine = `**Headline:** ${sev}${opts.headlinePrefix || ''}${headline} (${source}, ${marker})`;
       const mLine = `**Meaning:** ${meaning}`;
       const aLine = `**Assets:** ${names.length ? names.join(', ') : 'none established'}`;
       const dLine = `**Direction:** ${dirs.length ? dirs.join(' · ') + ' — conditional, not advice' : '? unknown — insufficient evidence, not advice'}`;
@@ -162,36 +163,80 @@ export class Outbox {
   }
 
   composeDigest(items) {
-    return this.composeReadableSummary(items, 'Market awareness digest', 'Since the previous digest');
+    return this.composeDigestDetailed(items).content;
+  }
+
+  composeDigestDetailed(items) {
+    return this.composeReadableSummaryDetailed(items, 'Market awareness digest', 'Since the previous digest', 'digest');
   }
 
   composeBriefing(events, windowLabel) {
-    return this.composeReadableSummary(events, '05:00 Morning briefing', windowLabel);
+    return this.composeBriefingDetailed(events, windowLabel).content;
+  }
+
+  composeBriefingDetailed(events, windowLabel) {
+    return this.composeReadableSummaryDetailed(events, '05:00 Morning briefing', windowLabel, 'briefing');
   }
 
   composeReadableSummary(events, heading, windowLabel) {
-    const header='**'+heading+'** · '+londonNow();
-    const seen=new Set(), blocks=[];
-    const candidates=events.filter(ev=>ev.scoreMeta?.cleanHeadline===true&&ev.status!=='corrected'&&ev.tier!=='low').sort((a,b)=>(TIER_RANK[b.tier]||0)-(TIER_RANK[a.tier]||0)||(b.relevance||0)-(a.relevance||0));
-    for(const ev of candidates){
-      if(blocks.length>=Math.min(3,this.cfg.discord.digestMaxItems||3))break;
-      const h=String(ev.canonicalHeadline||'').trim();
-      if(h.length<18||h.length>220||/[|~^\[\]{}]/.test(h))continue;
-      const key=h.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-      const mm=compactMarketMap(ev);
-      if(seen.has(key)||!mm.established||!mm.exposures.length)continue;
-      const block=this.compactBlock(ev);
-      if(block==null)continue;
-      if((header+'\n\n'+[...blocks,block].join('\n\n')).length>1850)continue;
-      seen.add(key);blocks.push(block);
+    return this.composeReadableSummaryDetailed(events, heading, windowLabel, /briefing/i.test(heading) ? 'briefing' : 'digest').content;
+  }
+
+  // Semantic grouping happens inside every summary and again against durable
+  // delivery identity. Malformed legacy rows stay in the event table as owner
+  // history, but they are not selectable as market items.
+  composeReadableSummaryDetailed(events, heading, windowLabel, summaryKind = 'digest') {
+    const header = '**' + heading + '** · ' + londonNow();
+    const maxItems = Math.min(3, this.cfg.discord.digestMaxItems || 3);
+    const prepared = [];
+    for (const ev of events || []) {
+      if (ev.scoreMeta?.cleanHeadline !== true || ev.status === 'corrected' || ev.tier === 'low') continue;
+      const h = String(ev.canonicalHeadline || '').trim();
+      if (h.length < 18 || h.length > 220 || /[|~^\[\]{}]/.test(h)) continue;
+      const mm = compactMarketMap(ev);
+      if (!mm.established || !mm.exposures.length) continue;
+      const identity = ev.eventIdentity || buildEventIdentity(ev);
+      if (identity.malformed) continue;
+      prepared.push({ ev, identity, strength: identityStrength(identity, ev) + (TIER_RANK[ev.tier] || 0) * 20 + (ev.relevance || 0) });
     }
-    return header+'\n\n'+(blocks.length?blocks.join('\n\n'):'No qualifying events with a clear market connection.')+'\n\n_Conditional analysis; not investment advice._';
+    prepared.sort((a, b) => b.strength - a.strength);
+    const groups = [];
+    for (const item of prepared) {
+      const group = groups.find((g) => identitiesCompatible(g.identity, item.identity));
+      if (!group) groups.push(item);
+      else if (item.strength > group.strength) Object.assign(group, item);
+    }
+    const blocks = [];
+    const identities = [];
+    for (const item of groups) {
+      if (blocks.length >= maxItems) break;
+      const since = new Date(Date.now() - 45 * 86400000).toISOString();
+      const priorAlertOrDigest = typeof this.store.compatibleIdentityDelivery === 'function'
+        ? this.store.compatibleIdentityDelivery(item.identity, ['alert', 'digest'], since)
+        : null;
+      // Periodic digests do not recap the same unchanged occurrence every 3h.
+      // The owner-enabled morning briefing may recap, but must label it as earlier news.
+      if (summaryKind === 'digest' && priorAlertOrDigest) continue;
+      const priorAny = typeof this.store.compatibleIdentityDelivery === 'function'
+        ? this.store.compatibleIdentityDelivery(item.identity, ['alert', 'digest', 'briefing'], since)
+        : null;
+      const prefix = summaryKind === 'briefing' && priorAny ? 'earlier news — ' : '';
+      const block = this.compactBlock(item.ev, false, { headlinePrefix: prefix });
+      if (block == null || block.length > 450) continue;
+      if ((header + '\n\n' + [...blocks, block].join('\n\n')).length > 1850) continue;
+      blocks.push(block);
+      identities.push({ identity: item.identity, eventId: item.ev.id ?? null, evidenceVersion: item.ev.evidenceVersion || materialEvidenceVersion(item.identity) });
+    }
+    return {
+      content: header + '\n\n' + (blocks.length ? blocks.join('\n\n') : 'No qualifying events with a clear market connection.') + '\n\n_Conditional analysis; not investment advice._',
+      identities,
+    };
   }
 
   // Queue an item. Tier policy per milestone: high/critical -> immediate;
   // medium -> digested periodically (NOT individually delivered); low ->
   // local store only (never leaves the machine even when enabled).
-  enqueue(kind, tier, eventId, content, now = new Date()) {
+  enqueue(kind, tier, eventId, content, now = new Date(), identityRecords = []) {
     if (tier === 'low' && (kind === 'alert' || kind === 'correction')) {
       this.stats.suppressedTier++;
       return { id: null, disposition: 'local-only' };
@@ -202,6 +247,23 @@ export class Outbox {
       this.stats.suppressedTier++;
       return { id: null, disposition: 'digest-deferred' };
     }
+    let eventIdentityRecord = null;
+    if ((kind === 'alert' || kind === 'correction') && eventId != null && typeof this.store.getEvent === 'function') {
+      const ev = this.store.getEvent(eventId);
+      const identity = ev?.eventIdentity || (ev ? buildEventIdentity(ev) : null);
+      if (kind === 'alert' && identity && typeof this.store.compatibleIdentityDelivery === 'function') {
+        const since = new Date(Date.now() - 45 * 86400000).toISOString();
+        const prior = this.store.compatibleIdentityDelivery(identity, ['alert'], since);
+        if (prior) return { id: null, disposition: 'duplicate-identity-suppressed', duplicateOf: prior.id };
+      }
+      if (identity) {
+        eventIdentityRecord = {
+          identity,
+          evidenceVersion: ev.evidenceVersion || materialEvidenceVersion(identity),
+          eventId,
+        };
+      }
+    }
     const id = this.store.insertOutbox({
       createdAt: now.toISOString(),
       kind,
@@ -210,6 +272,17 @@ export class Outbox {
       payload: { content, disposition: 'immediate' },
       status: 'pending',
     });
+    // A durable queue row is delivery evidence even before transport succeeds:
+    // failed rows retry from the same outbox and must never be re-queued as a
+    // second first-alert after process restart.
+    if (eventIdentityRecord && typeof this.store.recordIdentityDelivery === 'function') {
+      this.store.recordIdentityDelivery(eventIdentityRecord.identity, kind, eventId, now.toISOString(), eventIdentityRecord.evidenceVersion, content);
+    }
+    for (const rec of identityRecords || []) {
+      if (rec?.identity && typeof this.store.recordIdentityDelivery === 'function') {
+        this.store.recordIdentityDelivery(rec.identity, kind, rec.eventId ?? null, now.toISOString(), rec.evidenceVersion || materialEvidenceVersion(rec.identity), content);
+      }
+    }
     return { id, disposition: 'immediate' };
   }
 
