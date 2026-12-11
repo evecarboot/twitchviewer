@@ -6,6 +6,7 @@
 import { sha256, normalizeText, significantTokens } from './util.mjs';
 import { analyzeRateHeadline } from './rate-evidence.mjs';
 import { analyzeEnergyEvidence } from './energy-evidence.mjs';
+import { parseWeatherHeadline } from './weather-evidence.mjs';
 
 const HOUR = 3600000;
 const round3 = (n) => Math.round((Number(n) + Number.EPSILON) * 1000) / 1000;
@@ -118,10 +119,24 @@ export function buildEventIdentity(ev) {
     };
   }
 
-  const weather = h.match(/\b(cyclone|hurricane|typhoon|tropical storm)\s+([a-z]{3,})/);
-  if (weather) {
-    const semantic={type:'weather-storm',actor:weather[2],occurrenceDate:explicitHeadlineDate(h),action:weather[1]};
-    return {...base,...semantic,key:'weather|'+semantic.actor+'|'+semantic.action+'|'+(semantic.occurrenceDate||'undated'),strength:45};
+  const weather = parseWeatherHeadline(headline);
+  if (weather.isWeather) {
+    if (weather.exposureType) {
+      // Impact identity is bound to the affected facility/asset and state, not
+      // merely the storm. Unknown facilities use conservative content identity.
+      const unknown = !weather.facilityKey || weather.facilityKey.endsWith(':unknown');
+      const facilityKey = unknown
+        ? 'unbound-content:' + significantTokens(headline).slice(0, 18).join(' ')
+        : weather.facilityKey;
+      const semantic = {
+        type: 'weather-impact-event', actor: weather.stormName || 'unnamed-storm', stormType: weather.stormType,
+        occurrenceDate: explicitHeadlineDate(h), exposureType: weather.exposureType,
+        actionState: weather.actionState, facilityKey,
+      };
+      return { ...base, ...semantic, key: ['weather-impact', semantic.actor, semantic.exposureType, semantic.actionState, facilityKey, semantic.occurrenceDate || 'undated'].join('|'), strength: 62 };
+    }
+    const semantic = { type: 'weather-storm', actor: weather.stormName || 'unnamed-storm', occurrenceDate: explicitHeadlineDate(h), action: weather.stormType };
+    return { ...base, ...semantic, key: 'weather|' + semantic.actor + '|' + semantic.action + '|' + (semantic.occurrenceDate || 'undated'), strength: 45 };
   }
 
   // Fallback for other valid events: normalized significant content, but with
@@ -183,6 +198,12 @@ export function identitiesCompatible(a, b) {
   }
   if (a.type === 'weather-storm') {
     if (a.actor !== b.actor || a.action !== b.action) return false;
+    if (a.occurrenceDate && b.occurrenceDate && a.occurrenceDate !== b.occurrenceDate) return false;
+    return closeInTime(a, b, 72);
+  }
+  if (a.type === 'weather-impact-event') {
+    if (a.actor !== b.actor || a.stormType !== b.stormType || a.exposureType !== b.exposureType
+      || a.actionState !== b.actionState || a.facilityKey !== b.facilityKey) return false;
     if (a.occurrenceDate && b.occurrenceDate && a.occurrenceDate !== b.occurrenceDate) return false;
     return closeInTime(a, b, 72);
   }

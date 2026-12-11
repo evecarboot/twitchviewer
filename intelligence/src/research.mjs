@@ -234,7 +234,7 @@ export async function researchEventVerification(headline, cache, fetcher = fetch
   const weather = weatherClaimSupport(headline, text, item.publishedAt, item.eventObservedAt);
   if (weather) {
     claimSupport.weather = weather;
-    if (!weather.sameNamedStorm || weather.contradictory) claimSupport.actorAction = false;
+    if (!weather.sameNamedStorm || weather.contradictory || (weather.claimedExposureType && !weather.supportedActual)) claimSupport.actorAction = false;
   }
   const placeTerms=[...new Set((String(headline).toLowerCase().match(/\b(riyadh|saudi|yemen|taiz|colombia|nairobi|iran|iraq|ukraine|russia|israel|gaza|syria|lebanon|texas|singapore|madagascar|houston|gulf)\b/g)||[]))];
   if(placeTerms.length) claimSupport.location=placeTerms.some((x)=>text.includes(x));

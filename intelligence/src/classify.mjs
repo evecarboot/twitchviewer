@@ -103,6 +103,14 @@ export function urgencyOf(rawText, classification) {
   if (URGENCY_CRITICAL.test(text)) { level = 'critical'; reasons.push('critical-keyword'); }
   else if (URGENCY_HIGH.test(text)) { level = 'high'; reasons.push('breaking-keyword'); }
   else if (classification.score >= 3) { level = 'medium'; reasons.push('taxonomy-relevant'); }
+  // Explicit named-storm impact claims are potentially high value, but the
+  // market meaning layer still fails closed until clause-bound corroboration.
+  if (level !== 'critical' && classification.tags.includes('weather')
+    && /\b(cyclone|hurricane|typhoon|tropical storm)\s+[a-z]{3,}\b/.test(text)
+    && /\b(closes?|closed|shut|reopens?|reopened|interrupts?|interrupted|disrupts?|disrupted|damages?|damaged|destroys?|destroyed)\b/.test(text)
+    && /\b(port|refiner(?:y|ies)|oil production|oil output|crops?|rice|wheat|cocoa|coffee|sugar|cotton)\b/.test(text)) {
+    level = 'high'; reasons.push('explicit-weather-impact-claim');
+  }
   if (URGENCY_LOW.test(text) && level !== 'critical') {
     if (level === 'high') { level = 'medium'; reasons.push('evergreen-frame-downgrade'); }
     else if (level === 'medium') { level = 'low'; reasons.push('evergreen-frame'); }

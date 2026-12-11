@@ -15,6 +15,7 @@ import { looksLikeFomcRateDecision } from './release-surprise.mjs';
 import { analyzeRateHeadline, hasUnreliableMixedStory, isDiagnosticTestMessage } from './rate-evidence.mjs';
 import { buildEventIdentity, identitiesCompatible, identityStrength } from './event-identity.mjs';
 import { isAmbiguousMixedNarrative } from './narrative-coherence.mjs';
+import { parseWeatherHeadline } from './weather-evidence.mjs';
 
 const REPEAT_WINDOW_MS = 6 * 3600 * 1000;   // same-hash suppression window per channel
 const ACTIVE_WINDOW_MS = 8 * 3600 * 1000;   // how long events stay matchable
@@ -154,7 +155,7 @@ export class Pipeline {
         // Generic token-hash fallback is not a safe 48h identity: exact cluster
         // logic already owns that short-window behavior. Long-window semantic
         // merging is reserved for typed actor/action/figure identities.
-        const match = !['central-bank-rate-decision', 'asset-market-reaction'].includes(newIdentity.type) ? null
+        const match = !['central-bank-rate-decision', 'asset-market-reaction', 'weather-impact-event'].includes(newIdentity.type) ? null
           : candidates.find((candidate) => identitiesCompatible(newIdentity, candidate.eventIdentity || buildEventIdentity(candidate)));
         if (match) {
           const oldIdentity = match.eventIdentity || buildEventIdentity(match);
@@ -313,7 +314,19 @@ export class Pipeline {
   }
 
   enqueueForEvent(ev, kind) {
-    if (ev.scoreMeta?.cleanHeadline === true && !compactMarketMap(ev).established) {
+    const initialMap = compactMarketMap(ev);
+    const parsedWeather = parseWeatherHeadline(ev.canonicalHeadline);
+    const weatherAwaitingResearch = parsedWeather.isWeather && !!parsedWeather.exposureType
+      && this.cfg.publicSources?.enabled === true
+      && ev.scoreMeta?.cleanHeadline === true
+      && !ev.scoreMeta?.research
+      && !initialMap.established;
+    // Weather has no unverified fallback: unknown exposure may wait for the
+    // bounded research lane, but must never fall through into broad commodity,
+    // energy or geopolitical mappings.
+    const isWeatherEvent = parseWeatherHeadline(ev.canonicalHeadline).isWeather;
+    if ((isWeatherEvent && !initialMap.established && !weatherAwaitingResearch)
+      || (ev.scoreMeta?.cleanHeadline === true && !initialMap.established && !weatherAwaitingResearch)) {
       this.outbox.stats.suppressedTier++;
       return { id: null, disposition: 'insufficient-market-evidence' };
     }
