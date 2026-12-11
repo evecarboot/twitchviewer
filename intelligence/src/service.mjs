@@ -8,6 +8,9 @@
 import fs from 'node:fs';
 import { compactMarketMap } from './explain.mjs';
 import {researchEventVerification} from "./research.mjs";
+import {parseMarketMoveHeadline,parseIssuerPolicyHeadline} from "./market-evidence.mjs";
+import {parseWeatherHeadline} from "./weather-evidence.mjs";
+import {analyzeRateHeadline} from "./rate-evidence.mjs";
 import {refreshPublicSources, publicSourceStatus, readSourceCache} from './public-sources.mjs';
 import {refreshReleaseResults, readReleaseResults} from './calendar.mjs';
 import {readConsensusInputs} from './consensus-inputs.mjs';
@@ -23,6 +26,19 @@ import { Pipeline } from './pipeline.mjs';
 import { LlmLayer } from './llm.mjs';
 import { Outbox } from './outbox.mjs';
 import { Secrets } from './secrets.mjs';
+
+
+function researchLaneOf(headline){
+  if(parseWeatherHeadline(headline).isWeather)return'weather';
+  if(parseMarketMoveHeadline(headline).isMarketMove)return'market-move';
+  if(parseIssuerPolicyHeadline(headline)?.isIssuerPolicy)return'issuer-policy';
+  if(analyzeRateHeadline(headline).isDecision)return'central-bank';
+  return'other';
+}
+function recordResearchCoverage(svc,headline,research){
+  const lane=researchLaneOf(headline);const reason=research?.status==='related-authority-report'||research?.status==='corroborated-by-broadcaster'?'matched':(research?.failureReason||research?.status||'pipeline-error');
+  svc.researchCoverage=svc.researchCoverage||{};svc.researchCoverage[lane]=svc.researchCoverage[lane]||{};svc.researchCoverage[lane][reason]=(svc.researchCoverage[lane][reason]||0)+1;
+}
 
 export class Service {
   constructor({ logToConsole = true } = {}) {
@@ -59,6 +75,7 @@ export class Service {
     // Indirection keeps prototype-bound research-pass tests fully offline: only
     // the real service instance performs the bounded official-statement probe.
     this.releaseResultRefresher = refreshReleaseResults;
+    this.researchCoverage = {};
   }
 
   status() {
@@ -83,6 +100,7 @@ export class Service {
       outbox: { deliveryActive: this.outbox.deliveryActive(), ...this.outbox.stats },
       store: this.store.counts(),
       publicSources: this.cfg.publicSources?.enabled ? publicSourceStatus() : [],
+      researchCoverage: this.researchCoverage || {},
       llmMode: this.llm.available() ? 'small-model enhancement available (deterministic primary)' : 'deterministic-only (model disabled or unavailable)',
       deliveryMode: this.outbox.deliveryActive() ? 'LIVE DELIVERY ENABLED' : 'dry-run (spool only, no network)',
       recentLog: this.logLines.slice(-30),
@@ -211,6 +229,7 @@ export class Service {
         try {
           const research = await researchEventVerification(ev.canonicalHeadline, cache, fetch, ev);
           research.checkedHeadline = ev.canonicalHeadline;
+          recordResearchCoverage(this, ev.canonicalHeadline, research);
           fetches++;
           const current = this.pipeline.store.getEvent(item.eventId);
           if (!current || current.status !== 'active' || current.canonicalHeadline !== ev.canonicalHeadline) continue;
@@ -227,6 +246,7 @@ export class Service {
         try {
           const research = await researchEventVerification(ev.canonicalHeadline, cache, fetch, ev);
           research.checkedHeadline = ev.canonicalHeadline;
+          recordResearchCoverage(this, ev.canonicalHeadline, research);
           const current = this.pipeline.store.getEvent(ev.id);
           if (!current || current.status !== "active" || current.canonicalHeadline !== ev.canonicalHeadline) continue;
           const scoreMeta = {...(current.scoreMeta || {}), research};
@@ -256,6 +276,7 @@ export class Service {
         const rs = ev.scoreMeta?.releaseSurprise;
         const releaseEvidenceReady = rs?.applicable === true && rs.exactIdentity === true && rs.officialActual === true;
         const ready = ev.scoreMeta?.research || releaseEvidenceReady || now >= item.deadlineAt;
+        if(!ev.scoreMeta?.research && !releaseEvidenceReady && now >= item.deadlineAt) recordResearchCoverage(this, ev.canonicalHeadline, {status:'pending-timeout',failureReason:'pending-timeout'});
         if (!ready) { remaining.push(item); continue; }
         // re-validate actionable/tier/clean state at send time, not hold time
         const actionable = (ev.tier === 'high' || ev.tier === 'critical')

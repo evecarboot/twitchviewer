@@ -2,6 +2,7 @@ import { headlineMatchesRateAssessment } from './release-surprise.mjs';
 import { analyzeRateHeadline } from './rate-evidence.mjs';
 import { analyzeEnergyEvidence } from './energy-evidence.mjs';
 import { analyzeNarrativeCoherence } from './narrative-coherence.mjs';
+import { parseMarketMoveHeadline, parseIssuerPolicyHeadline } from './market-evidence.mjs';
 
 // Plain-English educational alert content. The owner is learning how world
 // events connect to markets: every alert explains what happened, where and
@@ -349,6 +350,36 @@ export function compactMarketMap(ev) {
     }
     return none(
       `${issuer.name} is named but no specific disclosure, legal or guidance event is established`);
+  }
+
+  // Reported broad market moves. These are observations, not catalysts or
+  // forecasts: corroboration can establish what was reported, while direction
+  // remains explicitly reported rather than a prediction.
+  const move = parseMarketMoveHeadline(h);
+  if (move.isMarketMove && move.moves.length >= 2) {
+    if (move.forecastOnly) return none('forward-looking or incomplete market move — not an established observed move');
+    const mmr = ev.scoreMeta?.research?.claimSupport?.marketMove;
+    const okStatus = ['related-authority-report', 'corroborated-by-broadcaster'].includes(ev.scoreMeta?.research?.status);
+    if (!okStatus || !mmr?.supportedActual || mmr.contradictory) return none(mmr?.supportReason || 'reported market move lacks corroborating asset/direction evidence');
+    const cause = move.reason && mmr.reasonCorroborated ? ' The reported cause is corroborated but remains an attribution, not proof.' : ' The cause is not independently established.';
+    return {
+      causal: 'This is a corroborated report of market movement, not a new catalyst and not a forecast of what happens next.' + cause,
+      established: true,
+      exposures: move.moves.map((m) => ({ instrument: m.instrument, direction: m.direction === 'down' ? 'reported lower' : m.direction === 'up' ? 'reported higher' : 'mixed', why: 'reported move corroborated; no forward price prediction' })),
+    };
+  }
+
+  // Explicit issuer/sector policy lane. Proposals and long-dated targets are
+  // not enacted facts; corroborated actual changes are useful but direction is
+  // only claimed where the mechanism is direct.
+  const policy = parseIssuerPolicyHeadline(h);
+  if (policy?.isIssuerPolicy) {
+    if (!policy.actual) return none('proposed, planned or long-dated policy target — not an enacted change');
+    const pr = ev.scoreMeta?.research?.claimSupport?.issuerPolicy;
+    const okStatus = ['related-authority-report', 'corroborated-by-broadcaster'].includes(ev.scoreMeta?.research?.status);
+    if (!okStatus || !pr?.supportedActual) return none(pr?.supportReason || 'policy claim lacks actor/action corroboration');
+    if (policy.kind === 'security-spending') return { causal: 'An enacted rise in security spending increases expected government demand for security and defence suppliers; company-level beneficiaries are not established.', established: true, exposures: [{ instrument: 'security/defense suppliers (economic exposure)', direction: 'potentially bullish', why: 'actual enacted spending policy corroborated; no individual company or price move claimed' }] };
+    return { causal: 'A corroborated ownership/export-control policy changes control over resale and distribution, but the net earnings effect is uncertain.', established: true, exposures: [{ instrument: policy.asset ? policy.asset + ' shares' : 'affected issuer shares', direction: 'unknown', why: 'control benefits and sales restrictions conflict; no price prediction' }] };
   }
 
   // Reported gold market reaction: this is not another rate decision and it

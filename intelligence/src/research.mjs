@@ -17,6 +17,7 @@ import {paths} from './paths.mjs';
 import {SOURCES} from './public-sources.mjs';
 import {analyzeRateHeadline} from './rate-evidence.mjs';
 import {weatherClaimSupport} from './weather-evidence.mjs';
+import {marketMoveClaimSupport,issuerPolicyClaimSupport} from './market-evidence.mjs';
 
 const ALLOWED_HOSTS = new Set(SOURCES.flatMap((s) => [s.host,...(s.articleHosts||[])]));
 const BODY_CAP = 256 * 1024;
@@ -189,12 +190,12 @@ function actionVerbOrTrue(rd, text) {
 // never throws, never blocks long, never invents.
 export async function researchEventVerification(headline, cache, fetcher = fetch, event = null) {
   const match = matchEventToFeedItem(headline, cache, event?.createdAt || event?.lastSeenAt || null);
-  if (!match) return {status: 'unmatched', checkedAt: new Date().toISOString()};
+  if (!match) return {status: 'unmatched', failureReason: 'no-corroboration', checkedAt: new Date().toISOString()};
   const {item, source} = match;
   const art = await fetchArticle(item.url, fetcher);
-  if (!art.ok) return {status: 'fetch-failed', source: source.id, url: item.url, checkedAt: new Date().toISOString()};
+  if (!art.ok) return {status: 'fetch-failed', failureReason: art.error || 'fetch-failed', source: source.id, url: item.url, checkedAt: new Date().toISOString()};
   if (!articleConfirmsIdentity(art.text, headline)) {
-    return {status: 'identity-mismatch', source: source.id, url: item.url, checkedAt: new Date().toISOString()};
+    return {status: 'identity-mismatch', failureReason: 'unrelated-article-match', source: source.id, url: item.url, checkedAt: new Date().toISOString()};
   }
   const status = source.kind === 'official' || source.kind === 'disaster' ? 'related-authority-report' : 'corroborated-by-broadcaster';
   // Typed claim support: topical overlap is not enough. Record which concrete
@@ -231,6 +232,16 @@ export async function researchEventVerification(headline, cache, fetcher = fetch
     claimSupport.assetDirection = asset && ((down && downInArticle && !upInArticle) || (up && upInArticle && !downInArticle));
     claimSupport.actorAction = actorTokensOrTrue(rd, text) && actionVerbOrTrue(rd, text);
   }
+  const marketMove = marketMoveClaimSupport(headline, text, item.publishedAt, item.eventObservedAt);
+  if (marketMove) {
+    claimSupport.marketMove = marketMove;
+    if (!marketMove.supportedActual || marketMove.contradictory || marketMove.forecastOnly) claimSupport.actorAction = false;
+  }
+  const issuerPolicy = issuerPolicyClaimSupport(headline, text);
+  if (issuerPolicy) {
+    claimSupport.issuerPolicy = issuerPolicy;
+    if (!issuerPolicy.supportedActual) claimSupport.actorAction = false;
+  }
   const weather = weatherClaimSupport(headline, text, item.publishedAt, item.eventObservedAt);
   if (weather) {
     claimSupport.weather = weather;
@@ -243,7 +254,7 @@ export async function researchEventVerification(headline, cache, fetcher = fetch
   claimSupport.occurrenceDate = eventDay && evidenceDay && eventDay === evidenceDay ? evidenceDay : null;
   const supported = Object.values(claimSupport).every((v) => v !== false);
   if (!claimSupport.actorAction || !supported) {
-    return {status: 'claim-mismatch', source: source.id, url: item.url, publishedAt: item.publishedAt, checkedAt: new Date().toISOString(), claimSupport};
+    return {status: 'claim-mismatch', failureReason: claimSupport.weather?.supportReason || claimSupport.marketMove?.supportReason || claimSupport.issuerPolicy?.supportReason || 'typed-claim-not-corroborated', source: source.id, url: item.url, publishedAt: item.publishedAt, checkedAt: new Date().toISOString(), claimSupport};
   }
   return {
     status, source: source.id, sourceName: source.name, url: item.url, publishedAt: item.publishedAt,

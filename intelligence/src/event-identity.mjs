@@ -7,6 +7,7 @@ import { sha256, normalizeText, significantTokens } from './util.mjs';
 import { analyzeRateHeadline } from './rate-evidence.mjs';
 import { analyzeEnergyEvidence } from './energy-evidence.mjs';
 import { parseWeatherHeadline } from './weather-evidence.mjs';
+import { parseMarketMoveHeadline, parseIssuerPolicyHeadline } from './market-evidence.mjs';
 
 const HOUR = 3600000;
 const round3 = (n) => Math.round((Number(n) + Number.EPSILON) * 1000) / 1000;
@@ -139,6 +140,18 @@ export function buildEventIdentity(ev) {
     return { ...base, ...semantic, key: 'weather|' + semantic.actor + '|' + semantic.action + '|' + (semantic.occurrenceDate || 'undated'), strength: 45 };
   }
 
+  const move = parseMarketMoveHeadline(headline);
+  if (move.isMarketMove) {
+    const mv = move.moves.map((m) => m.asset + ':' + m.direction).sort().join(',') || 'unbound';
+    const semantic = { type: 'market-move-report', actor: 'market', occurrenceDate: explicitHeadlineDate(h), action: 'reported-move', assets: mv, reasonKey: move.reason || 'unattributed' };
+    return { ...base, ...semantic, key: 'market-move|' + mv + '|' + semantic.reasonKey + '|' + (semantic.occurrenceDate || 'undated'), strength: 46 };
+  }
+  const policy = parseIssuerPolicyHeadline(headline);
+  if (policy?.isIssuerPolicy) {
+    const semantic = { type: 'issuer-sector-policy', actor: policy.actor, occurrenceDate: explicitHeadlineDate(h), action: policy.kind, actual: policy.actual };
+    return { ...base, ...semantic, key: 'policy|' + semantic.actor + '|' + semantic.action + '|' + (semantic.occurrenceDate || 'undated'), strength: 48 };
+  }
+
   // Fallback for other valid events: normalized significant content, but with
   // channel logos, times and punctuation already absent. This is deliberately
   // weaker than typed identity and is not used for central-bank decisions.
@@ -206,6 +219,11 @@ export function identitiesCompatible(a, b) {
       || a.actionState !== b.actionState || a.facilityKey !== b.facilityKey) return false;
     if (a.occurrenceDate && b.occurrenceDate && a.occurrenceDate !== b.occurrenceDate) return false;
     return closeInTime(a, b, 72);
+  }
+  if (a.type === 'market-move-report' || a.type === 'issuer-sector-policy') {
+    if (a.type !== b.type || a.actor !== b.actor || a.action !== b.action || a.assets !== b.assets || a.reasonKey !== b.reasonKey) return false;
+    if (a.occurrenceDate && b.occurrenceDate && a.occurrenceDate !== b.occurrenceDate) return false;
+    return closeInTime(a, b, 48);
   }
   if (a.type === 'asset-market-reaction') {
     if (a.asset !== b.asset || a.action !== b.action || a.actor !== b.actor || a.moveDirection !== b.moveDirection) return false;

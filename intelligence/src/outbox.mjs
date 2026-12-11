@@ -76,7 +76,7 @@ export class Outbox {
       return cut.slice(0, Math.max(cut.lastIndexOf(' '), n - 22)).trimEnd() + '…';
     };
     const label = (s) => s.replace(/^the /i, '').replace('British pound', 'GBP').replace('US dollar', 'USD').replace(/^euro$/, 'EUR').replace('US government bonds (Treasuries)', 'Treasuries').replace('UK government bonds (gilts)', 'gilts').replace('euro-area government bonds', 'euro-area bonds').replace('crude oil (Brent/WTI)', 'Brent/WTI oil');
-    const arrow = (d) => d === 'potentially bullish' ? '↑' : d === 'potentially bearish' ? '↓' : d === 'mixed' ? '↔' : '?';
+    const arrow = (d) => d === 'potentially bullish' || d === 'reported higher' ? '↑' : d === 'potentially bearish' || d === 'reported lower' ? '↓' : d === 'mixed' ? '↔' : '?';
     const exposure = mm.exposures.filter((x) => !/shipping insurance\/freight/.test(x.instrument)).slice(0, 3);
     const sev = withSeverity ? (ev.tier === 'critical' ? '🔴 ' : ev.tier === 'high' ? '🟠 ' : '') : '';
     const research = ev.scoreMeta?.research;
