@@ -205,6 +205,7 @@ export async function researchEventVerification(headline, cache, fetcher = fetch
     actionMagnitude: null,
     targetRange: null,
     occurrenceDate: null,
+    location: null,
   };
   if (rd.isDecision) {
     const actorTokens = {fed:['federal reserve','fed'],boe:['bank of england','boe'],ecb:['european central bank','ecb'],boj:['bank of japan','boj']}[rd.institution] || [];
@@ -229,6 +230,8 @@ export async function researchEventVerification(headline, cache, fetcher = fetch
     claimSupport.assetDirection = asset && ((down && downInArticle && !upInArticle) || (up && upInArticle && !downInArticle));
     claimSupport.actorAction = actorTokensOrTrue(rd, text) && actionVerbOrTrue(rd, text);
   }
+  const placeTerms=[...new Set((String(headline).toLowerCase().match(/(riyadh|saudi|yemen|taiz|colombia|nairobi|iran|iraq|ukraine|russia|israel|gaza|syria|lebanon|texas|singapore|madagascar)/g)||[]))];
+  if(placeTerms.length) claimSupport.location=placeTerms.some((x)=>text.includes(x));
   const eventDay = String(item.eventObservedAt || '').slice(0, 10);
   const evidenceDay = String(item.publishedAt || '').slice(0, 10);
   claimSupport.occurrenceDate = eventDay && evidenceDay && eventDay === evidenceDay ? evidenceDay : null;

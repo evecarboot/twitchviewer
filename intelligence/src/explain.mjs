@@ -1,6 +1,7 @@
 import { headlineMatchesRateAssessment } from './release-surprise.mjs';
 import { analyzeRateHeadline } from './rate-evidence.mjs';
 import { analyzeEnergyEvidence } from './energy-evidence.mjs';
+import { analyzeNarrativeCoherence } from './narrative-coherence.mjs';
 
 // Plain-English educational alert content. The owner is learning how world
 // events connect to markets: every alert explains what happened, where and
@@ -258,6 +259,8 @@ export function compactMarketMap(ev) {
   const h = String(ev.canonicalHeadline || '').toLowerCase();
   const tags = ev.taxonomy || [];
   const none = (why) => ({ causal: null, exposures: [], established: false, unknownReason: why });
+  const narrative = analyzeNarrativeCoherence(ev.canonicalHeadline);
+  if (narrative.ambiguous) return none(`ambiguous mixed unrelated fragments (${narrative.places.join('/') || 'unbound locations'}) — cannot bind actor, action and location`);
 
   // --- company-specific disclosures, ONLY with verified issuer identity ---
   // Strict subject-binding: the issuer must be the grammatical SUBJECT of the
@@ -451,17 +454,33 @@ export function compactMarketMap(ev) {
     };
   }
 
-  // geopolitical attack with Gulf/Saudi evidence
+  // geopolitical attack with geographically bound Gulf evidence. Location,
+  // actor and action must belong to the same coherent local clause; a region
+  // name elsewhere in fused ticker text is not evidence. Fear-premium framing is
+  // not a claim of supply loss and requires an actual current attack/security
+  // incident, not an arrest, denial, historical reference or speculation.
   if (tags.includes('geopolitical-sanctions') && /\b(projectile|missile|drone|airstrike|ballistic|attack|strike)\b/.test(h)) {
-    const gulf = /\b(riyadh|saudi|gulf|hormuz|yemen|uae|qatar|kuwait|iran)\b/.test(h);
-    if (!gulf) return none('location not established — cannot connect to specific markets');
+    if (/\b(arrested|foiled|thwarted|denied|denies|speculation|could|may|might|threatened|historical|anniversary|past attack|no damage|without damage|no impact|no supply impact)\b/.test(h)) {
+      return none('no actual current geographically bound attack established — arrest, denial, history or speculation is insufficient');
+    }
+    const attackRe=/\b(projectile|missile|drone|airstrike|ballistic|attack|strike)\b/g;
+    const locRe=/\b(riyadh|saudi|gulf|hormuz|yemen|uae|qatar|kuwait|iran|colombia|nairobi|london|ukraine|russia|israel|gaza|syria|lebanon|venezuela|mexico)\b/g;
+    const locs=[...h.matchAll(locRe)].map(m=>({name:m[1],index:m.index}));
+    let boundGulf=false, nearestName=null;
+    for(const am of h.matchAll(attackRe)){
+      const nearest=locs.map(l=>({...l,dist:Math.abs(l.index-am.index)})).sort((x,y)=>x.dist-y.dist)[0];
+      if(nearest && nearest.dist<=65){
+        nearestName=nearest.name;
+        if(/^(riyadh|saudi|gulf|hormuz|yemen|uae|qatar|kuwait|iran)$/.test(nearest.name)) boundGulf=true;
+      }
+    }
+    if(!boundGulf) return none(nearestName?('attack location is '+nearestName+', not established as Gulf energy/security exposure'):'location not established — cannot connect to specific markets');
     return {
-      causal: `Attacks in the Gulf raise fear that regional oil supply could one day be disrupted; fear alone can move prices before any actual supply loss.`,
+      causal: 'A geographically bound Gulf security incident can raise fear that regional oil supply could be disrupted; this is a risk-premium mechanism, not evidence of actual supply loss.',
       established: true,
       exposures: [
-        { instrument: 'crude oil (Brent/WTI)', direction: 'potentially bullish', why: 'supply-fear premium if escalation confirmed — fades on de-escalation or ample spare capacity' },
-        { instrument: 'Gulf-region equities', direction: 'potentially bearish', why: 'elevated security risk raises the risk premium investors demand' },
-        { instrument: 'shipping insurance/freight', direction: 'unknown', why: 'only affected if maritime routes are actually threatened — no such evidence here' },
+        { instrument: 'crude oil (Brent/WTI)', direction: 'potentially bullish', why: 'supply-risk premium only if escalation is confirmed — no actual supply loss established' },
+        { instrument: 'Gulf-region equities', direction: 'potentially bearish', why: 'elevated local security risk raises the risk premium investors demand' },
       ],
     };
   }

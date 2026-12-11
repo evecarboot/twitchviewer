@@ -14,6 +14,7 @@ import { refineHeadlineText } from './refine.mjs';
 import { looksLikeFomcRateDecision } from './release-surprise.mjs';
 import { analyzeRateHeadline, hasUnreliableMixedStory, isDiagnosticTestMessage } from './rate-evidence.mjs';
 import { buildEventIdentity, identitiesCompatible, identityStrength } from './event-identity.mjs';
+import { isAmbiguousMixedNarrative } from './narrative-coherence.mjs';
 
 const REPEAT_WINDOW_MS = 6 * 3600 * 1000;   // same-hash suppression window per channel
 const ACTIVE_WINDOW_MS = 8 * 3600 * 1000;   // how long events stay matchable
@@ -105,6 +106,10 @@ export class Pipeline {
     // fragments and conflicting actions may remain in audit history but must
     // never become standalone events or notifications.
     const rateEvidence = analyzeRateHeadline(workingText);
+    if (isAmbiguousMixedNarrative(workingText)) {
+      this.stats.noise++;
+      return { disposition: 'malformed-headline', obsId, reason: 'ambiguous-mixed-narrative' };
+    }
     if (isDiagnosticTestMessage(workingText)) {
       return { disposition: 'diagnostic-test', obsId, reason: 'owner-diagnostic-not-news' };
     }
