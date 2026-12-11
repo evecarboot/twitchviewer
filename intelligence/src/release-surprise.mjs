@@ -8,7 +8,7 @@ import { analyzeRateHeadline, parseRateMoveMagnitude } from './rate-evidence.mjs
 
 const MINUTE = 60000;
 const HOUR = 3600000;
-const IDENTITY_KEYS = ['currency', 'region', 'indicator', 'unit', 'measure', 'frequency', 'rateBasis'];
+const IDENTITY_KEYS = ['currency', 'region', 'indicator', 'unit', 'measure', 'frequency', 'rateBasis', 'referencePeriod'];
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
 const round3 = (n) => Math.round(n * 1e3) / 1e3;
 const ms = (v) => Date.parse(v);
@@ -72,6 +72,7 @@ export function validateConsensusSnapshot(input, release, {
       measure: x.measure,
       frequency: x.frequency,
       rateBasis: x.rateBasis || null,
+      referencePeriod: x.referencePeriod || null,
       value: x.value,
       capturedAt: new Date(captured).toISOString(),
       recordedAt: new Date(recorded).toISOString(),
@@ -163,6 +164,7 @@ export function assessRateSurprise({ release, actual, consensusEntries = [], now
     measure: release?.measure,
     frequency: release?.frequency,
     rateBasis: release?.rateBasis || null,
+    referencePeriod: release?.referencePeriod || null,
   };
   const av = validateActualEvidence(actual, release);
   const exactIdentity = releaseIdentityErrors(actual, release).length === 0;
@@ -285,6 +287,47 @@ export function actualEvidenceFromFomc(release, resultStatus) {
   };
 }
 
+// Typed actual evidence for the BLS CPI YoY lane. firstObservedAt is the
+// first bounded official-API observation after release — an upper-bound
+// publication observation, not a pretend exact wire timestamp.
+export function actualEvidenceFromCpi(release, resultStatus) {
+  const p = resultStatus?.result;
+  if (!p || !Number.isFinite(p.value)) return { ok: false, errors: ['cpi-actual-unparsed'] };
+  return {
+    ok: true,
+    evidence: {
+      releaseId: release.id,
+      currency: release.currency,
+      region: release.region,
+      indicator: release.indicator,
+      releaseAt: release.releaseAt,
+      unit: release.unit,
+      measure: release.measure,
+      frequency: release.frequency,
+      referencePeriod: release.referencePeriod,
+      value: p.value,
+      previousValue: null,
+      revisedPreviousValue: resultStatus.revisedFrom ?? null,
+      publishedAt: resultStatus.firstObservedAt || resultStatus.fetchedAt,
+      publicationTimeBasis: 'first-official-api-observation-upper-bound',
+      retrievedAt: resultStatus.fetchedAt || null,
+      sourceUrl: resultStatus.url,
+      sourceName: 'US Bureau of Labor Statistics public API',
+      official: true,
+      seriesId: p.seriesId,
+      indexValue: p.indexValue,
+      baseIndexValue: p.baseIndexValue,
+    },
+  };
+}
+
+// Generic percent-release assessment. The calculation is still strictly
+// actual-minus-consensus in identical units; no causal or market direction is
+// inferred here.
+export function assessReleaseSurprise(args) {
+  return assessRateSurprise(args);
+}
+
 const FED_RE = /\b(federal reserve|fomc|fed)\b/;
 const OTHER_BANK_RE = /\b(bank of england|boe|ecb|european central bank|bank of japan|boj|pboc|rba)\b/;
 const SPECULATIVE_RE = /\b(expected to|decision expected|rate (?:cut|hike) expected|forecast|could|may|might|whether|weighs|considers|calls for|urges|rumou?r|pressure|preview|unlikely|next week|next month|tomorrow)\b/;
@@ -356,6 +399,63 @@ export function matchFomcRelease(headline, seenAt, results = {}, now = new Date(
   return { matched: false, reason: 'exact-release-not-matched' };
 }
 
+const CPI_TOPIC_RE=/\b(cpi|consumer price index|inflation)\b/;
+const CPI_US_RE=/\b(us|u\.s\.|u s|united states|american|bls)\b/;
+const CPI_OTHER_REGION_RE=/\b(uk|britain|british|united kingdom|ons|eurozone|euro area|japan|china|canada|australia)\b/;
+const CPI_SPECULATIVE_RE=/\b(due|expected|forecast|could|may|might|preview|tomorrow|next week|next month|projected|likely to)\b/;
+const CPI_MONTHLY_RE=/\b(month-on-month|month over month|mom\b|monthly change|monthly increase|monthly rise|monthly fall)\b/;
+const CPI_MONTH_RE=/\b(january|february|march|april|may|june|july|august|september|october|november|december)\b/;
+const CPI_MONTH_INDEX={january:1,february:2,march:3,april:4,may:5,june:6,july:7,august:8,september:9,october:10,november:11,december:12};
+
+// Bounded broadcast parser for the single implemented macro lane. A bare
+// "US inflation is X%" report is treated as the standard annual CPI inflation
+// rate only when no monthly/MoM qualifier is present; explicit MoM evidence is
+// rejected rather than silently compared with the YoY official series.
+export function analyzeUsCpiReleaseHeadline(headline){
+ const h=' '+String(headline||'').toLowerCase().replace(/[’']/g,"'")+' ';
+ const out={isUsCpiRelease:false,actual:false,speculative:false,value:null,referenceMonth:null,measureQualifier:'unqualified-standard-yoy',reason:null};
+ if(!CPI_TOPIC_RE.test(h)){out.reason='cpi-topic-not-present';return out}
+ if(CPI_OTHER_REGION_RE.test(h)&&!CPI_US_RE.test(h)){out.reason='wrong-region';return out}
+ if(!CPI_US_RE.test(h)){out.reason='us-not-identified';return out}
+ if(CPI_SPECULATIVE_RE.test(h)){out.speculative=true;out.reason='speculative-or-preview-not-release';return out}
+ const pm=h.match(/(-?\d+(?:\.\d+)?)\s*(?:percent|%)/);
+ if(!pm){out.reason='numeric-reading-missing';return out}
+ out.value=Number(pm[1]);
+ const mm=h.match(CPI_MONTH_RE);if(mm)out.referenceMonth=CPI_MONTH_INDEX[mm[1]];
+ if(CPI_MONTHLY_RE.test(h)){out.measureQualifier='mom';out.reason='monthly-reading-not-yoy';return out}
+ if(/\b(year-on-year|year over year|y\/y|annual(?:ly)?)\b/.test(h))out.measureQualifier='explicit-yoy';
+ out.isUsCpiRelease=true;out.actual=true;return out;
+}
+export function looksLikeUsCpiRelease(headline){return analyzeUsCpiReleaseHeadline(headline).actual}
+
+// Exact CPI matcher: timing identifies the scheduled release, while reference
+// month and numeric actual evidence must also agree. Same-day unrelated macro
+// releases cannot match because no typed US CPI actual number is present.
+export function matchCpiRelease(headline,seenAt,results={},now=new Date(),{postReleaseMatchHours=6}={}){
+ const info=analyzeUsCpiReleaseHeadline(headline);
+ if(info.speculative)return{matched:false,reason:info.reason};
+ if(!info.actual)return{matched:false,reason:info.reason||'not-us-cpi-release'};
+ const seen=ms(seenAt);if(!Number.isFinite(seen))return{matched:false,reason:'broadcast-time-missing'};
+ let sawResult=false,sawTiming=false,sawMonth=false;
+ const releases=[...SCHEDULE].filter((r)=>r.id.startsWith('us-cpi-yoy-')).sort((a,b)=>ms(b.releaseAt)-ms(a.releaseAt));
+ for(const release of releases){
+  const st=releaseResultStatus(release,results,now);if(!st.result)continue;sawResult=true;
+  const at=ms(release.releaseAt);if(seen<at-5*MINUTE||seen>at+postReleaseMatchHours*HOUR)continue;sawTiming=true;
+  if(info.referenceMonth&&Number(release.referencePeriod.slice(5,7))!==info.referenceMonth)continue;sawMonth=true;
+  if(Math.abs(st.result.value-info.value)>0.051)return{matched:false,reason:'cpi-value-mismatch'};
+  const actual=actualEvidenceFromCpi(release,st);if(!actual.ok)return{matched:false,reason:actual.errors[0]||'actual-evidence-invalid'};
+  return{matched:true,release,resultStatus:st,actual:actual.evidence,headlineInfo:info};
+ }
+ if(!sawResult)return{matched:false,reason:'official-result-not-verified'};
+ if(!sawTiming)return{matched:false,reason:'outside-release-time-window'};
+ if(!sawMonth)return{matched:false,reason:'reference-month-mismatch'};
+ return{matched:false,reason:'exact-release-not-matched'};
+}
+export function headlineMatchesCpiAssessment(assessment,headline){
+ const info=analyzeUsCpiReleaseHeadline(headline);
+ return assessment?.indicator==='cpi-all-items-yoy'&&info.actual&&info.measureQualifier!=='mom'&&Number.isFinite(assessment.actualValue)&&Math.abs(info.value-assessment.actualValue)<=0.051;
+}
+
 // Resolve one broadcast event to an exact FOMC release and, where possible, a
 // validated surprise assessment. Unsupported/nonmatching evidence returns
 // applicable=false so callers can strip stale metadata rather than reuse it.
@@ -366,21 +466,27 @@ export function assessBroadcastEvent(ev, {
   maxPreReleaseAgeHours = 72,
   postReleaseMatchHours = 6,
 } = {}) {
-  if (!(ev?.taxonomy || []).includes('central-banks')) return { applicable: false, status: 'not-central-bank' };
-  const match = matchFomcRelease(ev.canonicalHeadline, ev.createdAt || ev.lastSeenAt, results, now, { postReleaseMatchHours });
-  if (!match.matched) return { applicable: false, status: 'unmatched-release', reason: match.reason };
-  return assessRateSurprise({
-    release: match.release,
-    actual: match.actual,
-    consensusEntries,
-    now,
-    maxPreReleaseAgeHours,
-  });
+  const tags=ev?.taxonomy||[];
+  if(tags.includes('central-banks')){
+    const match = matchFomcRelease(ev.canonicalHeadline, ev.createdAt || ev.lastSeenAt, results, now, { postReleaseMatchHours });
+    if (!match.matched) return { applicable: false, status: 'unmatched-release', reason: match.reason };
+    return assessRateSurprise({release:match.release,actual:match.actual,consensusEntries,now,maxPreReleaseAgeHours});
+  }
+  if(tags.includes('macro-releases')){
+    const match=matchCpiRelease(ev.canonicalHeadline,ev.createdAt||ev.lastSeenAt,results,now,{postReleaseMatchHours});
+    if(!match.matched)return{applicable:false,status:'unmatched-release',reason:match.reason};
+    return assessReleaseSurprise({release:match.release,actual:match.actual,consensusEntries,now,maxPreReleaseAgeHours});
+  }
+  return { applicable: false, status: 'unsupported-release-lane' };
 }
 
 export function expectationEvidenceText(assessment) {
   if (!assessment?.applicable) return 'unknown — no exact verified release match';
   if (assessment.status === 'hawkish' || assessment.status === 'dovish') {
+    if(assessment.measure==='yoy-percent-change'){
+      const pts=Math.round((assessment.diffBp/100)*1000)/1000;
+      return `validated actual-minus-forecast ${assessment.diffBp > 0 ? '+' : ''}${pts} percentage points from ${assessment.consensus?.sourceCount || 1} pre-release source(s); consensus is not market pricing`;
+    }
     return `validated actual-minus-forecast ${assessment.diffBp > 0 ? '+' : ''}${assessment.diffBp}bp from ${assessment.consensus?.sourceCount || 1} pre-release source(s); consensus is not market pricing`;
   }
   if (assessment.status === 'in-line') return 'validated actual matched the pre-release consensus; no automatic surprise direction';

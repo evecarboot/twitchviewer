@@ -8,6 +8,7 @@ import { analyzeRateHeadline } from './rate-evidence.mjs';
 import { analyzeEnergyEvidence } from './energy-evidence.mjs';
 import { parseWeatherHeadline } from './weather-evidence.mjs';
 import { parseMarketMoveHeadline, parseIssuerPolicyHeadline } from './market-evidence.mjs';
+import { analyzeUsCpiReleaseHeadline } from './release-surprise.mjs';
 
 const HOUR = 3600000;
 const round3 = (n) => Math.round((Number(n) + Number.EPSILON) * 1000) / 1000;
@@ -140,6 +141,18 @@ export function buildEventIdentity(ev) {
     return { ...base, ...semantic, key: 'weather|' + semantic.actor + '|' + semantic.action + '|' + (semantic.occurrenceDate || 'undated'), strength: 45 };
   }
 
+  if (tags.includes('macro-releases')) {
+    const cpi = analyzeUsCpiReleaseHeadline(headline);
+    if (cpi.actual) {
+      const semantic = {
+        type: 'us-cpi-yoy-release', actor: 'us-bls', occurrenceDate: explicitHeadlineDate(h),
+        action: 'reported-cpi-yoy-release', value: cpi.value, referenceMonth: cpi.referenceMonth,
+        measureQualifier: cpi.measureQualifier,
+      };
+      return { ...base, ...semantic, key: ['us-cpi-yoy', semantic.referenceMonth || 'month-unspecified', semantic.value].join('|'), strength: 58 };
+    }
+  }
+
   const move = parseMarketMoveHeadline(headline);
   if (move.isMarketMove) {
     const mv = move.moves.map((m) => m.asset + ':' + m.direction).sort().join(',') || 'unbound';
@@ -219,6 +232,12 @@ export function identitiesCompatible(a, b) {
       || a.actionState !== b.actionState || a.facilityKey !== b.facilityKey) return false;
     if (a.occurrenceDate && b.occurrenceDate && a.occurrenceDate !== b.occurrenceDate) return false;
     return closeInTime(a, b, 72);
+  }
+  if (a.type === 'us-cpi-yoy-release') {
+    if (a.actor !== b.actor || a.action !== b.action) return false;
+    if (Number.isFinite(a.value) && Number.isFinite(b.value) && Math.abs(a.value - b.value) > 0.051) return false;
+    if (a.referenceMonth && b.referenceMonth && a.referenceMonth !== b.referenceMonth) return false;
+    return closeInTime(a, b, 24);
   }
   if (a.type === 'market-move-report' || a.type === 'issuer-sector-policy') {
     if (a.type !== b.type || a.actor !== b.actor || a.action !== b.action || a.assets !== b.assets || a.reasonKey !== b.reasonKey || a.actual !== b.actual) return false;

@@ -12,8 +12,8 @@ import assert from 'node:assert/strict';
 
 
 test('seed is verified-official FOMC 2026 with provenance, 8 meetings', () => {
-  assert.equal(SCHEDULE.filter((e) => e.releaseAt.startsWith('2026')).length, 8);
-  for (const ev of SCHEDULE) {
+  assert.equal(SCHEDULE.filter((e) => e.id.startsWith('fomc-') && e.releaseAt.startsWith('2026')).length, 8);
+  for (const ev of SCHEDULE.filter((e) => e.id.startsWith('fomc-'))) {
     assert.equal(ev.verified, true);
     assert.match(ev.provenance, /federalreserve\.gov/);
     assert.match(ev.releaseAt, /^202[67]-/);
@@ -102,7 +102,7 @@ test('hold and cut parse correctly with magnitudes', () => {
 });
 
 test('2027 dates now seeded with provenance', () => {
-  const y27 = SCHED2.filter((e) => e.releaseAt.startsWith('2027'));
+  const y27 = SCHED2.filter((e) => e.id.startsWith('fomc-') && e.releaseAt.startsWith('2027'));
   assert.equal(y27.length, 8);
   assert.match(y27[0].provenance, /federalreserve\.gov/);
 });

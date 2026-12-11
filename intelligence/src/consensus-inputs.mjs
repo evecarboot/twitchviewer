@@ -3,6 +3,11 @@
 // CLI or an explicitly permitted future adapter). Snapshots are hash-chained so
 // accidental/local mutation is detected and the whole ledger fails closed.
 // No Forex Factory data is collected or stored by this code.
+// MQL5 exposes a documented in-terminal economic-calendar API including
+// forecast_value/actual_value, but use requires a locally installed/connected
+// MetaTrader terminal and trade-server session; no permissioned standalone
+// export/storage interface was validated. Therefore no automatic adapter is
+// claimed here. This ledger is the provider-neutral import contract.
 import fs from 'node:fs';
 import path from 'node:path';
 import { paths } from './paths.mjs';
@@ -73,7 +78,7 @@ export function structuralConsensusErrors(input) {
 
 function normalizeInput(input) {
   const out = { ...input };
-  for (const k of ['schema', 'provider', 'permissionBasis', 'releaseId', 'currency', 'region', 'indicator', 'unit', 'measure', 'frequency', 'rateBasis', 'sourceName', 'sourceUrl', 'notes']) {
+  for (const k of ['schema', 'provider', 'permissionBasis', 'releaseId', 'currency', 'region', 'indicator', 'unit', 'measure', 'frequency', 'rateBasis', 'referencePeriod', 'sourceName', 'sourceUrl', 'notes']) {
     if (out[k] != null) out[k] = cleanText(out[k], k === 'notes' ? 300 : 160);
   }
   out.currency = out.currency?.toUpperCase();

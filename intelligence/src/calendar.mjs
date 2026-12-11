@@ -58,6 +58,16 @@ export const FOMC_RATE_IDENTITY = Object.freeze({
   rateBasis: 'target-range-midpoint',
 });
 
+export const US_CPI_YOY_IDENTITY = Object.freeze({
+  currency: 'USD', region: 'US', indicator: 'cpi-all-items-yoy', unit: 'percent',
+  measure: 'yoy-percent-change', frequency: 'monthly', seriesId: 'CUUR0000SA0',
+});
+function etReleaseInstant(dateIso,hour=8,minute=30){
+ const [y,mo,d]=dateIso.split('-').map(Number);const probe=new Date(Date.UTC(y,mo-1,d,12));const off=usEasternOffsetHours(probe);return new Date(Date.UTC(y,mo-1,d,hour+off,minute));
+}
+const CPI_2026=[['2025-12','2026-01-13'],['2026-01','2026-02-13'],['2026-02','2026-03-11'],['2026-03','2026-04-10'],['2026-04','2026-05-12'],['2026-05','2026-06-10'],['2026-06','2026-07-14'],['2026-07','2026-08-12'],['2026-08','2026-09-11'],['2026-09','2026-10-14'],['2026-10','2026-11-10'],['2026-11','2026-12-10']];
+const CPI_2027=[['2026-12','2027-01-13'],['2027-01','2027-02-11'],['2027-02','2027-03-10'],['2027-03','2027-04-13'],['2027-04','2027-05-12'],['2027-05','2027-06-10'],['2027-06','2027-07-14'],['2027-07','2027-08-11'],['2027-08','2027-09-14'],['2027-09','2027-10-14'],['2027-10','2027-11-10'],['2027-11','2027-12-10']];
+const cpiEntry=([period,date])=>({id:'us-cpi-yoy-'+period,kind:'macro-release',institution:'US Bureau of Labor Statistics',releaseAt:etReleaseInstant(date).toISOString(),referencePeriod:period,scheduledReleaseTime:'08:30 US/Eastern',provenance:'bls.gov/schedule/news_release/cpi.htm and bls.gov/schedule/2026/home.htm (official schedule)',verified:true,...US_CPI_YOY_IDENTITY});
 const fomcEntry = (d, provenance) => ({
   id: `fomc-${d}`,
   kind: 'central-bank-decision',
@@ -71,6 +81,8 @@ const fomcEntry = (d, provenance) => ({
 // The verified seed set. kind/classification drive context annotations.
 export const SCHEDULE = [
   ...FOMC_2026.map((d) => fomcEntry(d, 'federalreserve.gov/monetarypolicy/fomccalendars.htm (fetched 2026-12-09)')),
+  ...CPI_2026.map(cpiEntry),
+  ...CPI_2027.map(cpiEntry),
 ];
 
 const HOUR = 3600000;
@@ -112,9 +124,11 @@ export function calendarNote(now = new Date()) {
   const rel = releaseContext(now).filter((r) => r.status !== 'upcoming');
   if (!rel.length) return null;
   const parts = rel.slice(0, 2).map((r) => {
-    if (r.status === 'imminent') return `${r.institution} decision due ${r.releaseAtUtc.slice(11, 16)}Z today — pre-decision commentary is speculation, not policy`;
-    if (r.status === 'due-now') return `${r.institution} decision window now — only the official statement is policy; press-conference remarks are commentary`;
-    return `${r.institution} decision was due ${r.releaseAtUtc.slice(0, 16)}Z — outcome unverified here; consensus unknown`;
+    const macro=r.kind==='macro-release';
+    const noun=macro?'release':'decision';
+    if (r.status === 'imminent') return macro ? `${r.institution} release due ${r.releaseAtUtc.slice(11, 16)}Z today — pre-release commentary is speculation, not an actual result` : `${r.institution} decision due ${r.releaseAtUtc.slice(11, 16)}Z today — pre-decision commentary is speculation, not policy`;
+    if (r.status === 'due-now') return macro ? `${r.institution} release window now — only the official publication is an actual result` : `${r.institution} decision window now — only the official statement is policy; press-conference remarks are commentary`;
+    return `${r.institution} ${noun} was due ${r.releaseAtUtc.slice(0, 16)}Z — outcome unverified here; consensus unknown`;
   });
   return '📅 ' + parts.join(' · ');
 }
@@ -208,6 +222,38 @@ async function boundedText(res, cap = 512 * 1024) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+// BLS public API is an explicitly documented official interface. BLS terms
+// permit secondary use with retrieval citation, while warning BLS cannot vouch
+// for derived analyses after retrieval. We store only bounded typed values and
+// retrieval provenance, never republish modified data as BLS content.
+export function parseBlsCpiYoY(json,referencePeriod){
+ const rows=json?.Results?.series?.find((x)=>x.seriesID==='CUUR0000SA0')?.data;
+ if(!Array.isArray(rows)||json?.status!=='REQUEST_SUCCEEDED')return null;
+ const [y,m]=referencePeriod.split('-').map(Number);const prior=String(y-1);
+ const cur=rows.find((r)=>r.year===String(y)&&r.period==='M'+String(m).padStart(2,'0'));
+ const base=rows.find((r)=>r.year===prior&&r.period==='M'+String(m).padStart(2,'0'));
+ const cv=Number(cur?.value),bv=Number(base?.value);
+ if(!Number.isFinite(cv)||!Number.isFinite(bv)||bv===0)return null;
+ const precise=((cv/bv)-1)*100;
+ return {value:Math.round(precise*10)/10,preciseValue:Math.round(precise*10000)/10000,indexValue:cv,baseIndexValue:bv,latest:cur.latest===true,seriesId:'CUUR0000SA0',referencePeriod,derivation:'same-month-unadjusted-index-yoy'};
+}
+export function blsCpiApiUrl(referencePeriod){
+ const y=Number(referencePeriod.slice(0,4));return 'https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SA0?startyear='+(y-1)+'&endyear='+y;
+}
+async function refreshCpiResult(ev,results,fetcher,now){
+ const prior=results[ev.id];const priorFetched=Date.parse(prior?.fetchedAt||'');
+ if(prior?.parsed&&Number.isFinite(priorFetched)&&now.getTime()-priorFetched<24*3600000)return false;
+ if(prior?.error&&Number.isFinite(priorFetched)&&now.getTime()-priorFetched<60000)return false;
+ const url=blsCpiApiUrl(ev.referencePeriod);
+ try{
+  const res=await fetcher(url,{redirect:'error',signal:AbortSignal.timeout(9000),headers:{'User-Agent':'TwitchViewerIntelligence/1.0 (local reader)','Accept':'application/json'}});
+  if(!res.ok)throw new Error('HTTP '+res.status);
+  const json=JSON.parse(await boundedText(res));const parsed=parseBlsCpiYoY(json,ev.referencePeriod);
+  const firstObserved=prior?.firstObservedAt||(parsed?now.toISOString():null);
+  results[ev.id]={fetchedAt:now.toISOString(),url,parsed,firstObservedAt:firstObserved,expiresAt:new Date(now.getTime()+24*3600000).toISOString(),revisedFrom:prior?.parsed&&parsed&&prior.parsed.value!==parsed.value?prior.parsed.value:null,error:parsed?null:'reference-period-not-found'};
+ }catch(e){results[ev.id]={fetchedAt:now.toISOString(),url,parsed:prior?.parsed||null,firstObservedAt:prior?.firstObservedAt||null,expiresAt:new Date(now.getTime()+60000).toISOString(),error:String(e?.message||e).slice(0,120)}}
+ return true;
+}
 // For each past-due FOMC release without a cached result, fetch the official
 // statement once and parse the decision. Read-only public probe; failures
 // leave result unknown. Bounded: at most 2 fetches per invocation.
@@ -215,14 +261,16 @@ export async function refreshReleaseResults(fetcher = fetch, now = new Date()) {
   const results = readReleaseResults();
   let fetched = 0;
   for (const ev of SCHEDULE) {
-    if (!ev.id.startsWith('fomc-')) continue;
+    if (!ev.id.startsWith('fomc-')&&!ev.id.startsWith('us-cpi-yoy-')) continue;
     const at = Date.parse(ev.releaseAt);
     if (now.getTime() - at < 2 * 60000) continue;           // allow the official statement a short publication grace
-    if (now.getTime() - at > 30 * 24 * 3600 * 1000) continue; // far past — one-shot history, skip
-    if (results[ev.id]?.parsed) continue;
+    const maxPastMs=ev.id.startsWith('us-cpi-yoy-')?7*24*3600*1000:30*24*3600*1000;
+    if (now.getTime() - at > maxPastMs) continue; // far past — one-shot history, skip
+    if (ev.id.startsWith('fomc-')&&results[ev.id]?.parsed) continue;
     const priorErrorAt = Date.parse(results[ev.id]?.fetchedAt || '');
     if (results[ev.id]?.error && Number.isFinite(priorErrorAt) && now.getTime() - priorErrorAt < 60000) continue; // negative-cache one minute
     if (fetched >= 2) break;
+    if(ev.id.startsWith('us-cpi-yoy-')){if(await refreshCpiResult(ev,results,fetcher,now))fetched++;continue}
     const yyyymmdd = ev.id.slice(5);
     const url = fomcStatementUrl(yyyymmdd);
     fetched++;
@@ -250,6 +298,6 @@ export function releaseResultStatus(ev, results = readReleaseResults(), now = ne
   const t = now.getTime();
   if (t < at) return {state: t > at - 24 * 3600000 ? 'imminent' : 'upcoming'};
   const r = results[ev.id];
-  if (r?.parsed) return {state: 'released-result-known', result: r.parsed, url: r.url, fetchedAt: r.fetchedAt};
+  if (r?.parsed) return {state: 'released-result-known', result: r.parsed, url: r.url, fetchedAt: r.fetchedAt, firstObservedAt: r.firstObservedAt || null, revisedFrom: r.revisedFrom ?? null};
   return {state: 'released-result-unknown'};
 }

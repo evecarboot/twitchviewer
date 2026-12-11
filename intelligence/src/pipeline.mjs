@@ -11,7 +11,7 @@ import { scoreEvent } from './score.mjs';
 import { compactMarketMap } from './explain.mjs';
 import { extractHeadline } from './headline.mjs';
 import { refineHeadlineText } from './refine.mjs';
-import { looksLikeFomcRateDecision } from './release-surprise.mjs';
+import { looksLikeFomcRateDecision, looksLikeUsCpiRelease } from './release-surprise.mjs';
 import { analyzeRateHeadline, hasUnreliableMixedStory, isDiagnosticTestMessage } from './rate-evidence.mjs';
 import { buildEventIdentity, identitiesCompatible, identityStrength } from './event-identity.mjs';
 import { isAmbiguousMixedNarrative } from './narrative-coherence.mjs';
@@ -156,7 +156,7 @@ export class Pipeline {
         // Generic token-hash fallback is not a safe 48h identity: exact cluster
         // logic already owns that short-window behavior. Long-window semantic
         // merging is reserved for typed actor/action/figure identities.
-        const match = !['central-bank-rate-decision', 'asset-market-reaction', 'weather-impact-event', 'market-move-report', 'issuer-sector-policy'].includes(newIdentity.type) ? null
+        const match = !['central-bank-rate-decision', 'asset-market-reaction', 'weather-impact-event', 'market-move-report', 'issuer-sector-policy', 'us-cpi-yoy-release'].includes(newIdentity.type) ? null
           : candidates.find((candidate) => identitiesCompatible(newIdentity, candidate.eventIdentity || buildEventIdentity(candidate)));
         if (match) {
           const oldIdentity = match.eventIdentity || buildEventIdentity(match);
@@ -348,7 +348,7 @@ export class Pipeline {
     const persisted = ev.id != null ? this.store.getEvent(ev.id) : null;
     const meta = persisted?.scoreMeta || ev.scoreMeta || {};
     const alreadyQueued = ev.id != null && this.store.hasOutboxFor(ev.id, kind);
-    const releaseEvidenceHold = looksLikeFomcRateDecision(ev.canonicalHeadline)
+    const releaseEvidenceHold = (looksLikeFomcRateDecision(ev.canonicalHeadline)||looksLikeUsCpiRelease(ev.canonicalHeadline))
       && this.cfg.economicCalendar?.releaseSurprise?.enabled !== false;
     if (
       (this.cfg.publicSources?.enabled || releaseEvidenceHold) &&

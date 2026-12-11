@@ -14,7 +14,7 @@ import {analyzeRateHeadline} from "./rate-evidence.mjs";
 import {refreshPublicSources, publicSourceStatus, readSourceCache} from './public-sources.mjs';
 import {refreshReleaseResults, readReleaseResults} from './calendar.mjs';
 import {readConsensusInputs} from './consensus-inputs.mjs';
-import {assessBroadcastEvent, expectationEvidenceText, looksLikeFomcRateDecision} from './release-surprise.mjs';
+import {assessBroadcastEvent, expectationEvidenceText, looksLikeFomcRateDecision, looksLikeUsCpiRelease} from './release-surprise.mjs';
 import { paths, ensureDirs } from './paths.mjs';
 import { loadConfig } from './config.mjs';
 import { utcNow, londonNow, msUntilLondonTime } from './clock.mjs';
@@ -181,7 +181,7 @@ export class Service {
         const ev = this.pipeline.store.getEvent(item.eventId);
         if (ev?.status === 'active') laneEvents.push(ev);
       }
-      const needsOfficial = laneEvents.some((ev) => looksLikeFomcRateDecision(ev.canonicalHeadline));
+      const needsOfficial = laneEvents.some((ev) => looksLikeFomcRateDecision(ev.canonicalHeadline)||looksLikeUsCpiRelease(ev.canonicalHeadline));
       if (needsOfficial && typeof this.releaseResultRefresher === 'function') {
         try { await this.releaseResultRefresher(); } catch { /* unknown remains honest */ }
       }
@@ -189,7 +189,7 @@ export class Service {
       const byId = new Map();
       for (const ev of laneEvents) byId.set(ev.id, ev);
       for (const ev of this.pipeline.store.activeEvents(since)) {
-        if ((ev.taxonomy || []).includes('central-banks')) byId.set(ev.id, ev);
+        if ((ev.taxonomy || []).includes('central-banks')||(ev.taxonomy||[]).includes('macro-releases')) byId.set(ev.id, ev);
       }
       if (!byId.size) return;
       const results = readReleaseResults();
