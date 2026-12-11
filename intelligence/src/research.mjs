@@ -17,7 +17,7 @@ import {paths} from './paths.mjs';
 import {SOURCES} from './public-sources.mjs';
 import {analyzeRateHeadline} from './rate-evidence.mjs';
 import {weatherClaimSupport} from './weather-evidence.mjs';
-import {marketMoveClaimSupport,issuerPolicyClaimSupport} from './market-evidence.mjs';
+import {parseMarketMoveHeadline,marketMoveClaimSupport,issuerPolicyClaimSupport} from './market-evidence.mjs';
 
 const ALLOWED_HOSTS = new Set(SOURCES.flatMap((s) => [s.host,...(s.articleHosts||[])]));
 const BODY_CAP = 256 * 1024;
@@ -158,7 +158,7 @@ const tokenSignature = (s) => sigTokens(s).sort().join(' ');
 // candidates and genuine absence of corroboration instead of one opaque unmatched.
 export function matchEventToFeedItemDetailed(headline, cache, matchEventObservedAt = null) {
   const hTokens = sigTokens(headline);
-  if (hTokens.length < 4) return {match: null, reason: 'missing-asset'};
+  if (hTokens.length < 4 && !parseMarketMoveHeadline(headline).isMarketMove) return {match: null, reason: 'missing-asset'};
   let best = null, bestScore = 0, secondDistinct = null, secondScore = 0, sawFreshSource = false, sawCurrentItem = false;
   for (const src of cache?.sources || []) {
     if (!src.ok || !src.items?.length) continue;
@@ -172,7 +172,8 @@ export function matchEventToFeedItemDetailed(headline, cache, matchEventObserved
       const iTokens = sigTokens(item.title);
       const overlap = hTokens.filter((w) => iTokens.includes(w)).length;
       const score = overlap / Math.max(hTokens.length, 5);
-      if (overlap >= 4 && score >= 0.5) {
+      const shortTypedExact = parseMarketMoveHeadline(headline).isMarketMove && overlap >= 2 && overlap === hTokens.length;
+      if ((overlap >= 4 && score >= 0.5) || shortTypedExact) {
         const candidate = {item: {...item, eventObservedAt: item.eventObservedAt || matchEventObservedAt}, source: src, score};
         if (score > bestScore + 0.001) {
           if (best && tokenSignature(best.item.title) !== tokenSignature(item.title)) { secondDistinct = best; secondScore = bestScore; }

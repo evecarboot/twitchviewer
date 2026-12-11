@@ -2,12 +2,40 @@ import test from 'node:test';import assert from 'node:assert/strict';import fs f
 process.env.INTEL_DATA_ROOT=fs.mkdtempSync(path.join(os.tmpdir(),'research-cov-'));
 const {researchEventVerification}=await import('../src/research.mjs');
 const {compactMarketMap}=await import('../src/explain.mjs');
-const {parseMarketMoveHeadline,parseIssuerPolicyHeadline}=await import('../src/market-evidence.mjs');
+const {parseMarketMoveHeadline,parseIssuerPolicyHeadline,marketMoveClaimSupport,issuerPolicyClaimSupport}=await import('../src/market-evidence.mjs');
 const {buildEventIdentity,identitiesCompatible}=await import('../src/event-identity.mjs');
 function res(body){const b=Buffer.from(body);return{ok:true,status:200,body:{getReader(){let d=false;return{async read(){if(d)return{done:true};d=true;return{done:false,value:new Uint8Array(b)}},async cancel(){}}}}}};
 function cache(title){return{version:1,sources:[{id:'bbc-business',kind:'broadcaster',name:'BBC News Business',ok:true,successAt:new Date().toISOString(),items:[{source:'bbc-business',title,publishedAt:new Date().toISOString(),url:'https://www.bbc.co.uk/news/articles/'+encodeURIComponent(title).slice(0,80)}]}]}}
 async function verify(h,a){return researchEventVerification(h,cache(h+' '+a.length),async()=>res('<html><body>'+a.repeat(5)+'</body></html>'),{createdAt:new Date().toISOString()})}
 function mm(h,r){return compactMarketMap({canonicalHeadline:h,taxonomy:['corporate-banks'],scoreMeta:{cleanHeadline:true,research:r},createdAt:new Date().toISOString(),sources:['x'],confirmationCount:1})}
+const BLOCKER_NOW='2026-12-11T07:00:00Z';
+function blockerCache(title,slug){
+ return{version:1,sources:[{id:'bbc-business',kind:'broadcaster',name:'BBC News Business',ok:true,successAt:'2026-12-11T07:04:00Z',items:[{source:'bbc-business',title,publishedAt:BLOCKER_NOW,url:'https://www.bbc.co.uk/news/articles/blocker-'+slug}]}]};
+}
+async function verifyBlocker(h,article,slug){
+ const oldNow=Date.now;Date.now=()=>Date.parse('2026-12-11T07:05:00Z');
+ try{return await researchEventVerification(h,blockerCache(h,slug),async()=>res('<html><body>'+article.repeat(10)+'</body></html>'),{createdAt:BLOCKER_NOW,lastSeenAt:BLOCKER_NOW})}
+ finally{Date.now=oldNow}
+}
+test('independent parser blockers reject negated forecast historical unrelated-cause and denial evidence',async()=>{
+ assert.notEqual(marketMoveClaimSupport('Gold falls','Gold did not fall. Gold falls were expected yesterday.',BLOCKER_NOW,BLOCKER_NOW).supportedActual,true,'direct helper: negation/expectation is not an actual gold fall');
+ assert.notEqual(marketMoveClaimSupport('Stocks plunge, bonds rally','Stocks were expected to plunge. Bonds could rally tomorrow.',BLOCKER_NOW,BLOCKER_NOW).supportedActual,true,'direct helper: expected/future moves are not actual moves');
+ assert.notEqual(marketMoveClaimSupport('Oil falls as demand weakens','Oil falls. Demand for computer chips weakens.',BLOCKER_NOW,BLOCKER_NOW).reasonCorroborated,true,'direct helper: unrelated demand clause is not cause corroboration');
+ assert.notEqual(marketMoveClaimSupport('Gold falls','Gold fell last year.',BLOCKER_NOW,BLOCKER_NOW).supportedActual,true,'direct helper: historical move is not the current occurrence');
+ assert.notEqual(issuerPolicyClaimSupport('Nvidia adopts ownership model','Nvidia denies adoption of ownership model.').supportedActual,true,'direct helper: denial is not adoption');
+
+ let r=await verifyBlocker('Gold falls','Gold did not fall. Gold falls were expected yesterday.','negated-gold');
+ assert.equal(r.status,'claim-mismatch');assert.notEqual(r.claimSupport?.marketMove?.supportedActual,true,'research: negation/expectation is not an actual gold fall');
+ r=await verifyBlocker('Stocks plunge, bonds rally','Stocks were expected to plunge. Bonds could rally tomorrow.','future-multi');
+ assert.equal(r.status,'claim-mismatch');assert.notEqual(r.claimSupport?.marketMove?.supportedActual,true,'research: expected/future moves are not actual moves');
+ r=await verifyBlocker('Oil falls as demand weakens','Oil falls. Demand for computer chips weakens.','unbound-demand-cause');
+ assert.equal(r.status,'corroborated-by-broadcaster');assert.equal(r.claimSupport?.marketMove?.supportedActual,true,'research: oil move itself may be corroborated');assert.notEqual(r.claimSupport?.marketMove?.reasonCorroborated,true,'research: unrelated demand clause is not cause corroboration');
+ r=await verifyBlocker('Gold falls','Gold fell last year.','historical-gold');
+ assert.equal(r.status,'claim-mismatch');assert.notEqual(r.claimSupport?.marketMove?.supportedActual,true,'research: historical move is not the current occurrence');
+ r=await verifyBlocker('Nvidia adopts ownership model','Nvidia denies adoption of ownership model.','issuer-denial');
+ assert.equal(r.status,'claim-mismatch');assert.notEqual(r.claimSupport?.issuerPolicy?.supportedActual,true,'research: denial is not adoption');
+});
+
 test('multi-asset market reaction binds distinct directions and reports no forecast',async()=>{
  const h='STOCKS PLUNGE, BONDS RALLY AS AI CONCERNS MOUNT';const r=await verify(h,'Stocks plunged and bonds rallied as AI concerns mounted in afternoon trading.');
  assert.equal(r.status,'corroborated-by-broadcaster');assert.equal(r.claimSupport.marketMove.supportedActual,true);
