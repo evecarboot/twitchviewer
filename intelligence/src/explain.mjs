@@ -541,8 +541,27 @@ export function compactMarketMap(ev) {
     return none('direction and size of any actual supply change not established');
   }
 
-  // tropical cyclone / major storm — honest unknown unless verified exposure
-  if (/\b(cyclone|hurricane|typhoon)\b/.test(h)) return none('storm location/path and exposed production unknown — no commodity, facility or region can be honestly linked yet');
+  // Tropical cyclone / major storm. Directional exposure requires typed
+  // same-event research: name, current date, location/claim and explicit exposure.
+  // Category, country impact or same-date publication alone is never enough.
+  if (/\b(cyclone|hurricane|typhoon|tropical storm)\b/.test(h)) {
+    const w = ev.scoreMeta?.research?.claimSupport?.weather;
+    const researchOk = ['related-authority-report', 'corroborated-by-broadcaster'].includes(ev.scoreMeta?.research?.status);
+    if (!researchOk || !w || !w.sameNamedStorm || !w.current || w.contradictory || w.noImpact) {
+      return none('no verified same-event weather exposure — category, location or same-date publication alone is insufficient');
+    }
+    if (w.forecastNotActual) return {
+      causal: 'A specific verified exposure is under weather threat, but this is a forecast/watch rather than realised damage; effects depend on the storm path and whether disruption actually occurs.',
+      established: true,
+      exposures: [{ instrument: w.exposureType === 'crop-loss' ? 'affected crops' : w.exposureType === 'oil-production-interruption' ? 'crude oil' : w.exposureType === 'refinery-disruption' ? 'refined fuels' : 'regional port operations', direction: 'unknown', why: 'specific exposure verified as at risk, but no actual disruption established yet' }],
+    };
+    if (w.exposureType === 'oil-production-interruption') return { causal: 'Verified interruption of oil production reduces available crude supply; if demand is unchanged, scarcity can support crude prices unless spare capacity or stockpiles offset it.', established: true, exposures: [{ instrument: 'crude oil', direction: 'potentially bullish', why: 'actual named production interruption verified — not a claim of observed prices' }] };
+    if (w.exposureType === 'refinery-disruption') return { causal: 'Verified refinery disruption reduces refined fuel supply; this is distinct from crude production loss and does not automatically mean crude should rise.', established: true, exposures: [{ instrument: 'refined fuels (gasoline/diesel)', direction: 'potentially bullish', why: 'actual refinery disruption verified; crude direction not established' }] };
+    if (w.exposureType === 'crop-loss') return { causal: 'Verified crop damage reduces expected available supply; scarcity can support the affected crop price unless substitute supply or weak demand offsets it.', established: true, exposures: [{ instrument: 'affected crops', direction: 'potentially bullish', why: 'actual crop loss verified for this named event — not merely bad weather' }] };
+    if (w.exposureType === 'port-closure') return { causal: 'A verified port closure disrupts loading and unloading operations; this is a transport interruption, not proof of production loss or a price move.', established: true, exposures: [{ instrument: 'regional port operations', direction: 'potentially bearish', why: 'actual closure verified; production impact not established' }] };
+    if (w.exposureType === 'port-reopening' || w.restoration) return { causal: 'A verified reopening restores transport capacity after disruption; normalisation can reduce disruption risk, but it is not evidence of production loss or gain.', established: true, exposures: [{ instrument: 'regional port operations', direction: 'potentially bullish', why: 'verified reopening/restoration, distinct from the prior closure' }] };
+    return none('storm location/path and exposed production unknown — no commodity, facility or region can be honestly linked yet');
+  }
 
   return none('no clear specific connection to any instrument established by the evidence');
 }

@@ -16,6 +16,7 @@ import path from 'node:path';
 import {paths} from './paths.mjs';
 import {SOURCES} from './public-sources.mjs';
 import {analyzeRateHeadline} from './rate-evidence.mjs';
+import {weatherClaimSupport} from './weather-evidence.mjs';
 
 const ALLOWED_HOSTS = new Set(SOURCES.flatMap((s) => [s.host,...(s.articleHosts||[])]));
 const BODY_CAP = 256 * 1024;
@@ -220,17 +221,22 @@ export async function researchEventVerification(headline, cache, fetcher = fetch
       claimSupport.targetRange = text.includes(String(rd.targetRange.lower)) && text.includes(String(rd.targetRange.upper));
     }
   }
-  if (rd.marketReaction && /gold/.test(String(headline).toLowerCase())) {
+  if (rd.marketReaction && /\bgold\b/.test(String(headline).toLowerCase())) {
     const hl = String(headline).toLowerCase();
-    const down = /(falls?|fell|drops?|dropped|slips?|slipped|declines?|declined)/.test(hl);
-    const up = /(rises?|rose|gains?|gained|climbs?|climbed|jumps?|jumped)/.test(hl);
-    const asset = /gold/.test(text);
-    const downInArticle = /(falls?|fell|drops?|dropped|slips?|slipped|declines?|declined)/.test(text);
-    const upInArticle = /(rises?|rose|gains?|gained|climbs?|climbed|jumps?|jumped)/.test(text);
+    const down = /\b(falls?|fell|drops?|dropped|slips?|slipped|declines?|declined)\b/.test(hl);
+    const up = /\b(rises?|rose|gains?|gained|climbs?|climbed|jumps?|jumped)\b/.test(hl);
+    const asset = /\bgold\b/.test(text);
+    const downInArticle = /\b(falls?|fell|drops?|dropped|slips?|slipped|declines?|declined)\b/.test(text);
+    const upInArticle = /\b(rises?|rose|gains?|gained|climbs?|climbed|jumps?|jumped)\b/.test(text);
     claimSupport.assetDirection = asset && ((down && downInArticle && !upInArticle) || (up && upInArticle && !downInArticle));
     claimSupport.actorAction = actorTokensOrTrue(rd, text) && actionVerbOrTrue(rd, text);
   }
-  const placeTerms=[...new Set((String(headline).toLowerCase().match(/(riyadh|saudi|yemen|taiz|colombia|nairobi|iran|iraq|ukraine|russia|israel|gaza|syria|lebanon|texas|singapore|madagascar)/g)||[]))];
+  const weather = weatherClaimSupport(headline, text, item.publishedAt, item.eventObservedAt);
+  if (weather) {
+    claimSupport.weather = weather;
+    if (!weather.sameNamedStorm || weather.contradictory) claimSupport.actorAction = false;
+  }
+  const placeTerms=[...new Set((String(headline).toLowerCase().match(/\b(riyadh|saudi|yemen|taiz|colombia|nairobi|iran|iraq|ukraine|russia|israel|gaza|syria|lebanon|texas|singapore|madagascar|houston|gulf)\b/g)||[]))];
   if(placeTerms.length) claimSupport.location=placeTerms.some((x)=>text.includes(x));
   const eventDay = String(item.eventObservedAt || '').slice(0, 10);
   const evidenceDay = String(item.publishedAt || '').slice(0, 10);

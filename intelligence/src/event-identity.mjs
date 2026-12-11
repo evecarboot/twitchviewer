@@ -118,6 +118,12 @@ export function buildEventIdentity(ev) {
     };
   }
 
+  const weather = h.match(/\b(cyclone|hurricane|typhoon|tropical storm)\s+([a-z]{3,})/);
+  if (weather) {
+    const semantic={type:'weather-storm',actor:weather[2],occurrenceDate:explicitHeadlineDate(h),action:weather[1]};
+    return {...base,...semantic,key:'weather|'+semantic.actor+'|'+semantic.action+'|'+(semantic.occurrenceDate||'undated'),strength:45};
+  }
+
   // Fallback for other valid events: normalized significant content, but with
   // channel logos, times and punctuation already absent. This is deliberately
   // weaker than typed identity and is not used for central-bank decisions.
@@ -174,6 +180,11 @@ export function identitiesCompatible(a, b) {
     if (a.commodity !== b.commodity || a.action !== b.action || a.subjectKey !== b.subjectKey) return false;
     if (a.occurrenceDate && b.occurrenceDate && a.occurrenceDate !== b.occurrenceDate) return false;
     return closeInTime(a, b, 48);
+  }
+  if (a.type === 'weather-storm') {
+    if (a.actor !== b.actor || a.action !== b.action) return false;
+    if (a.occurrenceDate && b.occurrenceDate && a.occurrenceDate !== b.occurrenceDate) return false;
+    return closeInTime(a, b, 72);
   }
   if (a.type === 'asset-market-reaction') {
     if (a.asset !== b.asset || a.action !== b.action || a.actor !== b.actor || a.moveDirection !== b.moveDirection) return false;
