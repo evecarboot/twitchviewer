@@ -3,12 +3,12 @@
 // actual evidence + validated pre-release consensus snapshots in, signed
 // actual-minus-forecast out. It never guesses missing consensus, never converts
 // between unlike units, and never treats a post-release snapshot as evidence.
-import { SCHEDULE, releaseResultStatus } from './calendar.mjs';
+import { SCHEDULE, releaseResultStatus, blsCpiApiUrl, validateBlsCpiParsed } from './calendar.mjs';
 import { analyzeRateHeadline, parseRateMoveMagnitude } from './rate-evidence.mjs';
 
 const MINUTE = 60000;
 const HOUR = 3600000;
-const IDENTITY_KEYS = ['currency', 'region', 'indicator', 'unit', 'measure', 'frequency', 'rateBasis', 'referencePeriod'];
+const IDENTITY_KEYS = ['currency', 'region', 'indicator', 'unit', 'measure', 'frequency', 'rateBasis', 'referencePeriod', 'seriesId'];
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
 const round3 = (n) => Math.round(n * 1e3) / 1e3;
 const ms = (v) => Date.parse(v);
@@ -73,6 +73,7 @@ export function validateConsensusSnapshot(input, release, {
       frequency: x.frequency,
       rateBasis: x.rateBasis || null,
       referencePeriod: x.referencePeriod || null,
+      seriesId: x.seriesId || null,
       value: x.value,
       capturedAt: new Date(captured).toISOString(),
       recordedAt: new Date(recorded).toISOString(),
@@ -92,9 +93,11 @@ export function validateActualEvidence(input, release) {
   if (release.measure === 'rate-level' && Number.isFinite(x.value) && Math.abs(x.value) > 100) errors.push('actual-rate-level-implausible');
   if (x.previousValue != null && !Number.isFinite(x.previousValue)) errors.push('previous-value-invalid');
   if (x.revisedPreviousValue != null && !Number.isFinite(x.revisedPreviousValue)) errors.push('revised-previous-value-invalid');
-  const published = ms(x.publishedAt);
+  const upperBoundObservation=x.publicationTimeBasis==='first-official-api-observation-upper-bound';
+  const published = upperBoundObservation ? ms(x.firstObservedAt) : ms(x.publishedAt);
   const releaseAt = ms(release.releaseAt);
-  if (!Number.isFinite(published)) errors.push('publishedAt-missing-or-invalid');
+  if(upperBoundObservation&&x.publishedAt!=null)errors.push('publication-time-conflated-with-first-observation');
+  if (!Number.isFinite(published)) errors.push(upperBoundObservation?'first-observation-missing-or-invalid':'publishedAt-missing-or-invalid');
   else {
     if (published < releaseAt - 5 * MINUTE) errors.push('published-before-release-window');
     if (published > releaseAt + 24 * HOUR) errors.push('published-outside-release-window');
@@ -165,6 +168,7 @@ export function assessRateSurprise({ release, actual, consensusEntries = [], now
     frequency: release?.frequency,
     rateBasis: release?.rateBasis || null,
     referencePeriod: release?.referencePeriod || null,
+    seriesId: release?.seriesId || null,
   };
   const av = validateActualEvidence(actual, release);
   const exactIdentity = releaseIdentityErrors(actual, release).length === 0;
@@ -292,7 +296,17 @@ export function actualEvidenceFromFomc(release, resultStatus) {
 // publication observation, not a pretend exact wire timestamp.
 export function actualEvidenceFromCpi(release, resultStatus) {
   const p = resultStatus?.result;
-  if (!p || !Number.isFinite(p.value)) return { ok: false, errors: ['cpi-actual-unparsed'] };
+  const errors = p ? validateBlsCpiParsed(p, release?.referencePeriod) : ['cpi-actual-unparsed'];
+  const expectedUrl = blsCpiApiUrl(release?.referencePeriod || '');
+  if (resultStatus?.url !== expectedUrl) errors.push('official-provenance-url-mismatch');
+  const fetched = ms(resultStatus?.fetchedAt);
+  const firstObserved = ms(resultStatus?.firstObservedAt);
+  const expires = ms(resultStatus?.expiresAt);
+  const releaseAt = ms(release?.releaseAt);
+  if (!Number.isFinite(fetched) || fetched < releaseAt) errors.push('retrieval-time-invalid');
+  if (!Number.isFinite(firstObserved) || firstObserved < releaseAt || firstObserved > fetched || firstObserved > releaseAt + 24 * HOUR) errors.push('first-observation-time-invalid');
+  if (!Number.isFinite(expires) || expires <= fetched) errors.push('cache-expiry-invalid');
+  if (errors.length) return { ok: false, errors: [...new Set(errors)] };
   return {
     ok: true,
     evidence: {
@@ -305,18 +319,25 @@ export function actualEvidenceFromCpi(release, resultStatus) {
       measure: release.measure,
       frequency: release.frequency,
       referencePeriod: release.referencePeriod,
+      seriesId: p.seriesId,
       value: p.value,
+      preciseValue: p.preciseValue,
       previousValue: null,
-      revisedPreviousValue: resultStatus.revisedFrom ?? null,
-      publishedAt: resultStatus.firstObservedAt || resultStatus.fetchedAt,
+      revisedPreviousValue: null,
+      revisionOfCurrentFrom: resultStatus.revisedFrom ?? null,
+      publishedAt: null,
+      firstObservedAt: resultStatus.firstObservedAt,
       publicationTimeBasis: 'first-official-api-observation-upper-bound',
-      retrievedAt: resultStatus.fetchedAt || null,
+      publicationTimeExact: false,
+      retrievedAt: resultStatus.fetchedAt,
+      cacheExpiresAt: resultStatus.expiresAt,
+      cacheFresh: resultStatus.cacheFresh ?? null,
       sourceUrl: resultStatus.url,
       sourceName: 'US Bureau of Labor Statistics public API',
       official: true,
-      seriesId: p.seriesId,
       indexValue: p.indexValue,
       baseIndexValue: p.baseIndexValue,
+      derivation: p.derivation,
     },
   };
 }
@@ -413,17 +434,30 @@ const CPI_MONTH_INDEX={january:1,february:2,march:3,april:4,may:5,june:6,july:7,
 // rejected rather than silently compared with the YoY official series.
 export function analyzeUsCpiReleaseHeadline(headline){
  const h=' '+String(headline||'').toLowerCase().replace(/[’']/g,"'")+' ';
- const out={isUsCpiRelease:false,actual:false,speculative:false,value:null,referenceMonth:null,measureQualifier:'unqualified-standard-yoy',reason:null};
+ const out={isUsCpiRelease:false,actual:false,speculative:false,value:null,referenceMonth:null,referenceYear:null,measureQualifier:null,reason:null};
+ if(/\b(core|excluding food|ex-food|supercore|pce|personal consumption expenditures)\b/.test(h)){out.reason='wrong-inflation-measure';return out}
  if(!CPI_TOPIC_RE.test(h)){out.reason='cpi-topic-not-present';return out}
- if(CPI_OTHER_REGION_RE.test(h)&&!CPI_US_RE.test(h)){out.reason='wrong-region';return out}
+ if(CPI_OTHER_REGION_RE.test(h)){out.reason='foreign-or-mixed-region';return out}
  if(!CPI_US_RE.test(h)){out.reason='us-not-identified';return out}
  if(CPI_SPECULATIVE_RE.test(h)){out.speculative=true;out.reason='speculative-or-preview-not-release';return out}
- const pm=h.match(/(-?\d+(?:\.\d+)?)\s*(?:percent|%)/);
- if(!pm){out.reason='numeric-reading-missing';return out}
- out.value=Number(pm[1]);
- const mm=h.match(CPI_MONTH_RE);if(mm)out.referenceMonth=CPI_MONTH_INDEX[mm[1]];
- if(CPI_MONTHLY_RE.test(h)){out.measureQualifier='mom';out.reason='monthly-reading-not-yoy';return out}
+ if(/\b(not|denies|denied|denial)\b/.test(h)){out.reason='denial-or-negation-not-release';return out}
+ const nums=[...h.matchAll(/(-?\d+(?:\.\d+)?)\s*(?:percent|%)/g)].map((m)=>Number(m[1]));
+ const distinct=[...new Set(nums)];
+ if(!distinct.length){out.reason='numeric-reading-missing';return out}
+ if(distinct.length>1){out.reason='ambiguous-multiple-percent-values';return out}
+ out.value=distinct[0];
+ const monthMatches=[...h.matchAll(new RegExp(CPI_MONTH_RE.source,'g'))].map((m)=>m[1]);
+ const distinctMonths=[...new Set(monthMatches)];
+ if(distinctMonths.length>1){out.reason='ambiguous-multiple-reference-months';return out}
+ if(distinctMonths.length===1)out.referenceMonth=CPI_MONTH_INDEX[distinctMonths[0]];
+ const years=[...h.matchAll(/\b(20\d\d)\b/g)].map((m)=>Number(m[1]));
+ const distinctYears=[...new Set(years)];
+ if(distinctYears.length>1){out.reason='ambiguous-multiple-years';return out}
+ if(distinctYears.length===1)out.referenceYear=distinctYears[0];
+ if(CPI_MONTHLY_RE.test(h)||/\bannualized\b/.test(h)){out.measureQualifier='not-yoy';out.reason='monthly-or-annualized-reading-not-yoy';return out}
  if(/\b(year-on-year|year over year|y\/y|annual(?:ly)?)\b/.test(h))out.measureQualifier='explicit-yoy';
+ else if(/\binflation\b/.test(h)&&out.referenceMonth)out.measureQualifier='reference-bound-standard-yoy';
+ else{out.reason='unqualified-ambiguous-cpi-measure';return out}
  out.isUsCpiRelease=true;out.actual=true;return out;
 }
 export function looksLikeUsCpiRelease(headline){return analyzeUsCpiReleaseHeadline(headline).actual}
@@ -442,6 +476,8 @@ export function matchCpiRelease(headline,seenAt,results={},now=new Date(),{postR
   const st=releaseResultStatus(release,results,now);if(!st.result)continue;sawResult=true;
   const at=ms(release.releaseAt);if(seen<at-5*MINUTE||seen>at+postReleaseMatchHours*HOUR)continue;sawTiming=true;
   if(info.referenceMonth&&Number(release.referencePeriod.slice(5,7))!==info.referenceMonth)continue;sawMonth=true;
+  if(info.referenceYear&&Number(release.referencePeriod.slice(0,4))!==info.referenceYear)continue;
+  if(validateBlsCpiParsed(st.result,release.referencePeriod).length)return{matched:false,reason:'official-cache-malformed'};
   if(Math.abs(st.result.value-info.value)>0.051)return{matched:false,reason:'cpi-value-mismatch'};
   const actual=actualEvidenceFromCpi(release,st);if(!actual.ok)return{matched:false,reason:actual.errors[0]||'actual-evidence-invalid'};
   return{matched:true,release,resultStatus:st,actual:actual.evidence,headlineInfo:info};
@@ -453,7 +489,11 @@ export function matchCpiRelease(headline,seenAt,results={},now=new Date(),{postR
 }
 export function headlineMatchesCpiAssessment(assessment,headline){
  const info=analyzeUsCpiReleaseHeadline(headline);
- return assessment?.indicator==='cpi-all-items-yoy'&&info.actual&&info.measureQualifier!=='mom'&&Number.isFinite(assessment.actualValue)&&Math.abs(info.value-assessment.actualValue)<=0.051;
+ if(assessment?.indicator!=='cpi-all-items-yoy'||!info.actual||!Number.isFinite(assessment.actualValue))return false;
+ if(Math.abs(info.value-assessment.actualValue)>0.051)return false;
+ if(info.referenceMonth&&Number(String(assessment.referencePeriod||'').slice(5,7))!==info.referenceMonth)return false;
+ if(info.referenceYear&&Number(String(assessment.referencePeriod||'').slice(0,4))!==info.referenceYear)return false;
+ return true;
 }
 
 // Resolve one broadcast event to an exact FOMC release and, where possible, a

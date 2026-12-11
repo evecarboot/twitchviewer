@@ -78,7 +78,7 @@ export function structuralConsensusErrors(input) {
 
 function normalizeInput(input) {
   const out = { ...input };
-  for (const k of ['schema', 'provider', 'permissionBasis', 'releaseId', 'currency', 'region', 'indicator', 'unit', 'measure', 'frequency', 'rateBasis', 'referencePeriod', 'sourceName', 'sourceUrl', 'notes']) {
+  for (const k of ['schema', 'provider', 'permissionBasis', 'releaseId', 'currency', 'region', 'indicator', 'unit', 'measure', 'frequency', 'rateBasis', 'referencePeriod', 'seriesId', 'sourceName', 'sourceUrl', 'notes']) {
     if (out[k] != null) out[k] = cleanText(out[k], k === 'notes' ? 300 : 160);
   }
   out.currency = out.currency?.toUpperCase();

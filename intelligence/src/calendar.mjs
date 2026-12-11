@@ -226,16 +226,57 @@ async function boundedText(res, cap = 512 * 1024) {
 // permit secondary use with retrieval citation, while warning BLS cannot vouch
 // for derived analyses after retrieval. We store only bounded typed values and
 // retrieval provenance, never republish modified data as BLS content.
+function strictPositiveNumber(v){
+ if(typeof v==='number')return Number.isFinite(v)&&v>0?v:null;
+ if(typeof v!=='string')return null;
+ const t=v.trim();if(!t||t==='-')return null;
+ const n=Number(t);return Number.isFinite(n)&&n>0?n:null;
+}
+function cpiRowMap(rows){
+ const map=new Map();
+ for(const r of rows){
+  const key=String(r?.year||'')+':'+String(r?.period||'');const value=strictPositiveNumber(r?.value);
+  if(!map.has(key)){map.set(key,{raw:r,value});continue}
+  const prior=map.get(key);
+  const sameRaw=String(prior.raw?.value)===String(r?.value);
+  if(!sameRaw&&prior.value!==value)map.set(key,{raw:r,value:null,contradictory:true});
+ }
+ return map;
+}
+// Parse the exact unadjusted all-items index series. Nulls, blanks, dashes,
+// nonpositive values and contradictory duplicate observations are missing or
+// malformed evidence — never numeric zero.
 export function parseBlsCpiYoY(json,referencePeriod){
- const rows=json?.Results?.series?.find((x)=>x.seriesID==='CUUR0000SA0')?.data;
+ const series=json?.Results?.series?.find((x)=>x.seriesID==='CUUR0000SA0');
+ const rows=series?.data;
  if(!Array.isArray(rows)||json?.status!=='REQUEST_SUCCEEDED')return null;
- const [y,m]=referencePeriod.split('-').map(Number);const prior=String(y-1);
- const cur=rows.find((r)=>r.year===String(y)&&r.period==='M'+String(m).padStart(2,'0'));
- const base=rows.find((r)=>r.year===prior&&r.period==='M'+String(m).padStart(2,'0'));
- const cv=Number(cur?.value),bv=Number(base?.value);
- if(!Number.isFinite(cv)||!Number.isFinite(bv)||bv===0)return null;
+ const parts=String(referencePeriod||'').split('-').map(Number);const y=parts[0],m=parts[1];if(!Number.isFinite(y)||!Number.isFinite(m)||m<1||m>12)return null;
+ const period='M'+String(m).padStart(2,'0');const map=cpiRowMap(rows);
+ const cur=map.get(String(y)+':'+period),base=map.get(String(y-1)+':'+period);
+ if(cur?.contradictory||base?.contradictory)return null;
+ const cv=cur?.value,bv=base?.value;
+ if(!Number.isFinite(cv)||!Number.isFinite(bv))return null;
  const precise=((cv/bv)-1)*100;
- return {value:Math.round(precise*10)/10,preciseValue:Math.round(precise*10000)/10000,indexValue:cv,baseIndexValue:bv,latest:cur.latest===true,seriesId:'CUUR0000SA0',referencePeriod,derivation:'same-month-unadjusted-index-yoy'};
+ return {value:Math.round(precise*10)/10,preciseValue:Math.round(precise*10000)/10000,indexValue:cv,baseIndexValue:bv,latest:cur.raw?.latest===true||cur.raw?.latest==='true',seriesId:'CUUR0000SA0',referencePeriod,derivation:'same-month-unadjusted-index-yoy'};
+}
+// Validate one parsed/cache actual row against the exact release identity and
+// independently recalculate the rounded percent from positive index evidence.
+export function validateBlsCpiParsed(parsed,referencePeriod){
+ const errors=[];const p=parsed&&typeof parsed==='object'?parsed:{};
+ if(p.seriesId!=='CUUR0000SA0')errors.push('seriesId-mismatch');
+ if(p.referencePeriod!==referencePeriod)errors.push('referencePeriod-mismatch');
+ if(p.derivation!=='same-month-unadjusted-index-yoy')errors.push('derivation-mismatch');
+ if(p.publishedAt!=null)errors.push('exact-publication-time-not-established');
+ const iv=strictPositiveNumber(p.indexValue),bv=strictPositiveNumber(p.baseIndexValue);
+ if(!Number.isFinite(iv))errors.push('index-value-invalid');
+ if(!Number.isFinite(bv))errors.push('base-index-value-invalid');
+ if(!Number.isFinite(p.value))errors.push('percent-value-invalid');
+ if(Number.isFinite(iv)&&Number.isFinite(bv)&&Number.isFinite(p.value)){
+  const precise=((iv/bv)-1)*100;const rounded=Math.round(precise*10)/10;
+  if(Math.abs(rounded-p.value)>0.001)errors.push('percent-recalculation-mismatch');
+  if(Number.isFinite(p.preciseValue)&&Math.abs(p.preciseValue-Math.round(precise*10000)/10000)>0.0002)errors.push('precise-recalculation-mismatch');
+ }
+ return errors;
 }
 export function blsCpiApiUrl(referencePeriod){
  const y=Number(referencePeriod.slice(0,4));return 'https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SA0?startyear='+(y-1)+'&endyear='+y;
@@ -250,7 +291,8 @@ async function refreshCpiResult(ev,results,fetcher,now){
   if(!res.ok)throw new Error('HTTP '+res.status);
   const json=JSON.parse(await boundedText(res));const parsed=parseBlsCpiYoY(json,ev.referencePeriod);
   const firstObserved=prior?.firstObservedAt||(parsed?now.toISOString():null);
-  results[ev.id]={fetchedAt:now.toISOString(),url,parsed,firstObservedAt:firstObserved,expiresAt:new Date(now.getTime()+24*3600000).toISOString(),revisedFrom:prior?.parsed&&parsed&&prior.parsed.value!==parsed.value?prior.parsed.value:null,error:parsed?null:'reference-period-not-found'};
+  const materiallyRevised=!!(prior?.parsed&&parsed&&['value','preciseValue','indexValue','baseIndexValue'].some((k)=>prior.parsed[k]!==parsed[k]));
+  results[ev.id]={fetchedAt:now.toISOString(),url,parsed,firstObservedAt:firstObserved,expiresAt:new Date(now.getTime()+24*3600000).toISOString(),revisedFrom:materiallyRevised?prior.parsed.value:null,revisionDetected:materiallyRevised,error:parsed?null:'reference-period-not-found'};
  }catch(e){results[ev.id]={fetchedAt:now.toISOString(),url,parsed:prior?.parsed||null,firstObservedAt:prior?.firstObservedAt||null,expiresAt:new Date(now.getTime()+60000).toISOString(),error:String(e?.message||e).slice(0,120)}}
  return true;
 }
@@ -298,6 +340,6 @@ export function releaseResultStatus(ev, results = readReleaseResults(), now = ne
   const t = now.getTime();
   if (t < at) return {state: t > at - 24 * 3600000 ? 'imminent' : 'upcoming'};
   const r = results[ev.id];
-  if (r?.parsed) return {state: 'released-result-known', result: r.parsed, url: r.url, fetchedAt: r.fetchedAt, firstObservedAt: r.firstObservedAt || null, revisedFrom: r.revisedFrom ?? null};
+  if (r?.parsed) return {state: 'released-result-known', result: r.parsed, url: r.url, fetchedAt: r.fetchedAt, firstObservedAt: r.firstObservedAt || null, revisedFrom: r.revisedFrom ?? null, expiresAt: r.expiresAt || null, cacheFresh: Number.isFinite(Date.parse(r.expiresAt||'')) ? Date.parse(r.expiresAt) >= t : false};
   return {state: 'released-result-unknown'};
 }

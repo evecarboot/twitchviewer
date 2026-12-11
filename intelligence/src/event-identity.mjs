@@ -146,7 +146,7 @@ export function buildEventIdentity(ev) {
     if (cpi.actual) {
       const semantic = {
         type: 'us-cpi-yoy-release', actor: 'us-bls', occurrenceDate: explicitHeadlineDate(h),
-        action: 'reported-cpi-yoy-release', value: cpi.value, referenceMonth: cpi.referenceMonth,
+        action: 'reported-cpi-yoy-release', value: cpi.value, referenceMonth: cpi.referenceMonth, referenceYear: cpi.referenceYear,
         measureQualifier: cpi.measureQualifier,
       };
       return { ...base, ...semantic, key: ['us-cpi-yoy', semantic.referenceMonth || 'month-unspecified', semantic.value].join('|'), strength: 58 };
@@ -237,6 +237,7 @@ export function identitiesCompatible(a, b) {
     if (a.actor !== b.actor || a.action !== b.action) return false;
     if (Number.isFinite(a.value) && Number.isFinite(b.value) && Math.abs(a.value - b.value) > 0.051) return false;
     if (a.referenceMonth && b.referenceMonth && a.referenceMonth !== b.referenceMonth) return false;
+    if (a.referenceYear && b.referenceYear && a.referenceYear !== b.referenceYear) return false;
     return closeInTime(a, b, 24);
   }
   if (a.type === 'market-move-report' || a.type === 'issuer-sector-policy') {
