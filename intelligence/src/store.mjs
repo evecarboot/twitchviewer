@@ -67,6 +67,27 @@ export class Store {
         PRIMARY KEY (event_id, observation_id)
       );
 
+      -- Exact OCR candidate extraction audit. observations.ocr_text remains the
+      -- immutable raw frame; rows here link independently separated candidates
+      -- back to that frame without duplicating the raw observation.
+      CREATE TABLE IF NOT EXISTS ocr_candidates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        observation_id INTEGER NOT NULL REFERENCES observations(id) ON DELETE CASCADE,
+        candidate_index INTEGER NOT NULL,
+        text TEXT NOT NULL,
+        text_hash TEXT NOT NULL,
+        zone TEXT,
+        x0 REAL, y0 REAL, x1 REAL, y1 REAL,
+        quality REAL,
+        status TEXT NOT NULL,
+        reason TEXT,
+        event_id INTEGER,
+        created_at TEXT NOT NULL,
+        UNIQUE(observation_id, candidate_index)
+      );
+      CREATE INDEX IF NOT EXISTS idx_ocr_candidates_obs ON ocr_candidates(observation_id);
+      CREATE INDEX IF NOT EXISTS idx_ocr_candidates_hash ON ocr_candidates(text_hash);
+
       CREATE TABLE IF NOT EXISTS outbox (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         created_at TEXT NOT NULL,
@@ -233,6 +254,45 @@ export class Store {
       'SELECT 1 AS x FROM observations WHERE channel = ? AND text_hash = ? AND captured_at >= ? LIMIT 1'
     ).get(channel, textHash, sinceIso);
     return !!row;
+  }
+
+  insertOcrCandidate(row) {
+    const info = this.db.prepare(`INSERT INTO ocr_candidates
+      (observation_id, candidate_index, text, text_hash, zone, x0, y0, x1, y1, quality, status, reason, event_id, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(row.observationId, row.candidateIndex, row.text, row.textHash, row.zone || null,
+        row.bbox?.x0 ?? null, row.bbox?.y0 ?? null, row.bbox?.x1 ?? null, row.bbox?.y1 ?? null,
+        row.quality ?? null, row.status, row.reason || null, row.eventId ?? null, row.createdAt);
+    return Number(info.lastInsertRowid);
+  }
+
+  updateOcrCandidate(id, fields) {
+    const sets = [];
+    const vals = [];
+    for (const [col, key] of [['status','status'],['reason','reason'],['event_id','eventId']]) {
+      if (Object.prototype.hasOwnProperty.call(fields, key)) { sets.push(`${col} = ?`); vals.push(fields[key]); }
+    }
+    if (!sets.length) return;
+    vals.push(id);
+    this.db.prepare(`UPDATE ocr_candidates SET ${sets.join(', ')} WHERE id = ?`).run(...vals);
+  }
+
+  ocrCandidatesForObservation(observationId) {
+    return this.db.prepare('SELECT * FROM ocr_candidates WHERE observation_id = ? ORDER BY candidate_index ASC')
+      .all(observationId).map((r) => ({
+        id: r.id,
+        observationId: r.observation_id,
+        candidateIndex: r.candidate_index,
+        text: r.text,
+        textHash: r.text_hash,
+        zone: r.zone,
+        bbox: r.x0 == null ? null : { x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1 },
+        quality: r.quality,
+        status: r.status,
+        reason: r.reason,
+        eventId: r.event_id,
+        createdAt: r.created_at,
+      }));
   }
 
   insertEvent(ev) {
@@ -595,18 +655,20 @@ export class Store {
     const obsCut = new Date(now - cfg.store.observationRetentionDays * 86400000).toISOString();
     const evCut = new Date(now - cfg.store.eventRetentionDays * 86400000).toISOString();
     const outCut = new Date(now - cfg.store.outboxRetentionDays * 86400000).toISOString();
+    this.db.prepare('DELETE FROM ocr_candidates WHERE observation_id IN (SELECT id FROM observations WHERE captured_at < ?)').run(obsCut);
     const o = this.db.prepare('DELETE FROM observations WHERE captured_at < ?').run(obsCut);
     const e = this.db.prepare("DELETE FROM events WHERE updated_at < ? AND status != 'active'").run(evCut);
     const x = this.db.prepare('DELETE FROM outbox WHERE created_at < ?').run(outCut);
     // orphan links
     this.db.exec('DELETE FROM event_observations WHERE observation_id NOT IN (SELECT id FROM observations)');
+    this.db.exec('DELETE FROM ocr_candidates WHERE observation_id NOT IN (SELECT id FROM observations)');
     this.db.exec('DELETE FROM research_tasks WHERE event_id NOT IN (SELECT id FROM events)');
     return { observations: o.changes, events: e.changes, outbox: x.changes };
   }
 
   counts() {
     const c = (t) => this.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n;
-    return { observations: c('observations'), events: c('events'), outbox: c('outbox'), researchTasks: c('research_tasks') };
+    return { observations: c('observations'), ocrCandidates: c('ocr_candidates'), events: c('events'), outbox: c('outbox'), researchTasks: c('research_tasks') };
   }
 
   close() {
