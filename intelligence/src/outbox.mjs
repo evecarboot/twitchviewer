@@ -250,7 +250,7 @@ export class Outbox {
   // Queue an item. Tier policy per milestone: high/critical -> immediate;
   // medium -> digested periodically (NOT individually delivered); low ->
   // local store only (never leaves the machine even when enabled).
-  enqueue(kind, tier, eventId, content, now = new Date(), identityRecords = []) {
+  enqueue(kind, tier, eventId, content, now = new Date(), identityRecords = [], kvEntries = []) {
     if (tier === 'low' && (kind === 'alert' || kind === 'correction')) {
       this.stats.suppressedTier++;
       return { id: null, disposition: 'local-only' };
@@ -288,7 +288,7 @@ export class Outbox {
       payload: { content, disposition: 'immediate' }, status: 'pending',
     };
     const id = typeof this.store.insertOutboxWithIdentity === 'function'
-      ? this.store.insertOutboxWithIdentity(item, records)
+      ? this.store.insertOutboxWithIdentityAndKv(item, records, kvEntries)
       : this.store.insertOutbox(item);
     return { id, disposition: 'immediate' };
   }

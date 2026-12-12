@@ -93,8 +93,32 @@ export class Store {
     if (!cols.includes('event_identity_key')) this.db.exec('ALTER TABLE events ADD COLUMN event_identity_key TEXT');
     if (!cols.includes('event_identity')) this.db.exec('ALTER TABLE events ADD COLUMN event_identity TEXT');
     if (!cols.includes('evidence_version')) this.db.exec('ALTER TABLE events ADD COLUMN evidence_version TEXT');
+    if (!cols.includes('digest_revision')) {
+      this.db.exec('ALTER TABLE events ADD COLUMN digest_revision INTEGER NOT NULL DEFAULT 0');
+      const rows = this.db.prepare('SELECT id FROM events ORDER BY updated_at ASC, id ASC').all();
+      const up = this.db.prepare('UPDATE events SET digest_revision = ? WHERE id = ?');
+      rows.forEach((row, i) => up.run(i + 1, row.id));
+    }
     this.db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_events_digest_revision ON events(digest_revision);
       CREATE INDEX IF NOT EXISTS idx_events_identity ON events(event_identity_key);
+      CREATE TABLE IF NOT EXISTS research_tasks (
+        event_id INTEGER PRIMARY KEY,
+        lane TEXT NOT NULL,
+        tier TEXT NOT NULL,
+        priority INTEGER NOT NULL DEFAULT 0,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_attempt_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        terminal INTEGER NOT NULL DEFAULT 0,
+        terminal_reason TEXT,
+        last_reason TEXT,
+        checked_headline TEXT,
+        evidence_version TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_research_tasks_due ON research_tasks(terminal, next_attempt_at, priority);
       CREATE TABLE IF NOT EXISTS identity_deliveries (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         identity_key TEXT NOT NULL,
@@ -175,19 +199,24 @@ export class Store {
   insertEvent(ev) {
     const identity = ev.eventIdentity || buildEventIdentity(ev);
     const evidenceVersion = ev.evidenceVersion || materialEvidenceVersion(identity);
+    const digestRevision = this.nextDigestRevision();
     const stmt = this.db.prepare(`INSERT INTO events
       (created_at, updated_at, canonical_headline, taxonomy, entities, regions, status, sources,
        confirmation_count, urgency, confidence, relevance, tier, score_meta, novelty, correction_of,
-       llm_status, material_changes, last_seen_at, event_identity_key, event_identity, evidence_version)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+       llm_status, material_changes, last_seen_at, event_identity_key, event_identity, evidence_version, digest_revision)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     const info = stmt.run(
       ev.createdAt, ev.updatedAt, ev.canonicalHeadline, JSON.stringify(ev.taxonomy),
       JSON.stringify(ev.entities), JSON.stringify(ev.regions), ev.status, JSON.stringify(ev.sources),
       ev.confirmationCount, ev.urgency, ev.confidence, ev.relevance, ev.tier, JSON.stringify(ev.scoreMeta),
       ev.novelty, ev.correctionOf ?? null, ev.llmStatus, ev.materialChanges, ev.lastSeenAt,
-      identity?.key || null, JSON.stringify(identity || {}), evidenceVersion
+      identity?.key || null, JSON.stringify(identity || {}), evidenceVersion, digestRevision
     );
     return Number(info.lastInsertRowid);
+  }
+
+  nextDigestRevision() {
+    return (this.db.prepare('SELECT COALESCE(MAX(digest_revision), 0) + 1 AS n FROM events').get()?.n || 1);
   }
 
   updateEvent(id, fields) {
@@ -219,6 +248,8 @@ export class Store {
         vals.push(identity?.key || null, JSON.stringify(identity || {}), materialEvidenceVersion(identity));
       }
     }
+    cols.push('digest_revision = ?');
+    vals.push(this.nextDigestRevision());
     vals.push(id);
     this.db.prepare(`UPDATE events SET ${cols.join(', ')} WHERE id = ?`).run(...vals);
   }
@@ -272,6 +303,96 @@ export class Store {
     ).all(sinceIso, limit).map(decodeEvent);
   }
 
+  upsertResearchTask({ eventId, lane, tier, headline, evidenceVersion = null, nowIso = new Date().toISOString(), windowMs = 12 * 3600000 }) {
+    const existing = this.researchTask(eventId);
+    const priority = { critical: 3, high: 2, medium: 1 }[tier] || 0;
+    if (existing && existing.checked_headline === headline && existing.evidence_version === (evidenceVersion || null)) {
+      this.db.prepare('UPDATE research_tasks SET lane = ?, tier = ?, priority = ?, updated_at = ? WHERE event_id = ?').run(lane, tier, priority, nowIso, eventId);
+      return { action: 'existing', task: this.researchTask(eventId) };
+    }
+    const expiresAt = new Date(Date.parse(nowIso) + windowMs).toISOString();
+    this.db.prepare(`INSERT INTO research_tasks
+      (event_id, lane, tier, priority, attempts, next_attempt_at, expires_at, terminal, terminal_reason, last_reason, checked_headline, evidence_version, created_at, updated_at)
+      VALUES (?, ?, ?, ?, 0, ?, ?, 0, NULL, NULL, ?, ?, ?, ?)
+      ON CONFLICT(event_id) DO UPDATE SET
+        lane = excluded.lane, tier = excluded.tier, priority = excluded.priority,
+        attempts = 0, next_attempt_at = excluded.next_attempt_at, expires_at = excluded.expires_at,
+        terminal = 0, terminal_reason = NULL, last_reason = NULL,
+        checked_headline = excluded.checked_headline, evidence_version = excluded.evidence_version,
+        updated_at = excluded.updated_at`)
+      .run(eventId, lane, tier, priority, nowIso, expiresAt, headline, evidenceVersion || null, nowIso, nowIso);
+    return { action: existing ? 'reset' : 'created', task: this.researchTask(eventId) };
+  }
+
+  researchTask(eventId) {
+    return this.db.prepare('SELECT * FROM research_tasks WHERE event_id = ?').get(eventId) || null;
+  }
+
+  researchTasks() {
+    return this.db.prepare('SELECT * FROM research_tasks ORDER BY event_id').all();
+  }
+
+  dueResearchTasks(nowIso, limit = 100) {
+    return this.db.prepare(`SELECT * FROM research_tasks
+      WHERE terminal = 0 AND next_attempt_at <= ? AND expires_at > ?
+      ORDER BY priority DESC, next_attempt_at ASC, event_id ASC LIMIT ?`).all(nowIso, nowIso, limit);
+  }
+
+  expireResearchTasks(nowIso) {
+    return this.db.prepare(`UPDATE research_tasks SET terminal = 1, terminal_reason = 'expired', updated_at = ?
+      WHERE terminal = 0 AND expires_at <= ?`).run(nowIso, nowIso).changes;
+  }
+
+  finishResearchTask(eventId, terminalReason, nowIso = new Date().toISOString(), lastReason = null) {
+    this.db.prepare('UPDATE research_tasks SET terminal = 1, terminal_reason = ?, last_reason = COALESCE(?, last_reason), updated_at = ? WHERE event_id = ?')
+      .run(terminalReason, lastReason, nowIso, eventId);
+  }
+
+  recordResearchResult(eventId, research, nowIso = new Date().toISOString(), maxAttempts = 5) {
+    const task = this.researchTask(eventId);
+    if (!task) return null;
+    const attempts = (task.attempts || 0) + 1;
+    const successful = research?.status === 'related-authority-report' || research?.status === 'corroborated-by-broadcaster';
+    const contradictory = research?.failureReason === 'contradictory';
+    const reason = successful ? 'verified' : contradictory ? 'contradictory' : (research?.failureReason || research?.status || 'pipeline-error');
+    let terminal = 0, terminalReason = null, nextAttemptAt = task.next_attempt_at;
+    if (successful || contradictory) {
+      terminal = 1;
+      terminalReason = successful ? 'verified' : 'contradictory';
+    } else if (attempts >= maxAttempts) {
+      terminal = 1;
+      terminalReason = 'max-attempts';
+    } else if (Date.parse(nowIso) >= Date.parse(task.expires_at)) {
+      terminal = 1;
+      terminalReason = 'expired';
+    } else {
+      const baseMs = research?.status === 'fetch-failed' ? 60000 : /missing-current-date|no-corroboration|no-fresh-source-cache/.test(reason) ? 5 * 60000 : 10 * 60000;
+      const backoffMs = Math.min(baseMs * (2 ** Math.max(0, attempts - 1)), 30 * 60000);
+      nextAttemptAt = new Date(Date.parse(nowIso) + backoffMs).toISOString();
+    }
+    this.db.prepare(`UPDATE research_tasks SET attempts = ?, terminal = ?, terminal_reason = ?, last_reason = ?, next_attempt_at = ?, updated_at = ? WHERE event_id = ?`)
+      .run(attempts, terminal, terminalReason, reason, nextAttemptAt, nowIso, eventId);
+    return this.researchTask(eventId);
+  }
+
+  digestEventsAfterRevision(revision, limit = 500) {
+    return this.db.prepare('SELECT * FROM events WHERE digest_revision > ? ORDER BY digest_revision ASC LIMIT ?')
+      .all(Number(revision) || 0, limit).map(decodeEvent);
+  }
+
+  maxDigestRevision() {
+    return this.db.prepare('SELECT COALESCE(MAX(digest_revision), 0) AS n FROM events').get().n || 0;
+  }
+
+  digestRevisionAtOrBefore(iso) {
+    return this.db.prepare('SELECT COALESCE(MAX(digest_revision), 0) AS n FROM events WHERE updated_at <= ?').get(iso).n || 0;
+  }
+
+  firstDigestRevisionSince(iso) {
+    const row = this.db.prepare('SELECT MIN(digest_revision) AS n FROM events WHERE updated_at >= ?').get(iso);
+    return row?.n == null ? null : Number(row.n);
+  }
+
   linkObservation(eventId, observationId, at) {
     this.db.prepare('INSERT OR IGNORE INTO event_observations (event_id, observation_id, linked_at) VALUES (?, ?, ?)')
       .run(eventId, observationId, at);
@@ -292,6 +413,10 @@ export class Store {
   }
 
   insertOutboxWithIdentity(item, records = []) {
+    return this.insertOutboxWithIdentityAndKv(item, records, []);
+  }
+
+  insertOutboxWithIdentityAndKv(item, records = [], kvEntries = []) {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const id = this.insertOutbox(item);
@@ -299,6 +424,7 @@ export class Store {
         if (rec?.identity) this.recordIdentityDelivery(rec.identity, rec.kind || item.kind, rec.eventId ?? item.eventId ?? null,
           item.createdAt, rec.evidenceVersion || null, typeof item.payload === 'string' ? item.payload : item.payload?.content, id, 'queued');
       }
+      for (const entry of kvEntries || []) this.kvSet(entry.key, entry.value);
       this.db.exec('COMMIT');
       return id;
     } catch (err) {
@@ -364,12 +490,13 @@ export class Store {
     const x = this.db.prepare('DELETE FROM outbox WHERE created_at < ?').run(outCut);
     // orphan links
     this.db.exec('DELETE FROM event_observations WHERE observation_id NOT IN (SELECT id FROM observations)');
+    this.db.exec('DELETE FROM research_tasks WHERE event_id NOT IN (SELECT id FROM events)');
     return { observations: o.changes, events: e.changes, outbox: x.changes };
   }
 
   counts() {
     const c = (t) => this.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n;
-    return { observations: c('observations'), events: c('events'), outbox: c('outbox') };
+    return { observations: c('observations'), events: c('events'), outbox: c('outbox'), researchTasks: c('research_tasks') };
   }
 
   close() {
@@ -402,6 +529,7 @@ function decodeEvent(row) {
     eventIdentityKey: row.event_identity_key || null,
     eventIdentity: safeJson(row.event_identity, null),
     evidenceVersion: row.evidence_version || null,
+    digestRevision: row.digest_revision || 0,
   };
 }
 

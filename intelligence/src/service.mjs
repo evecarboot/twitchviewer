@@ -56,6 +56,61 @@ function recordResearchCoverage(svc,headline,research,eventId=null){
   svc.researchCoverage=svc.researchCoverage||{};svc.researchCoverage[lane]=svc.researchCoverage[lane]||{};svc.researchCoverage[lane][reason]=(svc.researchCoverage[lane][reason]||0)+1;
 }
 
+function recordResearchPipeline(svc, reason) {
+  svc.researchPipelineCounts = svc.researchPipelineCounts || {};
+  svc.researchPipelineCounts[reason] = (svc.researchPipelineCounts[reason] || 0) + 1;
+}
+function researchSuccessful(research) {
+  return research?.status === 'related-authority-report' || research?.status === 'corroborated-by-broadcaster';
+}
+function researchTerminalContradiction(research) {
+  return research?.failureReason === 'contradictory';
+}
+function ensureResearchTasks(svc, nowIso) {
+  const since = new Date(Date.now() - 12 * 3600000).toISOString();
+  for (const ev of svc.pipeline.store.activeEvents(since)) {
+    if (ev.scoreMeta?.cleanHeadline !== true) continue;
+    const lane = researchLaneOf(ev.canonicalHeadline);
+    const eligible = ev.tier === 'high' || ev.tier === 'critical' || (ev.tier === 'medium' && lane !== 'other');
+    if (!eligible) continue;
+    const up = svc.pipeline.store.upsertResearchTask({
+      eventId: ev.id, lane, tier: ev.tier, headline: ev.canonicalHeadline,
+      evidenceVersion: ev.evidenceVersion, nowIso,
+    });
+    if (up.action === 'created' || up.action === 'reset') recordResearchPipeline(svc, 'eligible');
+    const existingResearch = ev.scoreMeta?.research;
+    if (researchSuccessful(existingResearch)) svc.pipeline.store.finishResearchTask(ev.id, 'verified', nowIso, 'verified');
+    else if (researchTerminalContradiction(existingResearch)) svc.pipeline.store.finishResearchTask(ev.id, 'contradictory', nowIso, 'contradictory');
+  }
+}
+function selectResearchWork(svc, due, lane, slots = 2) {
+  const laneOrder = new Map((lane || []).map((item, i) => [item.eventId, i]));
+  const inLane = due.filter((t) => laneOrder.has(t.event_id)).sort((a, b) => laneOrder.get(a.event_id) - laneOrder.get(b.event_id));
+  const rest = due.filter((t) => !laneOrder.has(t.event_id));
+  const high = rest.filter((t) => t.tier === 'high' || t.tier === 'critical');
+  const medium = rest.filter((t) => t.tier === 'medium');
+  const selected = [];
+  for (const task of inLane) {
+    if (selected.length >= slots) break;
+    selected.push(task);
+  }
+  if (high.length && medium.length && selected.length < slots) {
+    // Weighted fairness: with two free slots each class gets one. If the
+    // first-alert lane consumed one, alternate which backlog class receives
+    // the remaining slot so continuous high/critical load cannot starve typed medium events.
+    const preferMedium = svc._researchFairnessTurn === 'medium';
+    svc._researchFairnessTurn = preferMedium ? 'high' : 'medium';
+    selected.push((preferMedium ? medium : high).shift());
+    if (selected.length < slots) selected.push((preferMedium ? high : medium).shift());
+  }
+  const remainder = high.concat(medium).concat(rest.filter((t) => t.tier !== 'high' && t.tier !== 'critical' && t.tier !== 'medium'));
+  for (const task of remainder) {
+    if (selected.length >= slots) break;
+    if (!selected.includes(task)) selected.push(task);
+  }
+  return { selected, deferred: due.filter((t) => !selected.includes(t)) };
+}
+
 export class Service {
   constructor({ logToConsole = true } = {}) {
     ensureDirs();
@@ -93,6 +148,7 @@ export class Service {
     this.releaseResultRefresher = refreshReleaseResults;
     this.researchCoverage = {};
     this.researchCoverageSeen = new Set();
+    this.researchPipelineCounts = {};
   }
 
   status() {
@@ -118,6 +174,7 @@ export class Service {
       store: this.store.counts(),
       publicSources: this.cfg.publicSources?.enabled ? publicSourceStatus() : [],
       researchCoverage: this.researchCoverage || {},
+      researchPipeline: this.researchPipelineCounts || {},
       marketSessions: marketSessionCoverage(new Date()),
       llmMode: this.llm.available() ? 'small-model enhancement available (deterministic primary)' : 'deterministic-only (model disabled or unavailable)',
       deliveryMode: this.outbox.deliveryActive() ? 'LIVE DELIVERY ENABLED' : 'dry-run (spool only, no network)',
@@ -237,41 +294,67 @@ export class Service {
       // research fetches require the source cache — but the DEADLINE DRAIN below
       // must never depend on it (absence of cache must not delay notification)
       if (cache) {
-      // prioritize lane events: research them first so verification can land
-      // before the first notification (bounded: 2 fetches per pass total)
-      let fetches = 0;
+      const nowIso = new Date().toISOString();
+      ensureResearchTasks(this, nowIso);
       for (const item of lane) {
-        if (fetches >= 2) break;
         const ev = this.pipeline.store.getEvent(item.eventId);
-        if (ev?.status === 'active' && ev.scoreMeta?.research) { recordResearchCoverage(this, ev.canonicalHeadline, {status:'duplicate',failureReason:'duplicate'}, ev.id); continue; }
-        if (!ev || ev.status !== 'active') continue;
-        try {
-          const research = await researchEventVerification(ev.canonicalHeadline, cache, fetch, ev);
-          research.checkedHeadline = ev.canonicalHeadline;
-          recordResearchCoverage(this, ev.canonicalHeadline, research, ev.id);
-          fetches++;
-          const current = this.pipeline.store.getEvent(item.eventId);
-          if (!current || current.status !== 'active' || current.canonicalHeadline !== ev.canonicalHeadline) continue;
-          this.pipeline.store.updateEvent(item.eventId, { scoreMeta: { ...(current.scoreMeta || {}), research } });
-        } catch { /* individual verification failure must never crash the pass */ }
+        if (ev?.status === 'active' && (researchSuccessful(ev.scoreMeta?.research) || researchTerminalContradiction(ev.scoreMeta?.research))) {
+          recordResearchCoverage(this, ev.canonicalHeadline, {status:'duplicate',failureReason:'duplicate'}, ev.id);
+          recordResearchPipeline(this, 'duplicate');
+        }
       }
-      // non-lane backlog: recent unverified high/critical events plus typed
-      // medium market/policy reports for later digest/briefing revalidation
-      const since = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
-      const candidates = this.pipeline.store.activeEvents(since)
-        .filter((ev) => ((ev.tier === 'high' || ev.tier === 'critical') || (ev.tier === 'medium' && researchLaneOf(ev.canonicalHeadline) !== 'other')) && !ev.scoreMeta?.research && ev.scoreMeta?.cleanHeadline === true)
-        .slice(0, Math.max(0, 2 - fetches));
-      for (const ev of candidates) {
+      const expired = this.pipeline.store.expireResearchTasks(nowIso);
+      for (let i = 0; i < expired; i++) recordResearchPipeline(this, 'expired');
+      const due = this.pipeline.store.dueResearchTasks(nowIso, 100);
+      const { selected, deferred } = selectResearchWork(this, due, lane, 2);
+      for (let i = 0; i < deferred.length; i++) recordResearchPipeline(this, 'deferred');
+      const laneIds = new Set((lane || []).map((item) => item.eventId));
+      for (const task of selected) {
+        const ev = this.pipeline.store.getEvent(task.event_id);
+        if (!ev || ev.status !== 'active' || ev.scoreMeta?.cleanHeadline !== true) {
+          this.pipeline.store.finishResearchTask(task.event_id, 'rejected', nowIso, 'ineligible');
+          recordResearchPipeline(this, 'rejected');
+          continue;
+        }
+        const prior = ev.scoreMeta?.research;
+        if (researchSuccessful(prior) || researchTerminalContradiction(prior)) {
+          this.pipeline.store.finishResearchTask(ev.id, researchSuccessful(prior) ? 'verified' : 'contradictory', nowIso);
+          recordResearchCoverage(this, ev.canonicalHeadline, {status:'duplicate',failureReason:'duplicate'}, ev.id);
+          recordResearchPipeline(this, 'duplicate');
+          continue;
+        }
         try {
+          recordResearchPipeline(this, 'attempted');
           const research = await researchEventVerification(ev.canonicalHeadline, cache, fetch, ev);
           research.checkedHeadline = ev.canonicalHeadline;
           recordResearchCoverage(this, ev.canonicalHeadline, research, ev.id);
-          const current = this.pipeline.store.getEvent(ev.id);
-          if (!current || current.status !== "active" || current.canonicalHeadline !== ev.canonicalHeadline) continue;
-          const scoreMeta = {...(current.scoreMeta || {}), research};
-          this.pipeline.store.updateEvent(ev.id, {scoreMeta});
-          if (research.status === 'related-authority-report' || research.status === 'corroborated-by-broadcaster') {
+          const result = this.pipeline.store.recordResearchResult(ev.id, research, nowIso);
+          if (researchSuccessful(research)) {
             this.log(`research: ${ev.canonicalHeadline?.slice(0, 60)} -> ${research.status} (${research.source})`);
+          } else if (result?.terminal) {
+            recordResearchPipeline(this, result.terminal_reason === 'expired' ? 'expired' : 'rejected');
+          } else {
+            recordResearchPipeline(this, 'retry');
+          }
+          const current = this.pipeline.store.getEvent(ev.id);
+          if (!current || current.status !== 'active' || current.canonicalHeadline !== ev.canonicalHeadline) continue;
+          const scoreMeta = { ...(current.scoreMeta || {}), research };
+          this.pipeline.store.updateEvent(ev.id, { scoreMeta });
+          // Delayed corroboration may arrive after the first-alert hold has
+          // expired. For fresh typed market/weather/policy events, queue that
+          // first alert once verification makes the truth gate actionable. The
+          // durable identity/outbox ledger remains the single-delivery guard.
+          const laneType = researchLaneOf(ev.canonicalHeadline);
+          const fresh = this.pipeline.store.getEvent(ev.id);
+          if (researchSuccessful(research) && !laneIds.has(ev.id) && ['market-move','weather','issuer-policy'].includes(laneType)
+            && (fresh.tier === 'high' || fresh.tier === 'critical') && fresh.scoreMeta?.cleanHeadline === true
+            && !fresh.scoreMeta?.notifiedFirst && !this.pipeline.store.hasOutboxFor(ev.id, 'alert') && compactMarketMap(fresh).established) {
+            const content = this.outbox.composeAlert(fresh);
+            const queued = content == null ? null : this.outbox.enqueue('alert', fresh.tier, fresh.id, content);
+            if (queued?.id != null) {
+              this.pipeline.store.updateEvent(ev.id, { scoreMeta: { ...(fresh.scoreMeta || {}), pendingResearch: false, notifiedFirst: true } });
+              recordResearchPipeline(this, 'outbox');
+            }
           }
         } catch { /* individual verification failure must never crash the pass */ }
       }
@@ -379,18 +462,39 @@ export class Service {
 
   flushDigest() {
     try {
-      // digest covers medium-tier events updated since the PREVIOUS digest —
-      // a kv checkpoint prevents re-digesting the same events every interval
-      const lastCheckpoint = this.store.kvGet('digestCheckpoint') || new Date(0).toISOString();
-      const events = this.store.recentEvents(lastCheckpoint, 50).filter((e) => e.tier === 'medium');
-      this.store.kvSet('digestCheckpoint', utcNow());
-      if (!events.length) return;
+      // Digest eligibility is scanned through a durable monotonically increasing
+      // event revision, not a wall-clock timestamp plus a small LIMIT. This keeps
+      // same-millisecond rows, updates to older rows, >50 mixed-tier windows and
+      // restarts from silently hiding eligible medium events.
+      const rawCursor = this.store.kvGet('digestCursorRevision');
+      let cursor = rawCursor == null ? NaN : Number(rawCursor);
+      if (!Number.isFinite(cursor) || cursor < 0) {
+        const oldCheckpoint = this.store.kvGet('digestCheckpoint');
+        if (oldCheckpoint) {
+          cursor = this.store.digestRevisionAtOrBefore(oldCheckpoint);
+        } else {
+          // Upgrade/fresh-install flood guard: evaluate at most the last 24h.
+          // Older history remains owner history but is not retrospectively notified.
+          const first = this.store.firstDigestRevisionSince(new Date(Date.now() - 24 * 3600000).toISOString());
+          cursor = first == null ? this.store.maxDigestRevision() : first - 1;
+        }
+      }
+      const rows = this.store.digestEventsAfterRevision(cursor, 500);
+      if (!rows.length) return;
+      const scannedCursor = rows[rows.length - 1].digestRevision;
+      const events = rows.filter((e) => e.tier === 'medium');
       const detail = this.outbox.composeDigestDetailed(events);
-      // An all-duplicate window must not become an empty/spam digest merely
-      // because stale medium rows still fall inside the checkpoint window.
-      if (!detail.identities.length) return;
-      const queued = this.outbox.enqueue('digest', 'medium', null, detail.content, new Date(), detail.identities);
-      this.log(`digest queued id=${queued.id} (${detail.identities.length} event identities from ${events.length} medium items)`);
+      // Unsupported or all-duplicate windows are evaluated once and then skipped;
+      // no empty/spam digest is queued. If delivery composition/enqueue fails, the
+      // cursor is not advanced because cursor state is committed atomically with outbox.
+      if (!detail.identities.length) {
+        this.store.kvSet('digestCursorRevision', String(scannedCursor));
+        return;
+      }
+      const queued = this.outbox.enqueue('digest', 'medium', null, detail.content, new Date(), detail.identities,
+        [{ key: 'digestCursorRevision', value: String(scannedCursor) }]);
+      if (queued?.id == null) throw new Error('digest enqueue returned no durable outbox id');
+      this.log(`digest queued id=${queued.id} (${detail.identities.length} event identities from ${events.length} medium items, cursor ${scannedCursor})`);
     } catch (err) {
       this.log(`digest error: ${err.message}`);
     }
