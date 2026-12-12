@@ -89,25 +89,47 @@ function heightOf(l) { return l.bbox.y1 - l.bbox.y0; }
 function widthOf(l) { return l.bbox.x1 - l.bbox.x0; }
 function overlap(a0, a1, b0, b1) { return Math.max(0, Math.min(a1, b1) - Math.max(a0, b0)); }
 
-function panelKind(text) {
+function financialNarrative(text) {
+  return /\b(falls?|fell|drops?|dropped|plunges?|plunged|slides?|slid|rises?|rose|gains?|gained|jumps?|jumped|rallies|rallied|weakens?|weakened|strengthens?|cuts?|cut|hikes?|hiked|holds?|held|steady|halts?|halted|shutdown|strikes?|injures?|killed|recorded)\b/i.test(text)
+    && alphaWords(text) >= 4;
+}
+
+function explicitPanelEvidence(text) {
   const t = String(text || '');
   const clock = /\b\d{1,2}:\d{2}\b/.test(t);
-  const currency = /(?:[£$€¥]\s*\d|\b[A-Z]{3}\/[A-Z]{3}\b|[£€$¥]\s*=\s*[£€$¥])/i.test(t);
-  const stock = /(?:\bFTSE\b|\bDAX\b|\bCAC\b|\bNASDAQ\b|\bNYSE\b|\bNIKKEI\b|\bS&P\b|\bDOW\b)[^%]{0,40}\d|[+-]\d+(?:\.\d+)?\s*%/i.test(t);
-  const cityClock = clock && /\b(london|nairobi|new york|tokyo|hong kong|singapore|sydney|paris|frankfurt)\b/i.test(t);
-  if (currency || stock) return 'market-data-panel';
-  if (cityClock) return 'world-clock-panel';
-  if (clock && digitRatio(t) > 0.06) return 'clock-panel';
+  return {
+    conversion: /[£€$¥]\s*\d[\d.,]*\s*=\s*[£€$¥]/.test(t),
+    clock,
+    cityClock: clock && /\b(london|nairobi|new york|tokyo|hong kong|singapore|sydney|paris|frankfurt)\b/i.test(t),
+  };
+}
+
+function panelKind(text) {
+  const t = String(text || '');
+  const explicit = explicitPanelEvidence(t);
+  const narrative = financialNarrative(t);
+  if (explicit.conversion) return 'market-data-panel';
+  if (explicit.cityClock) return 'world-clock-panel';
+  if (explicit.clock && digitRatio(t) > 0.06 && !narrative) return 'clock-panel';
+  // Coherent affirmative financial sentences are headlines, not panels. A
+  // currency amount/pair/index number alone does not convert them into data
+  // furniture; downstream typed research still decides whether any move is real.
+  if (narrative) return null;
+  const pairQuote = /\b[A-Z]{3}\/[A-Z]{3}\b[^\n]{0,30}\d/.test(t);
+  const stockQuote = /(?:\bFTSE\b|\bDAX\b|\bCAC\b|\bNASDAQ\b|\bNYSE\b|\bNIKKEI\b|\bS&P\b|\bDOW\b)[^%]{0,40}\d|[+-]\d+(?:\.\d+)?\s*%/i.test(t);
+  const tokens = t.split(/\s+/).filter(Boolean);
+  const numericTokens = tokens.filter((x) => /\d/.test(x) || /^[£€$¥%+-]/.test(x)).length;
+  const numericDominant = digitRatio(t) > 0.12 && tokens.length > 0 && numericTokens / tokens.length >= 0.5;
+  if (pairQuote || stockQuote || numericDominant) return 'market-data-panel';
   return null;
 }
 
 function hasEmbeddedPanel(text) {
-  const kind = panelKind(text);
-  if (!kind) return false;
-  // A line containing both a clock/market panel and a substantive sentence has
-  // no reliable textual boundary at line granularity. Word boxes are not yet
-  // available, so the whole line is unsafe.
-  return alphaWords(text) >= 6;
+  const explicit = explicitPanelEvidence(text);
+  // Conversion/clock evidence inside an otherwise coherent narrative is an
+  // independent panel fused at line granularity. Without word boxes there is
+  // no honest boundary, so the entire line is unsafe.
+  return financialNarrative(text) && (explicit.conversion || explicit.clock);
 }
 
 function nonLatinScriptReason(text) {
@@ -124,9 +146,32 @@ function horizontalRelation(a, b) {
   const right = left === a ? b : a;
   const gap = right.bbox.x0 - left.bbox.x1;
   const h = (ah + bh) / 2;
+  // Overlapping horizontal boxes cannot be ordinary reading-order fragments.
+  // They may be duplicate OCR or conflicting overlapping stories; line-level
+  // geometry cannot decide, so they are uncertain unless deduplicated earlier.
+  if (gap < 0) return 'uncertain';
   if (gap <= Math.max(10, h * 0.45)) return 'same';
   if (gap <= Math.max(35, h * 1.2)) return 'uncertain';
   return 'separate';
+}
+
+function completeProposition(text) {
+  return /\b(is|are|was|were|has|have|holds?|halts?|strikes?|injures?|kills?|killed|falls?|fell|rises?|rose|cuts?|cut|raises?|raised|hikes?|hiked|says?|said|arrests?|arrested|closes?|closed|opens?|opened|recorded)\b/i.test(text);
+}
+function titleLike(text) {
+  const letters = String(text).match(/[A-Za-z]/g) || [];
+  if (!letters.length) return false;
+  const upper = String(text).match(/[A-Z]/g) || [];
+  return upper.length / letters.length > 0.65 && !completeProposition(text);
+}
+function continuationLike(text) {
+  return /^(?:[a-z]|and\b|but\b|as\b|after\b|while\b|with\b)/.test(String(text).trim());
+}
+function canVerticalMerge(upper, lower) {
+  // Geometry can identify adjacency but not story identity. Only a title-like
+  // upper line or an explicitly lowercase/connective continuation may merge;
+  // two independently complete propositions remain separate candidates.
+  return titleLike(upper.text) || continuationLike(lower.text);
 }
 
 function verticalRelation(a, b) {
@@ -140,6 +185,21 @@ function verticalRelation(a, b) {
   const xov = overlap(a.bbox.x0, a.bbox.x1, b.bbox.x0, b.bbox.x1);
   const xAligned = Math.abs(a.bbox.x0 - b.bbox.x0) <= h * 1.5;
   return xov / Math.min(widthOf(a), widthOf(b)) >= 0.25 || xAligned;
+}
+
+function unsafeHorizontalStoryBridge(lines) {
+  const ordered = [...lines].sort((a, b) => ((a.bbox.y0 + a.bbox.y1) / 2) - ((b.bbox.y0 + b.bbox.y1) / 2) || a.bbox.x0 - b.bbox.x0);
+  for (let i = 0; i < ordered.length; i++) {
+    for (let j = i + 1; j < ordered.length; j++) {
+      if (horizontalRelation(ordered[i], ordered[j]) !== 'same') continue;
+      const right = ordered[j];
+      const leftText = ordered.slice(0, j)
+        .filter((l) => overlap(l.bbox.y0, l.bbox.y1, right.bbox.y0, right.bbox.y1) / Math.min(heightOf(l), heightOf(right)) >= 0.55)
+        .map((l) => l.text).join(' ');
+      if (completeProposition(leftText) && /^[A-Z]/.test(right.text.trim()) && !continuationLike(right.text)) return true;
+    }
+  }
+  return false;
 }
 
 function unionBBox(lines) {
@@ -186,7 +246,6 @@ export function extractHeadlineCandidates({ lines, channel, cropHeight, cropWidt
     else if (nonLatinScriptReason(text)) why = nonLatinScriptReason(text);
     else if (hasEmbeddedPanel(text)) why = 'fused-panel-text';
     else if (panelKind(text)) why = panelKind(text);
-    else if (boundaryTruncationReason(text)) why = boundaryTruncationReason(text);
     else if (hasTruncationArtifact(text)) why = 'truncated-numeral';
     else if (q < 0.35) why = q === 0 || noiseRatio(text) > 0.05 ? 'noise' : digitRatio(text) > 0.15 ? 'numeral-noise' : 'low-quality';
     if (why) {
@@ -227,8 +286,21 @@ export function extractHeadlineCandidates({ lines, channel, cropHeight, cropWidt
       const a = headlineScale[i], b = headlineScale[j];
       const hr = horizontalRelation(a, b);
       if (hr === 'same') unite(i, j);
-      else if (hr === 'uncertain') { uncertain.add(i); uncertain.add(j); }
-      else if (verticalRelation(a, b)) unite(i, j);
+      else if (hr === 'uncertain') {
+        const left = a.bbox.x0 <= b.bbox.x0 ? a : b;
+        const right = left === a ? b : a;
+        const positiveGap = right.bbox.x0 >= left.bbox.x1;
+        // A lowercase/connective fragment can be a genuine continuation even
+        // when its small positive gap is geometrically ambiguous. Uppercase or
+        // overlapping boxes remain fail-closed uncertainty.
+        if (positiveGap && continuationLike(right.text)) unite(i, j);
+        else { uncertain.add(i); uncertain.add(j); }
+      }
+      else if (verticalRelation(a, b)) {
+        const upper = a.bbox.y0 <= b.bbox.y0 ? a : b;
+        const lower = upper === a ? b : a;
+        if (canVerticalMerge(upper, lower)) unite(i, j);
+      }
     }
   }
 
@@ -248,6 +320,10 @@ export function extractHeadlineCandidates({ lines, channel, cropHeight, cropWidt
     const rec = { text: text.slice(0, 120), quality: +quality.toFixed(2), bbox };
     if (uncertainIndexes.length) {
       rejected.push({ ...rec, why: 'uncertain-horizontal-separation', zone: 'banner' });
+      continue;
+    }
+    if (unsafeHorizontalStoryBridge(group)) {
+      rejected.push({ ...rec, why: 'transitive-story-bridge', zone: 'banner' });
       continue;
     }
     if (alphaWords(text) < 4) {

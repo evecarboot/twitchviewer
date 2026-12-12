@@ -68,8 +68,10 @@ export class Pipeline {
       const cropW = Math.round(3840 / (this.cfg.capture.tiles.columns || 4)) - 4;
       const ex = extractHeadlineCandidates({ lines: ocrLines, channel, cropHeight: cropH, cropWidth: cropW });
       const candidates = ex.candidates || [];
-      const repeatBasis = candidates.length ? candidates.map((c) => c.text).join(' | ') : debranded;
-      const frameCleaned = normalizeText(repeatBasis) || normalizeText(debranded) || 'empty';
+      // Repeat identity belongs to the raw frame, not merely the extracted
+      // candidates: a materially changed ticker/audit fragment is preserved as
+      // a distinct raw observation, while byte-equivalent OCR remains bounded.
+      const frameCleaned = normalizeText(debranded) || 'empty';
       const frameHash = sha256(frameCleaned);
       const repeatSince = new Date(Date.now() - REPEAT_WINDOW_MS).toISOString();
       if (this.store.hasObservationWithHash(channel, frameHash, repeatSince)) {
