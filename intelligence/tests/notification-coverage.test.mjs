@@ -10,11 +10,18 @@ const {researchEventVerification}=await import('../src/research.mjs');
 const {Outbox}=await import('../src/outbox.mjs');
 const {Store}=await import('../src/store.mjs');
 const {DEFAULT_CONFIG}=await import('../src/config.mjs');
+const {buildEventIdentity,materialEvidenceVersion}=await import('../src/event-identity.mjs');
 
 function mm(headline,taxonomy,research=null){return compactMarketMap({canonicalHeadline:headline,taxonomy,createdAt:'2026-12-11T15:00:00Z',sources:['test'],confirmationCount:1,scoreMeta:{cleanHeadline:true,research}})}
 function event(store,headline,taxonomy,research=null,tier='high'){
  const now='2026-12-11T15:00:00Z';
- const id=store.insertEvent({createdAt:now,updatedAt:now,canonicalHeadline:headline,taxonomy,entities:[],regions:[],sources:['test'],confirmationCount:1,urgency:.8,confidence:.7,relevance:.9,tier,scoreMeta:{cleanHeadline:true,research},status:'active',novelty:1,correctionOf:null,llmStatus:'disabled',materialChanges:'[]',lastSeenAt:now});
+ const row={createdAt:now,updatedAt:now,canonicalHeadline:headline,taxonomy,entities:[],regions:[],sources:['test'],confirmationCount:1,urgency:.8,confidence:.7,relevance:.9,tier,scoreMeta:{cleanHeadline:true},status:'active',novelty:1,correctionOf:null,llmStatus:'disabled',materialChanges:'[]',lastSeenAt:now};
+ if(research?.claimSupport?.marketMove){
+  const version=materialEvidenceVersion(buildEventIdentity(row));
+  research={...research,checkedHeadline:research.checkedHeadline??headline,evidenceVersion:research.evidenceVersion??version,checkedAt:research.checkedAt??now,source:research.source??'test',url:research.url??'test'};
+ }
+ row.scoreMeta.research=research;
+ const id=store.insertEvent(row);
  return store.getEvent(id);
 }
 function stack(label){const cfg=structuredClone(DEFAULT_CONFIG);cfg.discord.dryRunSpoolDir=path.join(process.env.INTEL_DATA_ROOT,'spool-'+label);const store=new Store(path.join(process.env.INTEL_DATA_ROOT,label+'.sqlite'));return{cfg,store,outbox:new Outbox(cfg,store,{hasWebhook:()=>false})}}

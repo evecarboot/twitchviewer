@@ -13,6 +13,7 @@ import { utcNow, londonNow } from './clock.mjs';
 import { redactSecret } from './util.mjs';
 import { buildEventIdentity, identitiesCompatible, identityStrength, materialEvidenceVersion } from './event-identity.mjs';
 import { sessionsForText, compactSessionNote } from './market-sessions.mjs';
+import { researchEvidenceCompatible } from './research-compat.mjs';
 
 const TIER_RANK = { low: 0, medium: 1, high: 2, critical: 3 };
 
@@ -89,7 +90,7 @@ export class Outbox {
     const sessionKeysText = [headline, ...exposure.map((x) => x.instrument)].join(' ');
     const sessionNote = exposure.some((x) => String(x.direction).startsWith('reported')) ? '' : compactSessionNote(sessionsForText(sessionKeysText, sessionAsOf), { max: 52 });
     const sev = withSeverity ? (ev.tier === 'critical' ? '🔴 ' : ev.tier === 'high' ? '🟠 ' : '') : '';
-    const research = ev.scoreMeta?.research;
+    const research = researchEvidenceCompatible(ev, ev.scoreMeta?.research) ? ev.scoreMeta.research : null;
     const marker = research?.status === 'related-authority-report'
       ? `related to ${research.sourceName || research.source}; unverified`
       : research?.status === 'corroborated-by-broadcaster'
@@ -119,7 +120,7 @@ export class Outbox {
       const mLine = `**Meaning:** ${meaning}`;
       const aLine = `**Assets:** ${names.length ? names.join(', ') : 'none established'}`;
       const sessionSuffix = sessionNote ? `; ${sessionNote}` : '';
-      const moveSession = ev.scoreMeta?.research?.claimSupport?.marketMove?.sessionContext;
+      const moveSession = research?.claimSupport?.marketMove?.sessionContext;
       const allReported = dirs.length && dirs.every((x) => x.includes(' reported'));
       const moveSessionTail = allReported ? { 'after-hours': ' — reported after-hours, not advice', 'pre-market': ' — reported pre-market, not advice', 'opening-auction': ' — reported in opening auction, not advice', 'closing-auction': ' — reported in closing auction, not advice', 'regular-intraday-indicative': ' — reported intraday, not advice' }[moveSession] || null : null;
       const dLine = `**Direction:** ${dirs.length ? dirs.join(' · ') + (moveSessionTail || ' — conditional, not advice') + sessionSuffix : '? unknown — insufficient evidence, not advice' + sessionSuffix}`;
@@ -250,7 +251,7 @@ export class Outbox {
   // Queue an item. Tier policy per milestone: high/critical -> immediate;
   // medium -> digested periodically (NOT individually delivered); low ->
   // local store only (never leaves the machine even when enabled).
-  enqueue(kind, tier, eventId, content, now = new Date(), identityRecords = [], kvEntries = []) {
+  enqueue(kind, tier, eventId, content, now = new Date(), identityRecords = [], kvEntries = [], digestUpdates = null) {
     if (tier === 'low' && (kind === 'alert' || kind === 'correction')) {
       this.stats.suppressedTier++;
       return { id: null, disposition: 'local-only' };
@@ -288,7 +289,7 @@ export class Outbox {
       payload: { content, disposition: 'immediate' }, status: 'pending',
     };
     const id = typeof this.store.insertOutboxWithIdentity === 'function'
-      ? this.store.insertOutboxWithIdentityAndKv(item, records, kvEntries)
+      ? this.store.insertOutboxWithIdentityAndKv(item, records, kvEntries, digestUpdates)
       : this.store.insertOutbox(item);
     return { id, disposition: 'immediate' };
   }

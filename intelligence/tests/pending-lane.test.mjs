@@ -91,7 +91,8 @@ test('research completion before deadline enriches the FIRST notification', asyn
   // seed a matching authority feed item + pre-set research result directly (bounded test:
   // network path itself is mock-tested in research.test.mjs — here we test the lane wiring)
   const ev = store.getEvent(id);
-  store.updateEvent(id, { scoreMeta: { ...ev.scoreMeta, research: { status: 'related-authority-report', source: 'fed', sourceName: 'Federal Reserve', url: 'https://www.federalreserve.gov/x.htm', checkedAt: new Date().toISOString() } } });
+  const checkedAt = new Date().toISOString();
+  store.updateEvent(id, { scoreMeta: { ...ev.scoreMeta, research: { status: 'related-authority-report', source: 'fed', sourceName: 'Federal Reserve', url: 'https://www.federalreserve.gov/x.htm', checkedHeadline: ev.canonicalHeadline, evidenceVersion: ev.evidenceVersion, checkedAt, publishedAt: checkedAt, occurrenceDate: checkedAt.slice(0, 10), claimSupport: { actorAction: true, occurrenceDate: checkedAt.slice(0, 10) } } } });
   fs.writeFileSync(path.join(tmp, 'official-sources.json'), JSON.stringify({ version: 1, sources: [] }));
   await Service.prototype.runResearchPass.call(svc);
   assert.equal(spool.length, 1, 'notified after research landed');

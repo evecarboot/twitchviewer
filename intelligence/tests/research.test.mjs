@@ -131,7 +131,7 @@ test('researchEventVerification: GDACS/disaster yields related-authority-report'
   const articleText = 'Tropical cyclone Bertrand lashes Madagascar coastline with destructive winds and severe flooding. '.repeat(6);
   const bytes = Buffer.from('<html><body><p>' + articleText + '</p></body></html>');
   const mockRes = {ok: true, status: 200, body: {getReader() { let sent = false; return {async read() { if (sent) return {done: true}; sent = true; return {done: false, value: new Uint8Array(bytes)}; }, async cancel() {}}; }}};
-  const r = await researchEventVerification('Cyclone Bertrand lashes Madagascar coast destructive winds', cache, async () => mockRes);
+  const r = await researchEventVerification('Cyclone Bertrand lashes Madagascar coast destructive winds', cache, async () => mockRes, { createdAt: new Date().toISOString() });
   assert.equal(r.status, 'related-authority-report');
   assert.ok(r.url, 'provenance url present');
 });
@@ -174,7 +174,7 @@ test('composed alert uses research verification marker inline', async () => {
   const ev2 = {
     canonicalHeadline: 'Federal Reserve warns inflation remains too high', taxonomy: ['central-banks'], regions: ['us'],
     sources: ['sky-news'], confirmationCount: 1, tier: 'high', lastSeenAt: new Date().toISOString(),
-    scoreMeta: {cleanHeadline: true, research: {status: 'related-authority-report', source: 'fed', sourceName: 'Federal Reserve', url: 'https://www.federalreserve.gov/x.htm'}},
+    scoreMeta: {cleanHeadline: true, research: {status: 'related-authority-report', source: 'fed', sourceName: 'Federal Reserve', url: 'https://www.federalreserve.gov/x.htm', checkedHeadline: 'Federal Reserve warns inflation remains too high', checkedAt: new Date().toISOString()}},
   };
   const out = outbox.composeAlert(ev2);
   assert.match(out, /related to Federal Reserve/);

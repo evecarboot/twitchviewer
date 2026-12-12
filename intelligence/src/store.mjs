@@ -93,11 +93,36 @@ export class Store {
     if (!cols.includes('event_identity_key')) this.db.exec('ALTER TABLE events ADD COLUMN event_identity_key TEXT');
     if (!cols.includes('event_identity')) this.db.exec('ALTER TABLE events ADD COLUMN event_identity TEXT');
     if (!cols.includes('evidence_version')) this.db.exec('ALTER TABLE events ADD COLUMN evidence_version TEXT');
-    if (!cols.includes('digest_revision')) {
-      this.db.exec('ALTER TABLE events ADD COLUMN digest_revision INTEGER NOT NULL DEFAULT 0');
-      const rows = this.db.prepare('SELECT id FROM events ORDER BY updated_at ASC, id ASC').all();
-      const up = this.db.prepare('UPDATE events SET digest_revision = ? WHERE id = ?');
-      rows.forEach((row, i) => up.run(i + 1, row.id));
+    const digestStats = cols.includes('digest_revision')
+      ? this.db.prepare('SELECT COUNT(*) AS n, COUNT(DISTINCT digest_revision) AS distinctN, SUM(CASE WHEN digest_revision = 0 THEN 1 ELSE 0 END) AS zeroN FROM events').get()
+      : null;
+    const digestMigrationNeeded = !cols.includes('digest_revision') || (digestStats && ((digestStats.zeroN || 0) > 0 || digestStats.distinctN !== digestStats.n));
+    if (digestMigrationNeeded) {
+      // SQLite DDL is transactional: column creation, deterministic backfill,
+      // unique index and sequence seed commit or roll back together. A partial
+      // zero/duplicate state from an interrupted pre-release migration is repaired.
+      this.db.exec('BEGIN IMMEDIATE');
+      try {
+        if (!cols.includes('digest_revision')) this.db.exec('ALTER TABLE events ADD COLUMN digest_revision INTEGER NOT NULL DEFAULT 0');
+        const rows = this.db.prepare('SELECT id FROM events ORDER BY updated_at ASC, id ASC').all();
+        const up = this.db.prepare('UPDATE events SET digest_revision = ? WHERE id = ?');
+        rows.forEach((row, i) => up.run(i + 1, row.id));
+        this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_events_digest_revision ON events(digest_revision)');
+        const maxRevision = this.db.prepare('SELECT COALESCE(MAX(digest_revision), 0) AS n FROM events').get().n || 0;
+        this.db.prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+          .run('digestRevisionCounter', String(maxRevision));
+        this.db.exec('COMMIT');
+      } catch (err) {
+        try { this.db.exec('ROLLBACK'); } catch {}
+        throw err;
+      }
+    }
+    // Upgrades from the first non-transactional revision migration can already
+    // have a healthy unique backfill but no persisted counter. Reconcile that
+    // counter idempotently; a crash here is harmless because the next open retries.
+    const currentMaxRevision = this.db.prepare('SELECT COALESCE(MAX(digest_revision), 0) AS n FROM events').get()?.n || 0;
+    if ((Number(this.kvGet('digestRevisionCounter')) || 0) < currentMaxRevision) {
+      this.kvSet('digestRevisionCounter', String(currentMaxRevision));
     }
     this.db.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS idx_events_digest_revision ON events(digest_revision);
@@ -119,6 +144,20 @@ export class Store {
         updated_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_research_tasks_due ON research_tasks(terminal, next_attempt_at, priority);
+      CREATE TABLE IF NOT EXISTS digest_items (
+        event_id INTEGER PRIMARY KEY,
+        identity_key TEXT NOT NULL,
+        identity_json TEXT NOT NULL,
+        evidence_version TEXT NOT NULL,
+        digest_revision INTEGER NOT NULL,
+        first_seen_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        status TEXT NOT NULL,
+        reason TEXT,
+        outbox_id INTEGER,
+        queued_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_digest_items_status_revision ON digest_items(status, digest_revision);
       CREATE TABLE IF NOT EXISTS identity_deliveries (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         identity_key TEXT NOT NULL,
@@ -216,7 +255,13 @@ export class Store {
   }
 
   nextDigestRevision() {
-    return (this.db.prepare('SELECT COALESCE(MAX(digest_revision), 0) + 1 AS n FROM events').get()?.n || 1);
+    const maxRevision = this.db.prepare('SELECT COALESCE(MAX(digest_revision), 0) AS n FROM events').get()?.n || 0;
+    const persisted = Number(this.kvGet('digestRevisionCounter')) || 0;
+    const next = Math.max(maxRevision, persisted) + 1;
+    // Independent of event retention: pruning the current max revision must
+    // never make a future revision regress behind the durable digest cursor.
+    this.kvSet('digestRevisionCounter', String(next));
+    return next;
   }
 
   updateEvent(id, fields) {
@@ -303,14 +348,15 @@ export class Store {
     ).all(sinceIso, limit).map(decodeEvent);
   }
 
-  upsertResearchTask({ eventId, lane, tier, headline, evidenceVersion = null, nowIso = new Date().toISOString(), windowMs = 12 * 3600000 }) {
+  upsertResearchTask({ eventId, lane, tier, headline, evidenceVersion = null, nowIso = new Date().toISOString(), freshnessAt = null, windowMs = 12 * 3600000 }) {
     const existing = this.researchTask(eventId);
     const priority = { critical: 3, high: 2, medium: 1 }[tier] || 0;
     if (existing && existing.checked_headline === headline && existing.evidence_version === (evidenceVersion || null)) {
       this.db.prepare('UPDATE research_tasks SET lane = ?, tier = ?, priority = ?, updated_at = ? WHERE event_id = ?').run(lane, tier, priority, nowIso, eventId);
       return { action: 'existing', task: this.researchTask(eventId) };
     }
-    const expiresAt = new Date(Date.parse(nowIso) + windowMs).toISOString();
+    const freshnessMs = Date.parse(freshnessAt || nowIso);
+    const expiresAt = new Date((Number.isFinite(freshnessMs) ? freshnessMs : Date.parse(nowIso)) + windowMs).toISOString();
     this.db.prepare(`INSERT INTO research_tasks
       (event_id, lane, tier, priority, attempts, next_attempt_at, expires_at, terminal, terminal_reason, last_reason, checked_headline, evidence_version, created_at, updated_at)
       VALUES (?, ?, ?, ?, 0, ?, ?, 0, NULL, NULL, ?, ?, ?, ?)
@@ -336,6 +382,22 @@ export class Store {
     return this.db.prepare(`SELECT * FROM research_tasks
       WHERE terminal = 0 AND next_attempt_at <= ? AND expires_at > ?
       ORDER BY priority DESC, next_attempt_at ASC, event_id ASC LIMIT ?`).all(nowIso, nowIso, limit);
+  }
+
+  dueResearchTasksByTiers(nowIso, tiers = [], limit = 100) {
+    if (!tiers.length) return [];
+    const marks = tiers.map(() => '?').join(',');
+    return this.db.prepare(`SELECT * FROM research_tasks
+      WHERE terminal = 0 AND next_attempt_at <= ? AND expires_at > ? AND tier IN (${marks})
+      ORDER BY next_attempt_at ASC, event_id ASC LIMIT ?`).all(nowIso, nowIso, ...tiers, limit);
+  }
+
+  dueResearchTasksForEvents(nowIso, eventIds = []) {
+    if (!eventIds.length) return [];
+    const marks = eventIds.map(() => '?').join(',');
+    return this.db.prepare(`SELECT * FROM research_tasks
+      WHERE terminal = 0 AND next_attempt_at <= ? AND expires_at > ? AND event_id IN (${marks})
+      ORDER BY next_attempt_at ASC, event_id ASC`).all(nowIso, nowIso, ...eventIds);
   }
 
   expireResearchTasks(nowIso) {
@@ -375,9 +437,51 @@ export class Store {
     return this.researchTask(eventId);
   }
 
+  upsertDigestItem({ event, status, reason = null, nowIso = new Date().toISOString() }) {
+    const identity = event.eventIdentity || buildEventIdentity(event);
+    if (!identity?.key) return null;
+    const version = event.evidenceVersion || materialEvidenceVersion(identity);
+    const existing = this.db.prepare('SELECT * FROM digest_items WHERE event_id = ?').get(event.id);
+    if (existing && (existing.status === 'queued' || existing.status === 'duplicate')) {
+      // Terminal delivery accounting is not reopened by repeated OCR/score updates.
+      this.db.prepare('UPDATE digest_items SET digest_revision = ?, evidence_version = ?, updated_at = ? WHERE event_id = ?')
+        .run(event.digestRevision || 0, version, nowIso, event.id);
+      return { action: 'terminal', id: event.id };
+    }
+    this.db.prepare(`INSERT INTO digest_items
+      (event_id, identity_key, identity_json, evidence_version, digest_revision, first_seen_at, updated_at, status, reason)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(event_id) DO UPDATE SET
+        identity_key = excluded.identity_key, identity_json = excluded.identity_json,
+        evidence_version = excluded.evidence_version, digest_revision = excluded.digest_revision,
+        updated_at = excluded.updated_at, status = excluded.status, reason = excluded.reason`)
+      .run(event.id, identity.key, JSON.stringify(identity), version, event.digestRevision || 0,
+        nowIso, nowIso, status, reason);
+    return { action: existing ? 'updated' : 'created', id: event.id };
+  }
+
+  pendingDigestItems(limit = 20) {
+    return this.db.prepare("SELECT * FROM digest_items WHERE status = 'pending' ORDER BY digest_revision ASC, event_id ASC LIMIT ?").all(limit);
+  }
+
+  updateDigestItemsStatus(eventIds, status, reason = null, outboxId = null, atIso = new Date().toISOString()) {
+    const stmt = this.db.prepare('UPDATE digest_items SET status = ?, reason = ?, outbox_id = COALESCE(?, outbox_id), queued_at = CASE WHEN ? = \'queued\' THEN ? ELSE queued_at END, updated_at = ? WHERE event_id = ?');
+    for (const id of eventIds || []) stmt.run(status, reason, outboxId, status, atIso, atIso, id);
+  }
+
+  digestItemCounts() {
+    const rows = this.db.prepare('SELECT status, COUNT(*) AS n FROM digest_items GROUP BY status').all();
+    return Object.fromEntries(rows.map((r) => [r.status, r.n]));
+  }
+
   digestEventsAfterRevision(revision, limit = 500) {
     return this.db.prepare('SELECT * FROM events WHERE digest_revision > ? ORDER BY digest_revision ASC LIMIT ?')
       .all(Number(revision) || 0, limit).map(decodeEvent);
+  }
+
+  digestEventsThroughRevision(afterRevision, throughRevision, limit = 500) {
+    return this.db.prepare('SELECT * FROM events WHERE digest_revision > ? AND digest_revision <= ? ORDER BY digest_revision ASC LIMIT ?')
+      .all(Number(afterRevision) || 0, Number(throughRevision) || 0, limit).map(decodeEvent);
   }
 
   maxDigestRevision() {
@@ -416,7 +520,7 @@ export class Store {
     return this.insertOutboxWithIdentityAndKv(item, records, []);
   }
 
-  insertOutboxWithIdentityAndKv(item, records = [], kvEntries = []) {
+  insertOutboxWithIdentityAndKv(item, records = [], kvEntries = [], digestUpdates = null) {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const id = this.insertOutbox(item);
@@ -425,6 +529,12 @@ export class Store {
           item.createdAt, rec.evidenceVersion || null, typeof item.payload === 'string' ? item.payload : item.payload?.content, id, 'queued');
       }
       for (const entry of kvEntries || []) this.kvSet(entry.key, entry.value);
+      if (digestUpdates) {
+        const atIso = digestUpdates.nowIso || item.createdAt;
+        this.updateDigestItemsStatus(digestUpdates.queuedIds || [], 'queued', 'queued', id, atIso);
+        this.updateDigestItemsStatus(digestUpdates.duplicateIds || [], 'duplicate', 'compatible-identity-delivered', id, atIso);
+        this.updateDigestItemsStatus(digestUpdates.deferredIds || [], 'deferred', digestUpdates.deferredReason || 'not-currently-eligible', id, atIso);
+      }
       this.db.exec('COMMIT');
       return id;
     } catch (err) {

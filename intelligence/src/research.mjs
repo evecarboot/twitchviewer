@@ -223,12 +223,12 @@ export async function researchEventVerification(headline, cache, fetcher = fetch
   const marketSessionTiming = eventSessionTiming({...(event || {}), canonicalHeadline: headline}, new Date());
   const matchDetail = matchEventToFeedItemDetailed(headline, cache, event?.createdAt || event?.lastSeenAt || null);
   const match = matchDetail.match;
-  if (!match) return {status: 'unmatched', failureReason: matchDetail.reason, checkedAt: new Date().toISOString(), marketSessionTiming};
+  if (!match) return {status: 'unmatched', failureReason: matchDetail.reason, checkedAt: new Date().toISOString(), checkedHeadline: headline, evidenceVersion: event?.evidenceVersion || null, marketSessionTiming};
   const {item, source} = match;
   const art = await fetchArticle(item.url, fetcher);
-  if (!art.ok) return {status: 'fetch-failed', failureReason: art.error || 'fetch-failed', source: source.id, url: item.url, checkedAt: new Date().toISOString(), marketSessionTiming};
+  if (!art.ok) return {status: 'fetch-failed', failureReason: art.error || 'fetch-failed', source: source.id, url: item.url, checkedAt: new Date().toISOString(), checkedHeadline: headline, evidenceVersion: event?.evidenceVersion || null, marketSessionTiming};
   if (!articleConfirmsIdentity(art.text, headline)) {
-    return {status: 'identity-mismatch', failureReason: 'unrelated-article-match', source: source.id, url: item.url, checkedAt: new Date().toISOString(), marketSessionTiming};
+    return {status: 'identity-mismatch', failureReason: 'unrelated-article-match', source: source.id, url: item.url, checkedAt: new Date().toISOString(), checkedHeadline: headline, evidenceVersion: event?.evidenceVersion || null, marketSessionTiming};
   }
   const status = source.kind === 'official' || source.kind === 'disaster' ? 'related-authority-report' : 'corroborated-by-broadcaster';
   // Typed claim support: topical overlap is not enough. Record which concrete
@@ -278,7 +278,7 @@ export async function researchEventVerification(headline, cache, fetcher = fetch
   const weather = weatherClaimSupport(headline, text, item.publishedAt, item.eventObservedAt);
   if (weather) {
     claimSupport.weather = weather;
-    if (!weather.sameNamedStorm || weather.contradictory || (weather.claimedExposureType && !weather.supportedActual)) claimSupport.actorAction = false;
+    if (!weather.sameNamedStorm || weather.contradictory || weather.dateConsistency === false || (weather.claimedExposureType && !weather.supportedActual)) claimSupport.actorAction = false;
   }
   const placeTerms=[...new Set((String(headline).toLowerCase().match(/\b(riyadh|saudi|yemen|taiz|colombia|nairobi|iran|iraq|ukraine|russia|israel|gaza|syria|lebanon|texas|singapore|madagascar|houston|gulf)\b/g)||[]))];
   if(placeTerms.length) claimSupport.location=placeTerms.some((x)=>text.includes(x));
@@ -287,12 +287,12 @@ export async function researchEventVerification(headline, cache, fetcher = fetch
   claimSupport.occurrenceDate = eventDay && evidenceDay && eventDay === evidenceDay ? evidenceDay : null;
   const supported = Object.values(claimSupport).every((v) => v !== false);
   if (!claimSupport.actorAction || !supported) {
-    const typedReason = claimSupport.marketMove?.contradictory ? 'contradictory' : claimSupport.marketMove?.sessionMismatch ? 'missing-or-mismatched-session-evidence' : claimSupport.marketMove?.dateConsistency === false ? 'missing-current-date' : claimSupport.marketMove && !claimSupport.marketMove.supportedActual ? 'missing-asset' : claimSupport.issuerPolicy?.forecastOnly ? 'future-or-proposed' : claimSupport.issuerPolicy && !claimSupport.issuerPolicy.supportedActual ? 'missing-actor-action' : null;
-    return {status: 'claim-mismatch', failureReason: typedReason || claimSupport.weather?.supportReason || claimSupport.marketMove?.supportReason || claimSupport.issuerPolicy?.supportReason || 'typed-claim-not-corroborated', source: source.id, url: item.url, publishedAt: item.publishedAt, checkedAt: new Date().toISOString(), claimSupport, marketSessionTiming};
+    const typedReason = claimSupport.marketMove?.contradictory ? 'contradictory' : claimSupport.marketMove?.sessionMismatch ? 'missing-or-mismatched-session-evidence' : claimSupport.marketMove?.dateConsistency === false ? 'missing-current-date' : claimSupport.weather?.dateConsistency === false ? 'missing-current-date' : claimSupport.marketMove && !claimSupport.marketMove.supportedActual ? 'missing-asset' : claimSupport.issuerPolicy?.forecastOnly ? 'future-or-proposed' : claimSupport.issuerPolicy && !claimSupport.issuerPolicy.supportedActual ? 'missing-actor-action' : null;
+    return {status: 'claim-mismatch', failureReason: typedReason || claimSupport.weather?.supportReason || claimSupport.marketMove?.supportReason || claimSupport.issuerPolicy?.supportReason || 'typed-claim-not-corroborated', source: source.id, url: item.url, publishedAt: item.publishedAt, checkedAt: new Date().toISOString(), checkedHeadline: headline, evidenceVersion: event?.evidenceVersion || null, claimSupport, marketSessionTiming};
   }
   return {
     status, source: source.id, sourceName: source.name, url: item.url, publishedAt: item.publishedAt,
-    checkedAt: new Date().toISOString(), claimSupport,
+    checkedAt: new Date().toISOString(), checkedHeadline: headline, evidenceVersion: event?.evidenceVersion || null, claimSupport,
     occurrenceDate: claimSupport.occurrenceDate,
     actor: rd.institution || null, action: rd.action || null,
     magnitudePctPoints: rd.magnitudePctPoints ?? null,

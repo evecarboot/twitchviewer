@@ -11,11 +11,17 @@ const { Outbox } = await import('../src/outbox.mjs');
 const { Pipeline } = await import('../src/pipeline.mjs');
 const { Service } = await import('../src/service.mjs');
 const { DEFAULT_CONFIG } = await import('../src/config.mjs');
+const { buildEventIdentity, materialEvidenceVersion } = await import('../src/event-identity.mjs');
 
 function dbPath(label){return path.join(root,label+'.sqlite')}
 function cfgFor(label){const cfg=structuredClone(DEFAULT_CONFIG);cfg.publicSources={enabled:true};cfg.research={pendingDeadlineMs:3000};cfg.discord.dryRunSpoolDir=path.join(root,'spool-'+label);return cfg}
 function baseEvent(h,tier='medium',at=new Date().toISOString(),meta={cleanHeadline:true}){return{createdAt:at,updatedAt:at,canonicalHeadline:h,taxonomy:['macro-releases'],entities:[],regions:[],sources:['test'],confirmationCount:1,urgency:'high',confidence:.8,relevance:.8,tier,scoreMeta:meta,status:'active',novelty:'new',correctionOf:null,llmStatus:'disabled',materialChanges:0,lastSeenAt:at}}
 function insertEvent(store,h,tier='medium',at=new Date().toISOString(),meta={cleanHeadline:true}){return store.insertEvent(baseEvent(h,tier,at,meta))}
+function exactMarketMeta(h,tier='medium',at=new Date().toISOString()){
+ const row=baseEvent(h,tier,at,{cleanHeadline:true});
+ const version=materialEvidenceVersion(buildEventIdentity(row));
+ return {cleanHeadline:true,research:{status:'corroborated-by-broadcaster',source:'bbc-business',sourceName:'BBC News Business',url:'https://www.bbc.co.uk/news/exact-'+encodeURIComponent(h).slice(0,30),publishedAt:at,checkedAt:new Date().toISOString(),checkedHeadline:h,evidenceVersion:version,claimSupport:{marketMove:{supportedActual:true,contradictory:false,forecastOnly:false,dateConsistency:true,sessionMismatch:false,sessionEvidence:'explicit-session',observedSession:'regular-intraday'}}}};
+}
 function stack(label){const cfg=cfgFor(label);const db=dbPath(label);try{fs.unlinkSync(db)}catch{};const store=new Store(db);const outbox=new Outbox(cfg,store,{hasWebhook:()=>false});const pipeline=new Pipeline(cfg,store,null,outbox);const svc={cfg,pipeline,store,outbox,_researchRunning:false,log:()=>{},researchCoverage:{},researchCoverageSeen:new Set(),researchPipelineCounts:{}};return{cfg,store,outbox,pipeline,svc,db}}
 let cacheSeq=0;
 function writeCache(title,publishedAt=new Date().toISOString()){fs.writeFileSync(path.join(root,'official-sources.json'),JSON.stringify({version:1,sources:[{id:'bbc-business',kind:'broadcaster',name:'BBC News Business',ok:true,successAt:new Date().toISOString(),items:[{source:'bbc-business',title,publishedAt,url:'https://www.bbc.co.uk/news/q'+(cacheSeq++)+'-'+encodeURIComponent(title).slice(0,40)}]}]}))}
@@ -71,24 +77,25 @@ test('fair backlog scheduling reserves capacity for typed medium events under hi
 
 test('digest revision scanning survives more than fifty mixed-tier rows and same-time boundaries',async()=>{
  const a=stack('digest-scan');const same='2026-12-12T05:30:00.000Z';
- const m1=insertEvent(a.store,'Stocks plunge as inflation fears rattle markets alpha','medium',same,{cleanHeadline:true,research:{status:'corroborated-by-broadcaster',claimSupport:{marketMove:{supportedActual:true,contradictory:false,sessionEvidence:'explicit-session',observedSession:'regular-intraday'}}}});
+ const m1=insertEvent(a.store,'Stocks plunge as inflation fears rattle markets alpha','medium',same,exactMarketMeta('Stocks plunge as inflation fears rattle markets alpha','medium',same));
  for(let i=0;i<60;i++)insertEvent(a.store,'High priority unrelated event '+i,'high',same);
- const verifiedMeta={cleanHeadline:true,research:{status:'corroborated-by-broadcaster',claimSupport:{marketMove:{supportedActual:true,contradictory:false,sessionEvidence:'explicit-session',observedSession:'regular-intraday'}}}};
- const m2=insertEvent(a.store,'Stocks plunge as inflation fears rattle markets beta','medium',same,verifiedMeta);
+ const m2=insertEvent(a.store,'Stocks plunge as inflation fears rattle markets beta','medium',same,exactMarketMeta('Stocks plunge as inflation fears rattle markets beta','medium',same));
  await flushDigest(a.svc);const items=a.store.pendingOutbox(new Date().toISOString());assert.equal(items.length,1);assert.match(items[0].payload.content,/alpha/);assert.match(items[0].payload.content,/beta/,'same timestamp does not hide the later row');
  assert.ok(Number(a.store.kvGet('digestCursorRevision'))>=a.store.getEvent(m2).digestRevision);a.store.close();
 });
 
 test('digest checkpoint and delivery are atomic across enqueue failure and restart-safe duplicates',async()=>{
- const a=stack('digest-atomic');const h='Stocks plunge as inflation fears rattle markets atomic';insertEvent(a.store,h,'medium',new Date().toISOString(),{cleanHeadline:true,research:{status:'corroborated-by-broadcaster',claimSupport:{marketMove:{supportedActual:true,contradictory:false,sessionEvidence:'explicit-session',observedSession:'regular-intraday'}}}});
+ const a=stack('digest-atomic');const h='Stocks plunge as inflation fears rattle markets atomic';const at=new Date().toISOString();insertEvent(a.store,h,'medium',at,exactMarketMeta(h,'medium',at));
  const original=a.store.insertOutboxWithIdentityAndKv;a.store.insertOutboxWithIdentityAndKv=()=>{throw new Error('injected enqueue failure')};
- await flushDigest(a.svc);assert.equal(a.store.kvGet('digestCursorRevision'),null,'failed enqueue does not advance cursor');assert.equal(a.store.pendingOutbox(new Date().toISOString()).length,0);
- a.store.insertOutboxWithIdentityAndKv=original;await flushDigest(a.svc);assert.equal(a.store.pendingOutbox(new Date().toISOString()).length,1);const cursor=a.store.kvGet('digestCursorRevision');assert.ok(cursor);
+ await flushDigest(a.svc);assert.equal(a.store.pendingOutbox(new Date().toISOString()).length,0);
+ assert.equal(a.store.db.prepare("SELECT status FROM digest_items WHERE event_id = 1").get()?.status,'pending','failed enqueue leaves the durable digest item pending');
+ assert.equal(a.store.db.prepare("SELECT COUNT(*) n FROM identity_deliveries WHERE kind='digest'").get().n,0,'failed enqueue records no identity delivery');
+ a.store.insertOutboxWithIdentityAndKv=original;await flushDigest(a.svc);assert.equal(a.store.pendingOutbox(new Date().toISOString()).length,1);assert.equal(a.store.db.prepare("SELECT status FROM digest_items WHERE event_id = 1").get()?.status,'queued','successful enqueue atomically marks the digest item queued');const cursor=a.store.kvGet('digestCursorRevision');assert.ok(cursor);
  const db=a.db;a.store.close();const reopened=new Store(db);const outbox2=new Outbox(a.cfg,reopened,{hasWebhook:()=>false});const b={cfg:a.cfg,store:reopened,outbox:outbox2,log:()=>{}};
  reopened.kvSet('digestCursorRevision','0');await flushDigest(b);assert.equal(reopened.pendingOutbox(new Date().toISOString()).length,1,'durable identity suppresses duplicate digest after restart');reopened.close();
 });
 
 test('fresh install digest cursor does not flood old historical medium rows',async()=>{
- const a=stack('digest-history');const old=new Date(Date.now()-2*86400000).toISOString();insertEvent(a.store,'Stocks plunge as inflation fears rattle markets old','medium',old,{cleanHeadline:true,research:{status:'corroborated-by-broadcaster',claimSupport:{marketMove:{supportedActual:true,contradictory:false,sessionEvidence:'explicit-session',observedSession:'regular-intraday'}}}});
+ const a=stack('digest-history');const old=new Date(Date.now()-2*86400000).toISOString();insertEvent(a.store,'Stocks plunge as inflation fears rattle markets old','medium',old,exactMarketMeta('Stocks plunge as inflation fears rattle markets old','medium',old));
  await flushDigest(a.svc);assert.equal(a.store.pendingOutbox(new Date().toISOString()).length,0);a.store.close();
 });

@@ -8,9 +8,6 @@
 import fs from 'node:fs';
 import { compactMarketMap } from './explain.mjs';
 import {researchEventVerification} from "./research.mjs";
-import {parseMarketMoveHeadline,parseIssuerPolicyHeadline} from "./market-evidence.mjs";
-import {parseWeatherHeadline} from "./weather-evidence.mjs";
-import {analyzeRateHeadline} from "./rate-evidence.mjs";
 import {refreshPublicSources, publicSourceStatus, readSourceCache} from './public-sources.mjs';
 import {refreshReleaseResults, readReleaseResults} from './calendar.mjs';
 import {readConsensusInputs} from './consensus-inputs.mjs';
@@ -26,16 +23,13 @@ import { Pipeline } from './pipeline.mjs';
 import { LlmLayer } from './llm.mjs';
 import { Outbox } from './outbox.mjs';
 import { marketSessionCoverage } from './market-sessions.mjs';
+import { researchEvidenceBound, researchEvidenceCompatible, researchLaneOfHeadline } from './research-compat.mjs';
+import { identitiesCompatible } from './event-identity.mjs';
 import { Secrets } from './secrets.mjs';
 
 
 function researchLaneOf(headline){
-  if(parseWeatherHeadline(headline).isWeather)return'weather';
-  const mv=parseMarketMoveHeadline(headline);
-  if(mv.isMarketMove&&!mv.forecastOnly)return'market-move';
-  if(parseIssuerPolicyHeadline(headline)?.isIssuerPolicy)return'issuer-policy';
-  if(analyzeRateHeadline(headline).isDecision)return'central-bank';
-  return'other';
+  return researchLaneOfHeadline(headline);
 }
 function recordResearchCoverage(svc,headline,research,eventId=null){
   const lane=researchLaneOf(headline);let reason=research?.status==='related-authority-report'||research?.status==='corroborated-by-broadcaster'?'matched':(research?.failureReason||research?.status||'pipeline-error');
@@ -75,40 +69,66 @@ function ensureResearchTasks(svc, nowIso) {
     if (!eligible) continue;
     const up = svc.pipeline.store.upsertResearchTask({
       eventId: ev.id, lane, tier: ev.tier, headline: ev.canonicalHeadline,
-      evidenceVersion: ev.evidenceVersion, nowIso,
+      evidenceVersion: ev.evidenceVersion, nowIso, freshnessAt: ev.lastSeenAt || ev.createdAt || nowIso,
     });
     if (up.action === 'created' || up.action === 'reset') recordResearchPipeline(svc, 'eligible');
     const existingResearch = ev.scoreMeta?.research;
-    if (researchSuccessful(existingResearch)) svc.pipeline.store.finishResearchTask(ev.id, 'verified', nowIso, 'verified');
-    else if (researchTerminalContradiction(existingResearch)) svc.pipeline.store.finishResearchTask(ev.id, 'contradictory', nowIso, 'contradictory');
+    const compatible = researchEvidenceCompatible(ev, existingResearch);
+    if (compatible && researchSuccessful(existingResearch)) svc.pipeline.store.finishResearchTask(ev.id, 'verified', nowIso, 'verified');
+    else if (compatible && researchTerminalContradiction(existingResearch)) svc.pipeline.store.finishResearchTask(ev.id, 'contradictory', nowIso, 'contradictory');
   }
 }
-function selectResearchWork(svc, due, lane, slots = 2) {
-  const laneOrder = new Map((lane || []).map((item, i) => [item.eventId, i]));
-  const inLane = due.filter((t) => laneOrder.has(t.event_id)).sort((a, b) => laneOrder.get(a.event_id) - laneOrder.get(b.event_id));
-  const rest = due.filter((t) => !laneOrder.has(t.event_id));
-  const high = rest.filter((t) => t.tier === 'high' || t.tier === 'critical');
-  const medium = rest.filter((t) => t.tier === 'medium');
+function selectResearchWork(svc, classes, slots = 2) {
+  const laneTasks = [...(classes.laneTasks || [])];
+  const highTasks = [...(classes.highTasks || [])];
+  const mediumTasks = [...(classes.mediumTasks || [])];
+  const all = [...laneTasks, ...highTasks, ...mediumTasks];
+  const uniqueAll = [...new Map(all.map((t) => [t.event_id, t])).values()];
   const selected = [];
-  for (const task of inLane) {
-    if (selected.length >= slots) break;
+  const seen = new Set();
+  const push = (task) => {
+    if (!task || seen.has(task.event_id) || selected.length >= slots) return false;
+    seen.add(task.event_id);
     selected.push(task);
+    return true;
+  };
+  // One slot is reserved for the time-sensitive first-alert lane whenever it
+  // has due work. The remaining slot is weighted between backlog classes, so a
+  // full lane or a >100 high-priority backlog cannot permanently starve typed media.
+  push(laneTasks.shift());
+  while (selected.length < slots) {
+    const hasHigh = highTasks.length > 0;
+    const hasMedium = mediumTasks.length > 0;
+    if (!hasHigh && !hasMedium) break;
+    let cls;
+    if (hasHigh && hasMedium) {
+      const preferMedium = svc._researchFairnessTurn !== 'high';
+      svc._researchFairnessTurn = preferMedium ? 'high' : 'medium';
+      cls = preferMedium ? 'medium' : 'high';
+    } else cls = hasMedium ? 'medium' : 'high';
+    push((cls === 'medium' ? mediumTasks : highTasks).shift());
   }
-  if (high.length && medium.length && selected.length < slots) {
-    // Weighted fairness: with two free slots each class gets one. If the
-    // first-alert lane consumed one, alternate which backlog class receives
-    // the remaining slot so continuous high/critical load cannot starve typed medium events.
-    const preferMedium = svc._researchFairnessTurn === 'medium';
-    svc._researchFairnessTurn = preferMedium ? 'high' : 'medium';
-    selected.push((preferMedium ? medium : high).shift());
-    if (selected.length < slots) selected.push((preferMedium ? high : medium).shift());
-  }
-  const remainder = high.concat(medium).concat(rest.filter((t) => t.tier !== 'high' && t.tier !== 'critical' && t.tier !== 'medium'));
-  for (const task of remainder) {
+  // Additional lane entries may use spare capacity only when neither backlog
+  // class can use it; deadline fail-safe still applies independently.
+  for (const task of laneTasks) {
     if (selected.length >= slots) break;
-    if (!selected.includes(task)) selected.push(task);
+    push(task);
   }
-  return { selected, deferred: due.filter((t) => !selected.includes(t)) };
+  return { selected, deferred: uniqueAll.filter((t) => !seen.has(t.event_id)) };
+}
+
+
+function digestEligibility(outbox, ev) {
+  if (!ev || ev.status !== 'active' || ev.tier !== 'medium') return { status: 'deferred', reason: 'not-medium-active' };
+  const h = String(ev.canonicalHeadline || '').trim();
+  if (ev.scoreMeta?.cleanHeadline !== true || h.length < 18 || h.length > 220 || /[|~^[]{}]/.test(h)) return { status: 'deferred', reason: 'headline-not-clean' };
+  const mm = compactMarketMap(ev);
+  if (!mm.established || !mm.exposures.length) return { status: 'deferred', reason: mm.unknownReason || 'market-evidence-not-established' };
+  const identity = ev.eventIdentity;
+  if (!identity?.key || identity.malformed) return { status: 'deferred', reason: 'malformed-identity' };
+  const block = outbox.compactBlock(ev, false);
+  if (block == null || block.length > 450) return { status: 'deferred', reason: 'uncomposeable-block' };
+  return { status: 'pending', reason: null };
 }
 
 export class Service {
@@ -298,15 +318,18 @@ export class Service {
       ensureResearchTasks(this, nowIso);
       for (const item of lane) {
         const ev = this.pipeline.store.getEvent(item.eventId);
-        if (ev?.status === 'active' && (researchSuccessful(ev.scoreMeta?.research) || researchTerminalContradiction(ev.scoreMeta?.research))) {
+        if (ev?.status === 'active' && researchEvidenceCompatible(ev, ev.scoreMeta?.research) && (researchSuccessful(ev.scoreMeta?.research) || researchTerminalContradiction(ev.scoreMeta?.research))) {
           recordResearchCoverage(this, ev.canonicalHeadline, {status:'duplicate',failureReason:'duplicate'}, ev.id);
           recordResearchPipeline(this, 'duplicate');
         }
       }
       const expired = this.pipeline.store.expireResearchTasks(nowIso);
       for (let i = 0; i < expired; i++) recordResearchPipeline(this, 'expired');
-      const due = this.pipeline.store.dueResearchTasks(nowIso, 100);
-      const { selected, deferred } = selectResearchWork(this, due, lane, 2);
+      const laneEventIds = (lane || []).map((item) => item.eventId);
+      const laneTasks = this.pipeline.store.dueResearchTasksForEvents(nowIso, laneEventIds);
+      const highTasks = this.pipeline.store.dueResearchTasksByTiers(nowIso, ['critical', 'high'], 100);
+      const mediumTasks = this.pipeline.store.dueResearchTasksByTiers(nowIso, ['medium'], 100);
+      const { selected, deferred } = selectResearchWork(this, { laneTasks, highTasks, mediumTasks }, 2);
       for (let i = 0; i < deferred.length; i++) recordResearchPipeline(this, 'deferred');
       const laneIds = new Set((lane || []).map((item) => item.eventId));
       for (const task of selected) {
@@ -317,7 +340,7 @@ export class Service {
           continue;
         }
         const prior = ev.scoreMeta?.research;
-        if (researchSuccessful(prior) || researchTerminalContradiction(prior)) {
+        if (researchEvidenceCompatible(ev, prior) && (researchSuccessful(prior) || researchTerminalContradiction(prior))) {
           this.pipeline.store.finishResearchTask(ev.id, researchSuccessful(prior) ? 'verified' : 'contradictory', nowIso);
           recordResearchCoverage(this, ev.canonicalHeadline, {status:'duplicate',failureReason:'duplicate'}, ev.id);
           recordResearchPipeline(this, 'duplicate');
@@ -377,8 +400,10 @@ export class Service {
         }
         const rs = ev.scoreMeta?.releaseSurprise;
         const releaseEvidenceReady = rs?.applicable === true && rs.exactIdentity === true && rs.officialActual === true;
-        const ready = ev.scoreMeta?.research || releaseEvidenceReady || now >= item.deadlineAt;
-        if(!ev.scoreMeta?.research && !releaseEvidenceReady && now >= item.deadlineAt) recordResearchCoverage(this, ev.canonicalHeadline, {status:'pending-timeout',failureReason:'pending-timeout'}, ev.id);
+        const usableResearch = researchEvidenceCompatible(ev, ev.scoreMeta?.research) ? ev.scoreMeta.research : null;
+        const currentResearchRecord = researchEvidenceBound(ev, ev.scoreMeta?.research) ? ev.scoreMeta.research : null;
+        const ready = usableResearch || currentResearchRecord || releaseEvidenceReady || now >= item.deadlineAt;
+        if(!usableResearch && !currentResearchRecord && !releaseEvidenceReady && now >= item.deadlineAt) recordResearchCoverage(this, ev.canonicalHeadline, {status:'pending-timeout',failureReason:'pending-timeout'}, ev.id);
         if (!ready) { remaining.push(item); continue; }
         // re-validate actionable/tier/clean state at send time, not hold time
         const actionable = (ev.tier === 'high' || ev.tier === 'critical')
@@ -462,39 +487,102 @@ export class Service {
 
   flushDigest() {
     try {
-      // Digest eligibility is scanned through a durable monotonically increasing
-      // event revision, not a wall-clock timestamp plus a small LIMIT. This keeps
-      // same-millisecond rows, updates to older rows, >50 mixed-tier windows and
-      // restarts from silently hiding eligible medium events.
+      const nowIso = utcNow();
+      // One-time bounded reconciliation for rows scanned by the pre-queue
+      // cursor implementation. Duplicate deliveries are still suppressed by the
+      // durable identity ledger; the 24h cap prevents an upgrade flood.
+      const hasPreQueueCursor = this.store.kvGet('digestCursorRevision') != null || this.store.kvGet('digestCheckpoint') != null;
+      if (!this.store.kvGet('digestQueueReconciled') && hasPreQueueCursor) {
+        const oldCheckpoint = this.store.kvGet('digestCheckpoint');
+        const target = Number(this.store.kvGet('digestCursorRevision'))
+          || (oldCheckpoint ? this.store.digestRevisionAtOrBefore(oldCheckpoint) : 0);
+        let reconcileCursor = Number(this.store.kvGet('digestReconcileCursor'));
+        if (!Number.isFinite(reconcileCursor) || reconcileCursor < 0) {
+          const first = this.store.firstDigestRevisionSince(new Date(Date.now() - 24 * 3600000).toISOString());
+          reconcileCursor = first == null ? target : first - 1;
+        }
+        const reconcileRows = target > reconcileCursor ? this.store.digestEventsThroughRevision(reconcileCursor, target, 500) : [];
+        for (const ev of reconcileRows.filter((e) => e.tier === 'medium')) {
+          const eligibility = digestEligibility(this.outbox, ev);
+          this.store.upsertDigestItem({ event: ev, status: eligibility.status, reason: eligibility.reason, nowIso });
+        }
+        if (reconcileRows.length) {
+          const reached = reconcileRows[reconcileRows.length - 1].digestRevision;
+          this.store.kvSet('digestReconcileCursor', String(reached));
+          if (reached >= target || reconcileRows.length < 500) this.store.kvSet('digestQueueReconciled', '1');
+        } else {
+          this.store.kvSet('digestQueueReconciled', '1');
+        }
+      } else if (!hasPreQueueCursor) {
+        this.store.kvSet('digestQueueReconciled', '1');
+      }
+
+      // Discovery cursor: scan at most 500 revisions per flush, upserting
+      // idempotent eligibility rows before advancing the cursor. A crash before
+      // completion simply rescans; a crash after completion cannot lose items.
       const rawCursor = this.store.kvGet('digestCursorRevision');
       let cursor = rawCursor == null ? NaN : Number(rawCursor);
       if (!Number.isFinite(cursor) || cursor < 0) {
         const oldCheckpoint = this.store.kvGet('digestCheckpoint');
-        if (oldCheckpoint) {
-          cursor = this.store.digestRevisionAtOrBefore(oldCheckpoint);
-        } else {
-          // Upgrade/fresh-install flood guard: evaluate at most the last 24h.
-          // Older history remains owner history but is not retrospectively notified.
+        if (oldCheckpoint) cursor = this.store.digestRevisionAtOrBefore(oldCheckpoint);
+        else {
           const first = this.store.firstDigestRevisionSince(new Date(Date.now() - 24 * 3600000).toISOString());
           cursor = first == null ? this.store.maxDigestRevision() : first - 1;
         }
       }
       const rows = this.store.digestEventsAfterRevision(cursor, 500);
-      if (!rows.length) return;
-      const scannedCursor = rows[rows.length - 1].digestRevision;
-      const events = rows.filter((e) => e.tier === 'medium');
-      const detail = this.outbox.composeDigestDetailed(events);
-      // Unsupported or all-duplicate windows are evaluated once and then skipped;
-      // no empty/spam digest is queued. If delivery composition/enqueue fails, the
-      // cursor is not advanced because cursor state is committed atomically with outbox.
+      if (rows.length) {
+        for (const ev of rows.filter((e) => e.tier === 'medium')) {
+          const eligibility = digestEligibility(this.outbox, ev);
+          this.store.upsertDigestItem({ event: ev, status: eligibility.status, reason: eligibility.reason, nowIso });
+        }
+        this.store.kvSet('digestCursorRevision', String(rows[rows.length - 1].digestRevision));
+      }
+
+      // Selection is separate from scanning. Pending rows are durable overflow:
+      // at most one digest (and the composer's own item cap) leaves per flush,
+      // while unscanned/new rows continue to be discovered independently.
+      const pending = this.store.pendingDigestItems(20);
+      if (!pending.length) return;
+      const entries = pending.map((item) => ({ item, ev: this.store.getEvent(item.event_id) })).filter((x) => x.ev);
+      const detail = this.outbox.composeDigestDetailed(entries.map((x) => x.ev));
+      const selectedIds = new Set(detail.identities.map((rec) => rec.eventId));
+      const selectedIdentities = detail.identities.map((rec) => rec.identity);
+      const duplicateIds = [];
+      const deferredIds = [];
+      const since45 = new Date(Date.now() - 45 * 86400000).toISOString();
+      for (const entry of entries) {
+        const identity = entry.ev.eventIdentity || JSON.parse(entry.item.identity_json || 'null');
+        if (selectedIds.has(entry.ev.id)) continue;
+        if (identity && selectedIdentities.some((selected) => identitiesCompatible(identity, selected))) {
+          duplicateIds.push(entry.ev.id);
+          continue;
+        }
+        const prior = identity ? this.store.compatibleIdentityDelivery(identity, ['alert', 'digest', 'briefing'], since45) : null;
+        if (prior) {
+          duplicateIds.push(entry.ev.id);
+          continue;
+        }
+        const eligibility = digestEligibility(this.outbox, entry.ev);
+        if (eligibility.status !== 'pending') deferredIds.push(entry.ev.id);
+      }
+
       if (!detail.identities.length) {
-        this.store.kvSet('digestCursorRevision', String(scannedCursor));
+        this.store.updateDigestItemsStatus(duplicateIds, 'duplicate', 'compatible-identity-delivered', null, nowIso);
+        this.store.updateDigestItemsStatus(deferredIds, 'deferred', 'not-currently-eligible', null, nowIso);
         return;
       }
+      const digestUpdates = {
+        queuedIds: detail.identities.map((rec) => rec.eventId).filter((id) => id != null),
+        duplicateIds,
+        deferredIds,
+        deferredReason: 'not-currently-eligible',
+        nowIso,
+      };
       const queued = this.outbox.enqueue('digest', 'medium', null, detail.content, new Date(), detail.identities,
-        [{ key: 'digestCursorRevision', value: String(scannedCursor) }]);
+        [{ key: 'digestCursorRevision', value: String(this.store.kvGet('digestCursorRevision') || 0) }], digestUpdates);
       if (queued?.id == null) throw new Error('digest enqueue returned no durable outbox id');
-      this.log(`digest queued id=${queued.id} (${detail.identities.length} event identities from ${events.length} medium items, cursor ${scannedCursor})`);
+      this.log(`digest queued id=${queued.id} (${detail.identities.length} event identities; pending backlog ${this.store.digestItemCounts().pending || 0})`);
     } catch (err) {
       this.log(`digest error: ${err.message}`);
     }

@@ -3,6 +3,7 @@ import { analyzeRateHeadline } from './rate-evidence.mjs';
 import { analyzeEnergyEvidence } from './energy-evidence.mjs';
 import { analyzeNarrativeCoherence } from './narrative-coherence.mjs';
 import { parseMarketMoveHeadline, parseIssuerPolicyHeadline } from './market-evidence.mjs';
+import { researchEvidenceCompatible } from './research-compat.mjs';
 
 // Plain-English educational alert content. The owner is learning how world
 // events connect to markets: every alert explains what happened, where and
@@ -280,6 +281,7 @@ export function compactMarketMap(ev) {
   const tags = ev.taxonomy || [];
   const none = (why) => ({ causal: null, exposures: [], established: false, unknownReason: why });
   const narrative = analyzeNarrativeCoherence(ev.canonicalHeadline);
+  const usableResearch = researchEvidenceCompatible(ev, ev.scoreMeta?.research) ? ev.scoreMeta.research : null;
   if (narrative.ambiguous) return none(`ambiguous mixed unrelated fragments (${narrative.places.join('/') || 'unbound locations'}) — cannot bind actor, action and location`);
 
   // Explicit issuer/sector policy lane. Proposals and long-dated targets are
@@ -288,8 +290,8 @@ export function compactMarketMap(ev) {
   const policy = parseIssuerPolicyHeadline(h);
   if (policy?.isIssuerPolicy) {
     if (!policy.actual) return none('proposed, planned or long-dated policy target — not an enacted change');
-    const pr = ev.scoreMeta?.research?.claimSupport?.issuerPolicy;
-    const okStatus = ['related-authority-report', 'corroborated-by-broadcaster'].includes(ev.scoreMeta?.research?.status);
+    const pr = usableResearch?.claimSupport?.issuerPolicy;
+    const okStatus = ['related-authority-report', 'corroborated-by-broadcaster'].includes(usableResearch?.status);
     if (!okStatus || !pr?.supportedActual) return none(pr?.supportReason || 'policy claim lacks actor/action corroboration');
     if (policy.kind === 'security-spending') return { causal: 'An enacted rise in security spending increases expected government demand for security and defence suppliers; company-level beneficiaries are not established.', established: true, exposures: [{ instrument: 'security/defense suppliers (economic exposure)', direction: 'potentially bullish', why: 'actual enacted spending policy corroborated; no individual company or price move claimed' }] };
     return { causal: 'A corroborated ownership/export-control policy changes control over resale and distribution, but the net earnings effect is uncertain.', established: true, exposures: [{ instrument: policy.asset ? policy.asset + ' shares' : 'affected issuer shares', direction: 'unknown', why: 'control benefits and sales restrictions conflict; no price prediction' }] };
@@ -390,8 +392,8 @@ export function compactMarketMap(ev) {
   const move = parseMarketMoveHeadline(h);
   if (move.isMarketMove && (move.moves.length >= 2 || move.moves.some((m) => m.asset === 'stocks' || m.asset === 'bonds'))) {
     if (move.forecastOnly) return none('forward-looking or incomplete market move — not an established observed move');
-    const mmr = ev.scoreMeta?.research?.claimSupport?.marketMove;
-    const okStatus = ['related-authority-report', 'corroborated-by-broadcaster'].includes(ev.scoreMeta?.research?.status);
+    const mmr = usableResearch?.claimSupport?.marketMove;
+    const okStatus = ['related-authority-report', 'corroborated-by-broadcaster'].includes(usableResearch?.status);
     if (!okStatus || !mmr?.supportedActual || mmr.contradictory) return none(mmr?.supportReason || 'reported market move lacks corroborating asset/direction evidence');
     const cause = move.reason && mmr.reasonCorroborated ? ' The reported cause is corroborated but remains an attribution, not proof.' : ' The cause is not independently established.';
     return {
@@ -407,9 +409,11 @@ export function compactMarketMap(ev) {
   // system has no live market quote feed and never claims observed prices itself.
   const rateEvidence = analyzeRateHeadline(h);
   if (/\bgold\b/.test(h) && rateEvidence.marketReaction) {
-    const research = ev.scoreMeta?.research;
+    const research = usableResearch;
+    const typedMove = research?.claimSupport?.marketMove?.supportedActual === true
+      && research?.claimSupport?.marketMove?.contradictory !== true && research?.claimSupport?.marketMove?.sessionMismatch !== true;
     const credible = (research?.status === 'related-authority-report' || research?.status === 'corroborated-by-broadcaster')
-      && research?.claimSupport?.assetDirection === true && research?.claimSupport?.actorAction !== false;
+      && (research?.claimSupport?.assetDirection === true || typedMove) && research?.claimSupport?.actorAction !== false;
     const eventDay = String(ev.createdAt || ev.lastSeenAt || '').slice(0, 10);
     const evidenceDay = String(research?.publishedAt || '').slice(0, 10);
     const sameDate = research?.sameDate === true || (eventDay && evidenceDay && eventDay === evidenceDay);
@@ -557,7 +561,7 @@ export function compactMarketMap(ev) {
       return none('mixed restoration and continuing disruption evidence — net supply direction not established');
     }
     if (ee.demandReduction && !ee.supplyLoss && !ee.restoration) {
-      const research = ev.scoreMeta?.research;
+      const research = usableResearch;
       const checked = !research?.checkedHeadline || String(research.checkedHeadline).toLowerCase() === h;
       const verifiedDemand = research?.status === 'related-authority-report' && checked;
       if (verifiedDemand && ee.materialDemand && asset) {
@@ -598,8 +602,8 @@ export function compactMarketMap(ev) {
   // temporal status and absence of negation. Category, location, forecast or
   // same-date publication alone is never enough.
   if (/\b(cyclone|hurricane|typhoon|tropical storm)\b/.test(h)) {
-    const w = ev.scoreMeta?.research?.claimSupport?.weather;
-    const researchOk = ['related-authority-report', 'corroborated-by-broadcaster'].includes(ev.scoreMeta?.research?.status);
+    const w = usableResearch?.claimSupport?.weather;
+    const researchOk = ['related-authority-report', 'corroborated-by-broadcaster'].includes(usableResearch?.status);
     if (!researchOk || !w || !w.sameNamedStorm || !w.supportedActual || !w.causalBinding || w.contradictory || w.noImpact || w.unrelatedCause || w.wrongFacility) {
       return none(w?.supportReason || 'no verified same-event weather exposure — category, location, forecast or same-date publication alone is insufficient');
     }

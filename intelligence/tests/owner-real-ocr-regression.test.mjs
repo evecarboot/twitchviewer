@@ -167,7 +167,7 @@ test('gold after Fed is suppressed without corroboration; corroborated report ex
   const uncorroborated = compactMarketMap(base);
   assert.equal(uncorroborated.established, false);
   assert.match(uncorroborated.unknownReason, /same-date corroborating evidence|no live quote/i);
-  const corroborated = compactMarketMap({ ...base, scoreMeta: { cleanHeadline: true, research: { status: 'related-authority-report', publishedAt: '2026-12-10T16:00:00.000Z', sameDate: true, claimSupport: { assetDirection: true, actorAction: true } } } });
+  const corroborated = compactMarketMap({ ...base, scoreMeta: { cleanHeadline: true, research: { status: 'related-authority-report', source: 'fed', sourceName: 'Federal Reserve', url: 'https://www.federalreserve.gov/x.htm', checkedHeadline: base.canonicalHeadline, checkedAt: '2026-12-10T16:05:00.000Z', publishedAt: '2026-12-10T16:00:00.000Z', sameDate: true, claimSupport: { assetDirection: true, actorAction: true } } } });
   assert.equal(corroborated.established, true);
   assert.match(corroborated.causal, /pays no interest|opportunity cost/i);
   assert.match(corroborated.causal, /stronger dollar/i);
