@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
 process.env.INTEL_DATA_ROOT=fs.mkdtempSync(path.join(os.tmpdir(),'market-sessions-'));
-const {assessMarketSession,sessionsForText,resolveMarketInstruments,marketSessionCoverage,eventSessionTiming}=await import('../src/market-sessions.mjs');
+const {assessMarketSession,sessionsForText,resolveMarketInstruments,marketSessionCoverage,eventSessionTiming,compactSessionNote}=await import('../src/market-sessions.mjs');
 const {Outbox}=await import('../src/outbox.mjs');const {Store}=await import('../src/store.mjs');const {DEFAULT_CONFIG}=await import('../src/config.mjs');
 const {researchEventVerification}=await import('../src/research.mjs');
 const {marketMoveClaimSupport,parseMarketMoveHeadline}=await import('../src/market-evidence.mjs');
@@ -88,6 +88,23 @@ test('event research records occurrence observation delivery timing without inve
  const ev={...event(h,observed),taxonomy:['corporate-banks'],scoreMeta:{cleanHeadline:true,research:r}};const a=outboxStack('reported-move');
  const content=a.outbox.compactBlock(ev,true,{asOf:'2026-12-12T15:00:00Z'});assert.ok(content);assert.equal(content.split('\n').length,4);assert.ok(content.length<=450);assert.match(content,/reported intraday/);assert.doesNotMatch(content,/reopening reaction possible/,'already reported move is not converted into a reopening forecast');
  const digest=a.outbox.composeDigest([ev]);assert.match(digest,/reported/);a.store.close();
+});
+test('independent release blockers use current exact venue boundaries and unambiguous instrument evidence',()=>{
+ assert.equal(assessMarketSession('cme-wti-cl','2026-12-11T22:05:00Z').session,'daily-maintenance','WTI is in the 17:00-18:00 ET break');
+ assert.equal(assessMarketSession('comex-gold-gc','2026-12-11T22:05:00Z').session,'daily-maintenance','GC uses the same current 17:00-18:00 ET break');
+ assert.equal(assessMarketSession('cme-wti-cl','2028-12-25T15:00:00Z').status,'unknown','unsupported future years must fail closed');
+ const nyse=assessMarketSession('nyse-listed-equity','2026-12-14T14:27:38Z');assert.equal(nyse.nextOpenAt,'2026-12-14T14:30:00.000Z','minute boundary must be exact');assert.equal(nyse.nextChangeAt,'2026-12-14T14:30:00.000Z');assert.ok(Date.parse(nyse.nextOpenAt)>Date.parse('2026-12-14T14:27:38Z'));
+ const nas=assessMarketSession('nasdaq-listed-equity','2026-12-24T23:30:00Z');assert.equal(nas.nextOpenAt,null,'must not cross into unverified Christmas trade-date overnight session');assert.notEqual(nas.nextOpenAt,'2026-12-25T02:00:00.000Z');
+ assert.equal(assessMarketSession('nasdaq-listed-equity','2026-12-25T02:00:00Z').status,'unknown','9pm Dec 24 ET is assigned to the Christmas trade date and exact holiday night hours are unverified');
+ assert.deepEqual(resolveMarketInstruments('cable company cuts jobs'),[],'ambiguous cable nickname requires FX context');
+ assert.deepEqual(resolveMarketInstruments('LSE reports annual results'),[],'exchange name alone is not listing evidence');
+ assert.deepEqual(resolveMarketInstruments('NASDAQ 100 futures rise'),[],'index futures do not map to cash equity sessions');
+ assert.deepEqual(resolveMarketInstruments('GBP/USD CFD'),['fx-gbpusd-indicative','cfd-broker-unverified'],'underlying indicative status and CFD broker unknown remain distinct');
+ assert.deepEqual(resolveMarketInstruments('US dollar moves after US CPI'),[],'a USD macro asset alone must not imply GBP/USD exposure');
+ const cfdNote=compactSessionNote(sessionsForText('GBP/USD CFD','2026-12-12T15:00:00Z'),{max:120});assert.match(cfdNote,/GBPUSD indicative closed/);assert.match(cfdNote,/broker CFD hours unknown — not underlying tradability/);
+ assert.equal(assessMarketSession('ice-brent-b','2026-12-13T22:15:00Z').session,'pre-open','official Sunday pre-open starts 22:00 London');
+ assert.equal(assessMarketSession('ice-brent-b','2026-12-13T23:05:00Z').status,'open','official Sunday open is 23:00 London');
+ assert.equal(assessMarketSession('ice-brent-b','2026-12-14T02:00:00Z').session,'ice-electronic-regular','valid Sunday overnight session remains continuous into Monday morning');
 });
 test('reported equity moves require explicit timestamp or session evidence and after-hours identity is distinct',()=>{
  const at='2026-12-11T15:00:00Z';

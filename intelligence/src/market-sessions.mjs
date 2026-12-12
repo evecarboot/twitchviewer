@@ -11,8 +11,8 @@ function prov(sourceName,url,scope,coverageThrough=null){return{sourceName,url,s
 const NYSE_PROV=prov('NYSE official holidays/trading hours','https://www.nyse.com/trade/hours-calendars/','NYSE Tape A cash equity holiday calendar 2026-2027, pre-opening/core hours; other NYSE venue sessions not inherited','2027-12-31');
 const NASDAQ_PROV={...prov('Nasdaq official trading schedule/alerts','https://www.nasdaq.com/market-activity/stock-market-holiday-schedule','Nasdaq cash equity holiday calendar 2026-2027, regular/extended hours and 23x5 transition notice','2027-12-31'),additionalSources:['https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2026-77','https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2026-46']};
 const LSE_PROV={...prov('London Stock Exchange official business days','https://www.londonstockexchange.com/en/resources/markets-products/business-days','LSE trading-service business days and holiday half days 2026-2027','2027-12-31'),additionalSources:['https://docs.londonstockexchange.com/sites/default/files/documents/mit201-guide-to-the-trading-system-15-8-20260119_0.pdf']};
-const CME_CL_PROV=prov('CME WTI fact card and Globex hours','https://www.cmegroup.com/trading/files/WTI-Fact-Card.pdf','CME/NYMEX CL WTI futures standard Globex week and daily maintenance; product-specific holiday overlay not seeded');
-const CME_GC_PROV=prov('CME gold fact card and Globex hours','https://www.cmegroup.com/trading/metals/files/fact-card-gold-futures-options.pdf','COMEX GC gold futures standard Globex week and daily maintenance; product-specific holiday overlay not seeded');
+const CME_CL_PROV=prov('CME WTI contract overview','https://www.cmegroup.com/education/courses/event-contracts-underlying-markets/wti-overview','CME/NYMEX CL WTI futures current standard Globex week: Sunday-Friday 5pm-4pm Central with a one-hour break from 4pm Central; product-specific holiday overlay not seeded');
+const CME_GC_PROV=prov('CME gold futures contract specifications','https://www.cmegroup.com/markets/metals/precious/gold.contractSpecs.html','COMEX GC gold futures current standard Globex week: Sunday-Friday 5pm-4pm Central with a one-hour break from 4pm Central; product-specific holiday overlay not seeded');
 const FX_PROV=prov('BIS foreign-exchange market documentation','https://www.bis.org/publications/project-mariana-cross-border-exchange-wholesale-cbdcs-using-automated-market-makers-final-report.pdf','Decentralized spot FX 24h/5.5d convention; regional session windows are explicitly indicative conventions, never official or broker hours');
 const ICE_BRENT_PROV=prov('ICE Brent Crude Futures product specification','https://www.ice.com/products/219/Brent-Crude-Futures','ICE Futures Europe Brent B standard electronic trading hours; exact product holiday overlay not seeded');
 const NASDAQ_SYMBOL_PROV=prov('Nasdaq Trader official symbol directory','https://www.nasdaqtrader.com/dynamic/symdir/nasdaqlisted.txt','Static bounded seed of common-stock Nasdaq symbols MSFT/TSLA/NVDA verified from official directory; refresh required before expansion');
@@ -26,6 +26,13 @@ const LSE_HOLIDAYS=Object.fromEntries(Object.entries({
 '2026-01-01':"New Year's Day",'2026-04-03':'Good Friday','2026-04-06':'Easter Monday','2026-05-04':'Early May Bank Holiday','2026-05-25':'Spring Bank Holiday','2026-08-31':'Summer Bank Holiday','2026-12-25':'Christmas Day','2026-12-28':'Boxing Day substitute',
 '2027-01-01':"New Year's Day",'2027-03-26':'Good Friday','2027-03-29':'Easter Monday','2027-05-03':'Early May Bank Holiday','2027-05-31':'Spring Bank Holiday','2027-08-30':'Summer Bank Holiday','2027-12-27':'Christmas Day substitute','2027-12-28':'Boxing Day substitute'}));
 const LSE_HALF={'2026-12-24':'Christmas half day','2026-12-31':"New Year's half day",'2027-12-24':'Christmas half day','2027-12-31':"New Year's half day"};
+function shiftDate(date,days){const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)}
+function uncertaintyWindow(holidays){const out=new Set();for(const d of Object.keys(holidays))for(const n of [-1,0,1])out.add(shiftDate(d,n));return out}
+// These are not futures holiday calendars. They are conservative uncertainty
+// markers only: without product-specific overlays, nearby sessions fail closed
+// instead of borrowing cash-exchange hours.
+const US_FUTURES_UNVERIFIED_HOLIDAY_WINDOW=uncertaintyWindow(US_HOLIDAYS);
+const UK_FUTURES_UNVERIFIED_HOLIDAY_WINDOW=uncertaintyWindow(LSE_HOLIDAYS);
 
 export const MARKET_SESSION_POLICY=Object.freeze({
  providerNeutral:true,
@@ -63,11 +70,17 @@ function evalNasdaq(key,asOf){
   return base(key,asOf,'unknown','holiday-extended-hours-unverified',{reason:holiday+'; exact overnight/holiday extended schedule not statically seeded',coverageStatus:'partial',provenance:NASDAQ_PROV,confidence:'low'});
  }
  const early=!!US_EARLY_CLOSE[z.date],closeMin=early?780:960,postEnd=early?1020:1200,m=z.minutes;
- if(continuous&&(m>=1260||m<240))return base(key,asOf,'open','overnight',{reason:'23x5 overnight session introduced 2026-12-06',provenance:NASDAQ_PROV,confidence:'medium'});
+ if(continuous&&m>=1260){
+  const tradeDate=shiftDate(z.date,1),tradeHoliday=US_HOLIDAYS[tradeDate],tradeEarly=US_EARLY_CLOSE[tradeDate];
+  if(tradeHoliday)return base(key,asOf,'unknown','holiday-overnight-coverage-missing',{reason:tradeHoliday+'; trades after 21:00 ET carry the next calendar trade date and exact holiday night-session coverage is not verified',coverageStatus:'missing',confidence:'low',provenance:NASDAQ_PROV});
+  if(tradeEarly)return base(key,asOf,'unknown','early-close-overnight-coverage-missing',{reason:tradeEarly+'; exact night-session coverage into an early-close trade date is not verified',coverageStatus:'missing',confidence:'low',provenance:NASDAQ_PROV});
+ }
+ if(continuous&&(m>=1260||m<240))return base(key,asOf,'open','overnight',{reason:'23x5 overnight session introduced 2026-12-06; trades 21:00-24:00 ET carry the next calendar trade date',provenance:NASDAQ_PROV,confidence:'medium'});
  if(m>=240&&m<570)return base(key,asOf,'open','pre-market',{provenance:NASDAQ_PROV,confidence:'high'});
  if(m>=570&&m<closeMin)return base(key,asOf,'open',m>=950?'closing-auction':'regular',{reason:early?'early close at 13:00 ET':null,provenance:NASDAQ_PROV,confidence:'high'});
  if(m>=closeMin&&m<postEnd)return base(key,asOf,'open','post-market',{reason:early?'early-close post session':null,provenance:NASDAQ_PROV,confidence:'high'});
- if(continuous)return base(key,asOf,'closed','daily-maintenance',{reason:'20:00-21:00 ET industry pause/processing window',provenance:NASDAQ_PROV,confidence:'medium'});
+ if(continuous&&m>=1200&&m<1260)return base(key,asOf,'closed','daily-maintenance',{reason:'20:00-21:00 ET industry pause/processing window',provenance:NASDAQ_PROV,confidence:'medium'});
+ if(continuous)return base(key,asOf,'closed','overnight-closed',{reason:'outside verified Nasdaq sessions; no broker or off-exchange hours inferred',provenance:NASDAQ_PROV,confidence:'high'});
  return base(key,asOf,'closed','overnight-closed',{reason:'outside pre-2026-12-06 Nasdaq extended sessions',provenance:NASDAQ_PROV,confidence:'high'});
 }
 function evalLse(key,asOf){
@@ -95,12 +108,14 @@ function evalFx(key,asOf){
 }
 function evalCmeFuture(key,asOf,gold=false){
  const z=zonedParts(asOf,'America/New_York'),provx=gold?CME_GC_PROV:CME_CL_PROV;
- const closeMin=gold?1020:1035,openMin=1080;
- const weekend=z.weekday===6||(z.weekday===0&&z.minutes<openMin)||(z.weekday===5&&z.minutes>=closeMin);
+ if(z.year<2026)return base(key,asOf,'unknown','calendar-missing',{reason:'bounded CME calendar coverage starts in 2026',coverageStatus:'missing',confidence:'low',provenance:provx});
+ if(z.year>2027)return base(key,asOf,'unknown','calendar-expired',{reason:'bounded CME calendar coverage ends after 2027; no product holiday overlay is extrapolated',coverageStatus:'expired',confidence:'low',provenance:provx});
+ const closeMin=1020,openMin=1080;
+ if(z.minutes>=closeMin&&z.minutes<openMin)return base(key,asOf,'closed','daily-maintenance',{reason:'daily 17:00-18:00 ET break (16:00-17:00 Central)',provenance:provx,coverageStatus:'partial',confidence:'high'});
+ const weekend=z.weekday===6||(z.weekday===0&&z.minutes<openMin)||(z.weekday===5&&z.minutes>=openMin);
  if(weekend)return base(key,asOf,'closed','weekend',{reason:'CME Globex weekend closure',provenance:provx,coverageStatus:'partial',confidence:'high'});
- if(US_HOLIDAYS[z.date])return base(key,asOf,'unknown','holiday-coverage-missing',{reason:US_HOLIDAYS[z.date]+'; exact product-specific CME holiday hours were not seeded',coverageStatus:'missing',confidence:'low',provenance:provx});
- if(z.minutes>=closeMin&&z.minutes<openMin)return base(key,asOf,'closed','daily-maintenance',{reason:gold?'daily 17:00-18:00 ET maintenance break':'daily 17:15-18:00 ET maintenance break',provenance:provx,coverageStatus:'partial',confidence:'high'});
- return base(key,asOf,'open','globex-regular',{reason:'standard CME Globex schedule; holiday overlay incomplete',provenance:provx,coverageStatus:'partial',confidence:'medium'});
+ if(US_FUTURES_UNVERIFIED_HOLIDAY_WINDOW.has(z.date))return base(key,asOf,'unknown','holiday-adjacent-coverage-missing',{reason:'potential US futures holiday or adjacent session; cash-exchange dates are uncertainty markers only, not substituted as a CME product calendar',coverageStatus:'missing',confidence:'low',provenance:provx});
+ return base(key,asOf,'open','globex-regular',{reason:'standard current CME Globex schedule; product holiday overlay incomplete',provenance:provx,coverageStatus:'partial',confidence:'medium'});
 }
 function evalVenue(key,asOf){
  if(key==='fx-gbpusd-indicative')return evalFx(key,asOf);
@@ -111,12 +126,19 @@ function evalVenue(key,asOf){
  if(key==='comex-gold-gc')return evalCmeFuture(key,asOf,true);
  if(key==='ice-brent-b'){
   const z=zonedParts(asOf,'Europe/London');
-  const weekend=z.weekday===6||(z.weekday===0&&z.minutes<1380)||(z.weekday===5&&z.minutes>=1380);
-  if(weekend)return base(key,asOf,'closed','weekend',{reason:'ICE Brent weekend closure after Friday 23:00 London until Sunday 23:00 London',provenance:ICE_BRENT_PROV,coverageStatus:'partial',confidence:'high'});
-  if(LSE_HOLIDAYS[z.date])return base(key,asOf,'unknown','holiday-coverage-missing',{reason:LSE_HOLIDAYS[z.date]+'; exact ICE Brent product holiday hours were not seeded',coverageStatus:'missing',confidence:'low',provenance:ICE_BRENT_PROV});
-  if((z.weekday===0&&z.minutes>=1350&&z.minutes<1380)||(z.weekday>=2&&z.weekday<=5&&z.minutes>=45&&z.minutes<60))return base(key,asOf,'closed','pre-open',{reason:'ICE Brent pre-open; no order matching',provenance:ICE_BRENT_PROV,coverageStatus:'partial',confidence:'medium'});
+  if(z.year<2026)return base(key,asOf,'unknown','calendar-missing',{reason:'bounded ICE calendar coverage starts in 2026',coverageStatus:'missing',confidence:'low',provenance:ICE_BRENT_PROV});
+  if(z.year>2027)return base(key,asOf,'unknown','calendar-expired',{reason:'bounded ICE calendar coverage ends after 2027; no product holiday overlay is extrapolated',coverageStatus:'expired',confidence:'low',provenance:ICE_BRENT_PROV});
+  // Official product spec: Sunday pre-open 22:00 London, Sunday open 23:00 London.
+  if(z.weekday===0&&z.minutes>=1320&&z.minutes<1380){
+   if(UK_FUTURES_UNVERIFIED_HOLIDAY_WINDOW.has(shiftDate(z.date,1)))return base(key,asOf,'unknown','holiday-trade-date-coverage-missing',{reason:'Sunday evening belongs to the next trade date, which may be a holiday-adjacent session; exact ICE product overlay not seeded',coverageStatus:'missing',confidence:'low',provenance:ICE_BRENT_PROV});
+   return base(key,asOf,'closed','pre-open',{reason:'official Sunday pre-open from 22:00 London; no order matching',provenance:ICE_BRENT_PROV,coverageStatus:'partial',confidence:'high'});
+  }
+  const weekend=z.weekday===6||(z.weekday===0&&z.minutes<1320)||(z.weekday===5&&z.minutes>=1380);
+  if(weekend)return base(key,asOf,'closed','weekend',{reason:'ICE Brent weekend closure after Friday 23:00 London until Sunday pre-open',provenance:ICE_BRENT_PROV,coverageStatus:'partial',confidence:'high'});
+  if(UK_FUTURES_UNVERIFIED_HOLIDAY_WINDOW.has(z.date))return base(key,asOf,'unknown','holiday-adjacent-coverage-missing',{reason:'potential ICE holiday or adjacent session; cash-exchange dates are uncertainty markers only, not substituted as an ICE product calendar',coverageStatus:'missing',confidence:'low',provenance:ICE_BRENT_PROV});
+  if((z.weekday>=2&&z.weekday<=5&&z.minutes>=45&&z.minutes<60))return base(key,asOf,'closed','pre-open',{reason:'ICE Brent weekday pre-open; no order matching',provenance:ICE_BRENT_PROV,coverageStatus:'partial',confidence:'medium'});
   if(((z.weekday>=1&&z.weekday<=4)&&z.minutes>=1380)||((z.weekday>=2&&z.weekday<=5)&&z.minutes<45))return base(key,asOf,'closed','daily-maintenance',{reason:'daily 23:00-01:00 London closed/maintenance window',provenance:ICE_BRENT_PROV,coverageStatus:'partial',confidence:'high'});
-  return base(key,asOf,'open','ice-electronic-regular',{reason:'standard ICE Brent electronic hours; holiday overlay incomplete',provenance:ICE_BRENT_PROV,coverageStatus:'partial',confidence:'medium'});
+  return base(key,asOf,'open','ice-electronic-regular',{reason:'standard ICE Brent electronic hours; Sunday overnight remains continuous into Monday morning; holiday overlay incomplete',provenance:ICE_BRENT_PROV,coverageStatus:'partial',confidence:'medium'});
  }
  if(key==='cash-index-unverified')return base(key,asOf,'unknown','cash-index-calendar-unverified',{reason:'cash indices are calculated benchmarks rather than directly tradable venues; exact provider calculation scope/calendar not verified',coverageStatus:'missing',confidence:'low',provenance:null});
  if(key==='cfd-broker-unverified')return base(key,asOf,'unknown','broker-hours-unverified',{reason:'CFD/broker-specific hours require an authorized broker-specific source; never inferred from underlying market hours',coverageStatus:'missing',confidence:'low',provenance:null});
@@ -129,19 +151,20 @@ export function assessMarketSession(instrumentKey,asOf=new Date()){
  const start=new Date(asOf),key=first.status+':'+first.session,needOpen=first.status!=='open';
  // All seeded session boundaries are five-minute aligned. Scan coarsely for
  // bounded cost, then refine inside the preceding five-minute bucket exactly.
- for(let i=1;i<=10*24*12;i++){
-  const coarseAt=new Date(start.getTime()+i*5*MINUTE);
+ const firstMinute=Math.floor(start.getTime()/MINUTE)*MINUTE+MINUTE;
+ for(let i=0;i<10*24*12;i++){
+  const coarseAt=new Date(firstMinute+i*5*MINUTE);
   const xc=evalVenue(instrumentKey,coarseAt);
   const coarseKey=xc.status+':'+xc.session;
   const changed=coarseKey!==key&&!first.nextChangeAt;
   const opened=first.status!=='open'&&!first.nextOpenAt&&xc.status==='open';
+  if(xc.status==='unknown')break; // never skip over unverified holiday/coverage gaps and invent a later open
   if(!changed&&!opened)continue;
   for(let back=4;back>=0;back--){
    const at=new Date(coarseAt.getTime()-back*MINUTE),x=evalVenue(instrumentKey,at);
    if(changed&&!first.nextChangeAt&&(x.status+':'+x.session)!==key)first.nextChangeAt=at.toISOString();
    if(opened&&first.status!=='open'&&!first.nextOpenAt&&x.status==='open')first.nextOpenAt=at.toISOString();
   }
-  if(xc.status==='unknown')break; // do not skip over unverified holiday/coverage gaps and invent a later open
   if(first.nextChangeAt&&(!needOpen||first.nextOpenAt))break;
  }
  return first;
@@ -149,11 +172,12 @@ export function assessMarketSession(instrumentKey,asOf=new Date()){
 export const VERIFIED_NASDAQ_SYMBOLS=Object.freeze({MSFT:{company:'Microsoft Corporation',venueKey:'nasdaq-listed-equity',provenance:NASDAQ_SYMBOL_PROV},TSLA:{company:'Tesla, Inc.',venueKey:'nasdaq-listed-equity',provenance:NASDAQ_SYMBOL_PROV},NVDA:{company:'NVIDIA Corporation',venueKey:'nasdaq-listed-equity',provenance:NASDAQ_SYMBOL_PROV}});
 export function resolveMarketInstruments(text){
  const t=' '+String(text||'').toLowerCase()+' ',out=new Set();
- if(/\b(gbp\s*\/\s*usd|gbpusd|cable|sterling\/dollar|pound\/dollar)\b/.test(t))out.add('fx-gbpusd-indicative');
- if(/\b(nyse\s*[:#-]?\s*[a-z]{1,5}|nyse[- ]listed)\b/.test(t))out.add('nyse-listed-equity');
- if(/\b(nasdaq\s*[:#-]?\s*[a-z]{1,5}|nasdaq[- ]listed)\b/.test(t))out.add('nasdaq-listed-equity');
+ if(/\b(gbp\s*\/\s*usd|gbpusd|sterling\/dollar|pound\/dollar)\b/.test(t))out.add('fx-gbpusd-indicative');
+ if(/\bcable\b/.test(t)&&(/\bcable\b.{0,25}\b(fx|forex|currency|sterling|pound|dollar|exchange rate)\b/.test(t)||/\b(fx|forex|currency|sterling|pound|dollar|exchange rate)\b.{0,25}\bcable\b/.test(t)))out.add('fx-gbpusd-indicative');
+ if(/\bnyse\s*[:#-]\s*[a-z]{1,5}\b/.test(t)||/\bnyse[- ]listed\b/.test(t))out.add('nyse-listed-equity');
+ if(/\bnasdaq\s*[:#-]\s*[a-z]{1,5}\b/.test(t)||/\bnasdaq[- ]listed\b/.test(t))out.add('nasdaq-listed-equity');
  const resolvedTokens=new Set(t.match(/[a-z0-9.]+/g)||[]);for(const sym of Object.keys(VERIFIED_NASDAQ_SYMBOLS))if(resolvedTokens.has(sym.toLowerCase()))out.add('nasdaq-listed-equity');
- if(/\b(lse\s*[:#-]?\s*[a-z0-9.]{1,8}|london stock exchange)\b/.test(t)||/\b[a-z0-9]{1,6}\.l\b/.test(t))out.add('lse-listed-equity');
+ if(/\blse\s*[:#-]\s*[a-z0-9.]{1,8}\b/.test(t)||/\blse[- ]listed\b/.test(t)||/\blondon stock exchange[- ]listed\b/.test(t)||/\blisted on (?:the )?london stock exchange\b/.test(t)||/\b[a-z0-9]{1,6}\.l\b/.test(t))out.add('lse-listed-equity');
  if(/\bnymex\s+(?:wti\s+)?crude\b/.test(t)||/\bcme\s+wti\b/.test(t)||/\bnymex\s+wti\b/.test(t)||/\bcl\s+futures?\b/.test(t))out.add('cme-wti-cl');
  if(/\bcomex\s+gold\b/.test(t)||/\bgc\s+futures?\b/.test(t))out.add('comex-gold-gc');
  if(/\bice\s+brent\b/.test(t)||/\bbrent\s+b\s+futures?\b/.test(t))out.add('ice-brent-b');
@@ -181,7 +205,8 @@ export function compactSessionNote(sessions,{max=72}={}){
  if(!relevant.length)return'';
  const parts=[];
  for(const x of relevant.slice(0,2)){
-  if(x.status==='closed')parts.push(`${x.short} closed — reopening reaction possible`);
+  if(x.instrumentKey==='cfd-broker-unverified')parts.push('broker CFD hours unknown — not underlying tradability');
+  else if(x.status==='closed')parts.push(`${x.short}${x.instrumentKey==='fx-gbpusd-indicative'?' indicative':''} closed — reopening reaction possible`);
   else if(x.status==='unknown')parts.push(`${x.short} hours unknown`);
   else parts.push(`${x.short} ${x.session}`);
  }
