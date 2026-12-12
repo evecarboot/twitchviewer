@@ -388,7 +388,7 @@ export function compactMarketMap(ev) {
   // forecasts: corroboration can establish what was reported, while direction
   // remains explicitly reported rather than a prediction.
   const move = parseMarketMoveHeadline(h);
-  if (move.isMarketMove && move.moves.length >= 2) {
+  if (move.isMarketMove && (move.moves.length >= 2 || move.moves.some((m) => m.asset === 'stocks' || m.asset === 'bonds'))) {
     if (move.forecastOnly) return none('forward-looking or incomplete market move — not an established observed move');
     const mmr = ev.scoreMeta?.research?.claimSupport?.marketMove;
     const okStatus = ['related-authority-report', 'corroborated-by-broadcaster'].includes(ev.scoreMeta?.research?.status);
@@ -512,7 +512,7 @@ export function compactMarketMap(ev) {
   // not a claim of supply loss and requires an actual current attack/security
   // incident, not an arrest, denial, historical reference or speculation.
   if (tags.includes('geopolitical-sanctions') && /\b(projectile|missile|drone|airstrike|ballistic|attack|strike)\b/.test(h)) {
-    if (/\b(arrested|foiled|thwarted|denied|denies|speculation|could|may|might|threatened|historical|anniversary|past attack|no damage|without damage|no impact|no supply impact)\b/.test(h)) {
+    if (/\b(arrested|foiled|thwarted|denied|denies|speculation|could|may|might|threatened|historical|anniversary|past attack|no damage|without damage|no impact|no supply impact|judge|court|death sentence|bomber)\b/.test(h)||/\b(?:downed|intercepted)\b.{0,35}\bdrone\b/.test(h)) {
       return none('no actual current geographically bound attack established — arrest, denial, history or speculation is insufficient');
     }
     const attackRe=/\b(projectile|missile|drone|airstrike|ballistic|attack|strike)\b/g;

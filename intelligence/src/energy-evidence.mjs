@@ -8,6 +8,7 @@ import { evidenceText } from './rate-evidence.mjs';
 const norm = (text) => evidenceText(text).toLowerCase();
 
 function commodityOf(h) {
+  if (/\b(olive|palm|coconut|soybean|rapeseed|canola|vegetable|cooking)\s+oil\b/.test(h)) return { key: null, asset: null, priceNoun: 'energy prices', supplyNoun: 'energy supply', scarceNoun: 'energy' };
   const refined = /\b(refinery|refineries|fuel|gasoline|diesel|petrol)\b/.test(h);
   const explicitOil = /\b(oil|crude|brent|wti)\b/.test(h);
   const explicitGas = !explicitOil && /\b(natural gas|lng|gas pipeline|gas supply|gas output|gas production)\b/.test(h);
@@ -19,7 +20,7 @@ function commodityOf(h) {
 
 const NO_LOSS_RE = /\b(unaffected|not affected|no (?:material |actual |oil |gas |fuel |output |production |supply )*(?:loss|reduction|disruption|interruption)|without (?:loss|disruption|interruption)|avoids? disruption|averted|output (?:remains|is|stays) (?:unchanged|stable|normal)|continues? (?:normally|operating|running)|remains? (?:open|operational|running))\b/;
 const DENIED_RE = /\b(denies|denied|denying|no truth to|rejects? reports?|dismisses? reports?|refutes?)\b/;
-const FUTURE_RE = /\b(may|might|could|possibly|potentially|expected to|set to|poised to|considering|weighing|due to close|will close|will resume|will reopen|will restart|due to resume|due to reopen|due to restart|tomorrow|next week|next month|next year)\b/;
+const FUTURE_RE = /\b(may|might|could|possibly|potentially|expected to|estimate[sd]?|forecast(?:s|ed)?|project(?:s|ed|ion)?|threatens? to|set to|poised to|considering|weighing|due to close|will close|will resume|will reopen|will restart|due to resume|due to reopen|due to restart|tomorrow|next week|next month|next year)\b/;
 const DISRUPTION_RE = /\b(shutdowns?|shut(?:s|down)?|closures?|closed|halts?|halted|disruptions?|outages?|supply cuts?|output cuts?|embargo(?:es|ed)?|blocked|curtail(?:ed|ment)?|suspended|stops?|stopped)\b/;
 const RECOVERY_RE = /\b(resumes?|resumed|restarts?|restarted|reopens?|reopened|restored|restores?|returns? online|back online|increases output|production rises|supply increase)\b/;
 const DEMAND_RE = /\b(conserve fuel|conserv\w+ fuel|save fuel|saving fuel|fuel conservation|ration(?:ing|ed|s)?(?:\s+fuel)?|reduce[sd]? (?:fuel )?(?:consumption|demand)|demand (?:falls|falling|dropped|drops|weakens)|lower fuel demand|cut(?:ting)? fuel use)\b/;
