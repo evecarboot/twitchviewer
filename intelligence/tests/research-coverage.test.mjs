@@ -28,7 +28,7 @@ test('independent parser blockers reject negated forecast historical unrelated-c
  assert.equal(r.status,'claim-mismatch');assert.notEqual(r.claimSupport?.marketMove?.supportedActual,true,'research: negation/expectation is not an actual gold fall');
  r=await verifyBlocker('Stocks plunge, bonds rally','Stocks were expected to plunge. Bonds could rally tomorrow.','future-multi');
  assert.equal(r.status,'claim-mismatch');assert.notEqual(r.claimSupport?.marketMove?.supportedActual,true,'research: expected/future moves are not actual moves');
- r=await verifyBlocker('Oil falls as demand weakens','Oil falls. Demand for computer chips weakens.','unbound-demand-cause');
+ r=await verifyBlocker('Oil falls as demand weakens','Oil falls in afternoon trading. Demand for computer chips weakens.','unbound-demand-cause');
  assert.equal(r.status,'corroborated-by-broadcaster');assert.equal(r.claimSupport?.marketMove?.supportedActual,true,'research: oil move itself may be corroborated');assert.notEqual(r.claimSupport?.marketMove?.reasonCorroborated,true,'research: unrelated demand clause is not cause corroboration');
  r=await verifyBlocker('Gold falls','Gold fell last year.','historical-gold');
  assert.equal(r.status,'claim-mismatch');assert.notEqual(r.claimSupport?.marketMove?.supportedActual,true,'research: historical move is not the current occurrence');

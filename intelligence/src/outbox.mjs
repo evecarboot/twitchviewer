@@ -12,6 +12,7 @@ import path from 'node:path';
 import { utcNow, londonNow } from './clock.mjs';
 import { redactSecret } from './util.mjs';
 import { buildEventIdentity, identitiesCompatible, identityStrength, materialEvidenceVersion } from './event-identity.mjs';
+import { sessionsForText, compactSessionNote } from './market-sessions.mjs';
 
 const TIER_RANK = { low: 0, medium: 1, high: 2, critical: 3 };
 
@@ -84,6 +85,9 @@ export class Outbox {
     const label = (s) => s.replace(/^the /i, '').replace('British pound', 'GBP').replace('US dollar', 'USD').replace(/^euro$/, 'EUR').replace('US government bonds (Treasuries)', 'Treasuries').replace('UK government bonds (gilts)', 'gilts').replace('euro-area government bonds', 'euro-area bonds').replace('crude oil (Brent/WTI)', 'Brent/WTI oil');
     const arrow = (d) => d === 'potentially bullish' || d === 'reported higher' ? '↑' : d === 'potentially bearish' || d === 'reported lower' ? '↓' : d === 'mixed' ? '↔' : '?';
     const exposure = mm.exposures.filter((x) => !/shipping insurance\/freight/.test(x.instrument)).slice(0, 3);
+    const sessionAsOf = opts.asOf || new Date();
+    const sessionKeysText = [headline, ...exposure.map((x) => x.instrument)].join(' ');
+    const sessionNote = exposure.some((x) => String(x.direction).startsWith('reported')) ? '' : compactSessionNote(sessionsForText(sessionKeysText, sessionAsOf), { max: 52 });
     const sev = withSeverity ? (ev.tier === 'critical' ? '🔴 ' : ev.tier === 'high' ? '🟠 ' : '') : '';
     const research = ev.scoreMeta?.research;
     const marker = research?.status === 'related-authority-report'
@@ -114,7 +118,11 @@ export class Outbox {
       const hLine = `**Headline:** ${sev}${opts.headlinePrefix || ''}${headline} (${source}, ${marker})`;
       const mLine = `**Meaning:** ${meaning}`;
       const aLine = `**Assets:** ${names.length ? names.join(', ') : 'none established'}`;
-      const dLine = `**Direction:** ${dirs.length ? dirs.join(' · ') + ' — conditional, not advice' : '? unknown — insufficient evidence, not advice'}`;
+      const sessionSuffix = sessionNote ? `; ${sessionNote}` : '';
+      const moveSession = ev.scoreMeta?.research?.claimSupport?.marketMove?.sessionContext;
+      const allReported = dirs.length && dirs.every((x) => x.includes(' reported'));
+      const moveSessionTail = allReported ? { 'after-hours': ' — reported after-hours, not advice', 'pre-market': ' — reported pre-market, not advice', 'opening-auction': ' — reported in opening auction, not advice', 'closing-auction': ' — reported in closing auction, not advice', 'regular-intraday-indicative': ' — reported intraday, not advice' }[moveSession] || null : null;
+      const dLine = `**Direction:** ${dirs.length ? dirs.join(' · ') + (moveSessionTail || ' — conditional, not advice') + sessionSuffix : '? unknown — insufficient evidence, not advice' + sessionSuffix}`;
       let lines = [hLine, mLine, aLine, dLine];
       let total = lines.join('\n').length + releaseExtra.length;
       // optional inline provenance extras, only while they fit

@@ -25,6 +25,7 @@ import { Store } from './store.mjs';
 import { Pipeline } from './pipeline.mjs';
 import { LlmLayer } from './llm.mjs';
 import { Outbox } from './outbox.mjs';
+import { marketSessionCoverage } from './market-sessions.mjs';
 import { Secrets } from './secrets.mjs';
 
 
@@ -117,6 +118,7 @@ export class Service {
       store: this.store.counts(),
       publicSources: this.cfg.publicSources?.enabled ? publicSourceStatus() : [],
       researchCoverage: this.researchCoverage || {},
+      marketSessions: marketSessionCoverage(new Date()),
       llmMode: this.llm.available() ? 'small-model enhancement available (deterministic primary)' : 'deterministic-only (model disabled or unavailable)',
       deliveryMode: this.outbox.deliveryActive() ? 'LIVE DELIVERY ENABLED' : 'dry-run (spool only, no network)',
       recentLog: this.logLines.slice(-30),

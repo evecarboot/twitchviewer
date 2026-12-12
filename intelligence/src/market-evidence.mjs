@@ -88,10 +88,21 @@ function corroboratesCause(clause,reason,asset){
  const clauseStems=new Set((c.match(/[a-z]{4,}/g)||[]).map(stem));
  return terms.every((w)=>clauseStems.has(w));
 }
+export function marketMoveSessionContext(text){
+ const h=norm(text);
+ if(/\bafter[- ]hours?\b|\bpost[- ]market\b|\bextended[- ]hours\b/.test(h))return'after-hours';
+ if(/\bpre[- ]market\b|\bpremarket\b|\bbefore the bell\b/.test(h))return'pre-market';
+ if(/\bopening auction\b/.test(h))return'opening-auction';
+ if(/\bclosing auction\b/.test(h))return'closing-auction';
+ if(/\bregular trading\b|\bcash session\b|\bmorning trading\b|\bafternoon trading\b|\bin early trade\b|\bin late trade\b/.test(h))return'regular-intraday-indicative';
+ const tm=h.match(/\b(?:at|by)\s+(\d{1,2}(?:\s+\d{2})?\s+(?:a m|p m|am|pm))(?:\s+(et|est|edt|gmt|utc|london time))\b/);
+ if(tm)return'timestamp:'+tm[1].replace(/\s+/g,'')+':'+tm[2].replace(/\s+/g,'-');
+ return null;
+}
 export function parseMarketMoveHeadline(headline){
  const h=norm(headline);
  const forecastOnly=/\b(heads for|set for|expected to|forecast|could|may|might|poised to)\b/.test(h);
- const reason=(h.match(/\b(?:as|after|on)\s+([a-z\s]{4,60})$/)||[])[1]?.trim()||null;
+ let reason=(h.match(/\b(?:as|after|on)\s+([a-z\s]{4,60})$/)||[])[1]?.trim()||null;if(reason&&/^(?:hours?|hours? trading|trading)\b/.test(reason))reason=null;
  const clauses=String(headline||"").toLowerCase().split(/,| and | as | after | on /).map(x=>norm(x)).filter(Boolean);
  const moves=[];const seen=new Set();
  for(const c of clauses){
@@ -100,11 +111,12 @@ export function parseMarketMoveHeadline(headline){
      if(!seen.has(key)){seen.add(key);moves.push({asset:key,instrument:label.trim(),direction,clause:c});}
    }
  }
- return {isMarketMove:moves.length>0,moves,reason,forecastOnly};
+ return {isMarketMove:moves.length>0,moves,reason,forecastOnly,sessionContext:marketMoveSessionContext(headline)};
 }
 export function marketMoveClaimSupport(headline,articleText,publishedAt=null,eventObservedAt=null){
  const target=parseMarketMoveHeadline(headline);if(!target.isMarketMove)return target.forecastOnly?{isMarketMove:true,forecastOnly:true,supportedActual:false,supportReason:'forward-looking or incomplete market move'}:null;
- const clauses=String(articleText||'').toLowerCase().split(/[.!?\n;]+| and /).map(norm).filter(Boolean);
+ const articleForClauses=String(articleText||'').replace(/a\.m\./gi,'am').replace(/p\.m\./gi,'pm');
+ const clauses=articleForClauses.toLowerCase().split(/[.!?\n;]+| and /).map(norm).filter(Boolean);
  const supported=[],contradictory=[],supportingClauses={};
  for(const m of target.moves){
    const yes=[],opposite=[];
@@ -116,13 +128,23 @@ export function marketMoveClaimSupport(headline,articleText,publishedAt=null,eve
    if(yes.length){supported.push(m);supportingClauses[m.asset]=yes}
    if(opposite.length)contradictory.push(m);
  }
- const all=supported.length===target.moves.length&&contradictory.length===0;
+ let all=supported.length===target.moves.length&&contradictory.length===0;
+ const supportingSessions=[];
+ for(const cs of Object.values(supportingClauses))for(const c of cs){const sc=marketMoveSessionContext(c);if(sc)supportingSessions.push(sc)}
+ let sessionContext=target.sessionContext||null,sessionEvidence='none',sessionMismatch=false;
+ if(target.sessionContext){
+   if(supportingSessions.includes(target.sessionContext))sessionEvidence='headline-and-article';
+   else sessionMismatch=true;
+ }else if(supportingSessions.length){
+   sessionContext=supportingSessions[0];sessionEvidence='article-only';
+ }else sessionMismatch=true;
+ if(sessionMismatch)all=false;
  let reasonCorroborated=null;
  if(target.reason){
    reasonCorroborated=target.moves.some((m)=>(supportingClauses[m.asset]||[]).some((c)=>corroboratesCause(c,target.reason,m.asset)));
  }
  const eday=String(eventObservedAt||'').slice(0,10),pday=String(publishedAt||'').slice(0,10);
- return {isMarketMove:true,moves:target.moves,supportedMoves:supported,contradictory:contradictory.length>0,supportedActual:all,reason:target.reason,reasonCorroborated,dateConsistency:!!(eday&&pday&&eday===pday),supportReason:all?(reasonCorroborated===false?'asset moves corroborated; claimed cause not corroborated':'asset moves corroborated'):contradictory.length?'contradictory asset direction evidence':'one or more claimed asset moves missing, non-current, negated or opposite'};
+ return {isMarketMove:true,moves:target.moves,supportedMoves:supported,contradictory:contradictory.length>0,supportedActual:all,sessionContext,sessionEvidence,sessionMismatch,reason:target.reason,reasonCorroborated,dateConsistency:!!(eday&&pday&&eday===pday),supportReason:all?(reasonCorroborated===false?'asset moves corroborated; claimed cause not corroborated':'asset moves corroborated'):sessionMismatch?'missing or mismatched timestamp/session evidence':contradictory.length?'contradictory asset direction evidence':'one or more claimed asset moves missing, non-current, negated or opposite'};
 }
 export function parseIssuerPolicyHeadline(headline){
  const h=norm(headline);const future=/\b(proposed|proposes|aims to|will (?:raise|adopt|implement|introduce|retain|increase)|plans to|set to|to retain|by fiscal \d{4}|by \d{4})\b/.test(h);

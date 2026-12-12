@@ -156,8 +156,8 @@ export function buildEventIdentity(ev) {
   const move = parseMarketMoveHeadline(headline);
   if (move.isMarketMove) {
     const mv = move.moves.map((m) => m.asset + ':' + m.direction).sort().join(',') || 'unbound';
-    const semantic = { type: 'market-move-report', actor: 'market', occurrenceDate: explicitHeadlineDate(h), action: move.forecastOnly ? 'forecasted-move' : 'reported-move', assets: mv, reasonKey: move.reason || 'unattributed' };
-    return { ...base, ...semantic, key: 'market-move|' + mv + '|' + semantic.reasonKey + '|' + (semantic.occurrenceDate || 'undated'), strength: 46 };
+    const semantic = { type: 'market-move-report', actor: 'market', occurrenceDate: explicitHeadlineDate(h), action: move.forecastOnly ? 'forecasted-move' : 'reported-move', assets: mv, reasonKey: move.reason || 'unattributed', sessionContext: move.sessionContext || 'unspecified' };
+    return { ...base, ...semantic, key: 'market-move|' + mv + '|' + semantic.reasonKey + '|' + semantic.sessionContext + '|' + (semantic.occurrenceDate || 'undated'), strength: 46 };
   }
   const policy = parseIssuerPolicyHeadline(headline);
   if (policy?.isIssuerPolicy) {
@@ -241,7 +241,7 @@ export function identitiesCompatible(a, b) {
     return closeInTime(a, b, 24);
   }
   if (a.type === 'market-move-report' || a.type === 'issuer-sector-policy') {
-    if (a.type !== b.type || a.actor !== b.actor || a.action !== b.action || a.assets !== b.assets || a.reasonKey !== b.reasonKey || a.actual !== b.actual) return false;
+    if (a.type !== b.type || a.actor !== b.actor || a.action !== b.action || a.assets !== b.assets || a.reasonKey !== b.reasonKey || (a.sessionContext || 'unspecified') !== (b.sessionContext || 'unspecified') || a.actual !== b.actual) return false;
     if (a.occurrenceDate && b.occurrenceDate && a.occurrenceDate !== b.occurrenceDate) return false;
     return closeInTime(a, b, 48);
   }
