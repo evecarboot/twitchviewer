@@ -62,6 +62,82 @@ export const US_CPI_YOY_IDENTITY = Object.freeze({
   currency: 'USD', region: 'US', indicator: 'cpi-all-items-yoy', unit: 'percent',
   measure: 'yoy-percent-change', frequency: 'monthly', seriesId: 'CUUR0000SA0',
 });
+
+// Canonical machine identity for the UK headline CPI twelve-month rate.
+// This is the directly published annual rate series D7G7 in dataset MM23 —
+// not CPIH (L55O), core CPI, RPI, an index level, or a monthly change.
+export const UK_CPI_YOY_IDENTITY = Object.freeze({
+  currency: 'GBP', region: 'UK', indicator: 'cpi-all-items-yoy', unit: 'percent',
+  measure: 'yoy-percent-change', frequency: 'monthly', seriesId: 'D7G7', datasetId: 'MM23',
+});
+
+// Canonical machine identity for the Bank of England Official Bank Rate level.
+// IUDBEDR is the official IADB series; it is not a market-implied rate, SONIA,
+// a forecast, or a target range midpoint.
+export const BOE_BANK_RATE_IDENTITY = Object.freeze({
+  currency: 'GBP', region: 'UK', indicator: 'bank-rate-level', unit: 'percent',
+  measure: 'rate-level', frequency: 'point-in-time', rateBasis: 'official-bank-rate-level', seriesId: 'IUDBEDR',
+});
+
+function lastSundayUtcDay(year, monthIndex) {
+  const d = new Date(Date.UTC(year, monthIndex + 1, 0));
+  return d.getUTCDate() - d.getUTCDay();
+}
+function londonOffsetHours(dateUtc) {
+  // Europe/London: BST starts 01:00Z on the last Sunday of March and ends
+  // 01:00Z on the last Sunday of October. Date arithmetic is UTC-explicit.
+  const y = dateUtc.getUTCFullYear();
+  const start = Date.UTC(y, 2, lastSundayUtcDay(y, 2), 1);
+  const end = Date.UTC(y, 9, lastSundayUtcDay(y, 9), 1);
+  const t = dateUtc.getTime();
+  return t >= start && t < end ? 1 : 0;
+}
+// ONS consumer-price releases publish at 07:00 UK time. Return the UTC instant
+// for a release date (yyyy-mm-dd). June therefore maps to 06:00Z while winter
+// dates map to 07:00Z; no fixed UTC shortcut is used.
+export function ukCpiReleaseInstant(dateIso) {
+  const [y, mo, d] = dateIso.split('-').map(Number);
+  const probe = new Date(Date.UTC(y, mo - 1, d, 12));
+  const off = londonOffsetHours(probe);
+  return new Date(Date.UTC(y, mo - 1, d, 7 - off, 0));
+}
+const ukCpiEntry = ([period, date, slug]) => ({
+  id: 'uk-cpi-yoy-' + period,
+  kind: 'macro-release',
+  institution: 'UK Office for National Statistics',
+  releaseAt: ukCpiReleaseInstant(date).toISOString(),
+  referencePeriod: period,
+  scheduledReleaseTime: '07:00 Europe/London',
+  provenance: 'ons.gov.uk/releases/' + slug + ' (official release calendar, verified 2026-12-12); series https://www.ons.gov.uk/economy/inflationandpriceindices/timeseries/d7g7/mm23/data under Open Government Licence v3.0',
+  verified: true,
+  ...UK_CPI_YOY_IDENTITY,
+});
+// Bounded confirmed seed set only. These entries are intentionally few rather
+// than a broad unverified calendar scrape; coverage can be extended only after
+// the same official release-calendar verification.
+const UK_CPI_CONFIRMED = [
+  ['2026-10', '2026-11-18', 'consumerpriceinflationukoctober2026'],
+  ['2026-11', '2026-12-16', 'consumerpriceinflationuknovember2026'],
+  ['2026-12', '2027-01-20', 'consumerpriceinflationukdecember2026'],
+];
+function boeReleaseInstant(dateIso) {
+  const [y, mo, d] = dateIso.split('-').map(Number);
+  const probe = new Date(Date.UTC(y, mo - 1, d, 12));
+  const off = londonOffsetHours(probe);
+  return new Date(Date.UTC(y, mo - 1, d, 12 - off, 0));
+}
+const boeEntry = (dateIso) => ({
+  id: 'boe-bank-rate-' + dateIso,
+  kind: 'central-bank-decision',
+  institution: 'Bank of England Monetary Policy Committee',
+  releaseAt: boeReleaseInstant(dateIso).toISOString(),
+  referencePeriod: dateIso,
+  scheduledReleaseTime: '12:00 Europe/London',
+  provenance: 'bankofengland.co.uk/monetary-policy/upcoming-mpc-dates and /monetary-policy-summary-and-minutes/2026/december-2026 (official confirmed schedule, verified 2026-12-12); IADB IUDBEDR CSV export under Bank statistical code/Open Government Licence terms',
+  verified: true,
+  ...BOE_BANK_RATE_IDENTITY,
+});
+const BOE_CONFIRMED = ['2026-11-05', '2026-12-17'];
 function etReleaseInstant(dateIso,hour=8,minute=30){
  const [y,mo,d]=dateIso.split('-').map(Number);const probe=new Date(Date.UTC(y,mo-1,d,12));const off=usEasternOffsetHours(probe);return new Date(Date.UTC(y,mo-1,d,hour+off,minute));
 }
@@ -83,6 +159,8 @@ export const SCHEDULE = [
   ...FOMC_2026.map((d) => fomcEntry(d, 'federalreserve.gov/monetarypolicy/fomccalendars.htm (fetched 2026-12-09)')),
   ...CPI_2026.map(cpiEntry),
   ...CPI_2027.map(cpiEntry),
+  ...UK_CPI_CONFIRMED.map(ukCpiEntry),
+  ...BOE_CONFIRMED.map(boeEntry),
 ];
 
 const HOUR = 3600000;
@@ -281,6 +359,168 @@ export function validateBlsCpiParsed(parsed,referencePeriod){
 export function blsCpiApiUrl(referencePeriod){
  const y=Number(referencePeriod.slice(0,4));return 'https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SA0?startyear='+(y-1)+'&endyear='+y;
 }
+function finitePercent(v){
+ if(typeof v==='number')return Number.isFinite(v)&&Math.abs(v)<=100?v:null;
+ if(typeof v!=='string')return null;
+ const t=v.trim().replace(/,/g,'');if(!t||['..','-','na','n/a','null'].includes(t.toLowerCase()))return null;
+ const n=Number(t);return Number.isFinite(n)&&Math.abs(n)<=100?n:null;
+}
+function monthNumber(row){
+ const m=String(row?.month||'').trim().toUpperCase();
+ if(/^\d{1,2}$/.test(m)){const n=Number(m);return n>=1&&n<=12?n:null}
+ const names={JAN:1,JANUARY:1,FEB:2,FEBRUARY:2,MAR:3,MARCH:3,APR:4,APRIL:4,MAY:5,JUN:6,JUNE:6,JUL:7,JULY:7,AUG:8,AUGUST:8,SEP:9,SEPTEMBER:9,OCT:10,OCTOBER:10,NOV:11,NOVEMBER:11,DEC:12,DECEMBER:12};
+ if(names[m])return names[m];
+ const d=String(row?.date||'').toUpperCase().match(/\b(?:19|20)\d{2}\s+([A-Z]+)\b/);
+ return d?names[d[1]]||null:null;
+}
+// Parse only the directly published ONS headline CPI annual-rate series. The
+// endpoint supplies date-level update metadata, not an exact publication time;
+// callers must use first-official-observation as an upper bound instead.
+export function parseOnsCpiYoY(json,referencePeriod){
+ const d=json?.description||{};
+ if(d.cdid!=='D7G7'||String(d.datasetId||'').toUpperCase()!=='MM23')return null;
+ if(!/CPI ANNUAL RATE 00: ALL ITEMS 2015=100/i.test(String(d.title||'')))return null;
+ if(!['%','percent','percentage'].includes(String(d.unit||d.preUnit||'').trim().toLowerCase()))return null;
+ const rows=json?.months;if(!Array.isArray(rows))return null;
+ const [y,m]=String(referencePeriod||'').split('-').map(Number);if(!Number.isFinite(y)||!Number.isFinite(m))return null;
+ const matches=[];
+ for(const r of rows){
+  const ry=Number(r?.year||String(r?.date||'').match(/\b(?:19|20)\d{2}\b/)?.[0]);
+  const rm=monthNumber(r);
+  if(ry===y&&rm===m)matches.push(r);
+ }
+ if(!matches.length)return null;
+ const first=matches[0];const value=finitePercent(first.value);
+ if(value==null)return null;
+ for(const r of matches.slice(1)){
+  const v=finitePercent(r.value);
+  if(v==null||Math.abs(v-value)>0.000001)return null;
+ }
+ const update=String(first.updateDate||'');
+ if(!Number.isFinite(Date.parse(update)))return null;
+ return {value,preciseValue:value,seriesId:'D7G7',datasetId:'MM23',referencePeriod,derivation:'official-published-annual-rate',observationUpdateDate:update,sourceDataset:'MM23'};
+}
+export function validateOnsCpiParsed(parsed,referencePeriod){
+ const errors=[];const p=parsed&&typeof parsed==='object'?parsed:{};
+ if(p.seriesId!=='D7G7')errors.push('seriesId-mismatch');
+ if(p.datasetId!=='MM23')errors.push('datasetId-mismatch');
+ if(p.referencePeriod!==referencePeriod)errors.push('referencePeriod-mismatch');
+ if(p.derivation!=='official-published-annual-rate')errors.push('derivation-mismatch');
+ if(p.publishedAt!=null)errors.push('exact-publication-time-not-established');
+ if(!Number.isFinite(p.value)||Math.abs(p.value)>100)errors.push('percent-value-invalid');
+ if(!Number.isFinite(p.preciseValue))errors.push('precise-value-invalid');
+ if(Number.isFinite(p.value)&&Number.isFinite(p.preciseValue)&&Math.abs(p.value-p.preciseValue)>0.000001)errors.push('precise-value-mismatch');
+ if(!Number.isFinite(Date.parse(p.observationUpdateDate||'')))errors.push('observation-update-date-invalid');
+ return errors;
+}
+// Fixed series-native URL. The reference period is selected inside the exact
+// structured series response; no search/RSS/title inference is involved.
+export function onsCpiApiUrl(referencePeriod){
+ return 'https://www.ons.gov.uk/economy/inflationandpriceindices/timeseries/d7g7/mm23/data';
+}
+function boeCsvDate(dateIso) {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const [y, m, d] = dateIso.split('-').map(Number);
+  return String(d).padStart(2, '0') + '/' + months[m - 1] + '/' + y;
+}
+function parseBoeCsvDate(text) {
+  const months = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+  const m = String(text || '').trim().match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
+  if (!m || months[m[2].toLowerCase()] == null) return null;
+  return { iso: new Date(Date.UTC(+m[3], months[m[2].toLowerCase()], +m[1])).toISOString().slice(0, 10), ms: Date.UTC(+m[3], months[m[2].toLowerCase()], +m[1]) };
+}
+// Official IADB CSV export for a bounded date window. This is a documented
+// structured export endpoint, not page scraping. The exact series remains
+// IUDBEDR only.
+export function boeBankRateCsvUrl(referenceDateIso) {
+  const end = new Date(referenceDateIso + 'T00:00:00Z');
+  const start = new Date(end.getTime() - 14 * 24 * 3600000);
+  const fmt = (d) => boeCsvDate(d.toISOString().slice(0, 10));
+  return 'https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp?csv.x=yes&Datefrom=' + encodeURIComponent(fmt(start)) + '&Dateto=' + encodeURIComponent(fmt(end)) + '&SeriesCodes=IUDBEDR&CSVF=TT&UsingCodes=Y&VPD=N&VFD=N';
+}
+// Parse the decision-day Official Bank Rate and the immediately preceding
+// business-day observation. The daily series is date-level evidence; exact
+// publication time is represented only by first official observation upstream.
+export function parseBoeBankRateDecisionCsv(text, referenceDateIso) {
+  const lines = String(text || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  if (!lines.includes('SERIES,DESCRIPTION') || !lines.includes('IUDBEDR,Official Bank Rate')) return null;
+  if (!lines.some((x) => x === 'DATE,IUDBEDR')) return null;
+  if (lines.some((x) => /^DATE,/.test(x) && x !== 'DATE,IUDBEDR')) return null;
+  const rows = [];
+  for (const line of lines.slice(lines.indexOf('DATE,IUDBEDR') + 1)) {
+    const parts = line.split(',');
+    if (parts.length !== 2) return null;
+    const d = parseBoeCsvDate(parts[0]);
+    const value = finitePercent(parts[1]);
+    if (!d || value == null || value < 0) return null;
+    rows.push({ date: d.iso, ms: d.ms, value });
+  }
+  rows.sort((a, b) => a.ms - b.ms);
+  const seen = new Map();
+  for (const r of rows) {
+    if (seen.has(r.date) && Math.abs(seen.get(r.date).value - r.value) > 0.000001) return null;
+    seen.set(r.date, r);
+  }
+  const unique = [...seen.values()].sort((a, b) => a.ms - b.ms);
+  const idx = unique.findIndex((r) => r.date === referenceDateIso);
+  if (idx < 1) return null;
+  const cur = unique[idx], prior = unique[idx - 1];
+  const diff = Math.round((cur.value - prior.value) * 10000) / 10000;
+  const outcome = diff > 0.000001 ? 'hike' : diff < -0.000001 ? 'cut' : 'hold';
+  return {
+    seriesId: 'IUDBEDR', referencePeriod: referenceDateIso, value: cur.value, preciseValue: cur.value,
+    previousValue: prior.value, outcome, magnitudePctPoints: outcome === 'hold' ? 0 : Math.abs(diff),
+    rateBasis: 'official-bank-rate-level', derivation: 'official-iadb-decision-day-level-change',
+    decisionDate: cur.date, previousObservationDate: prior.date,
+  };
+}
+export function validateBoeBankRateParsed(parsed, referenceDateIso) {
+  const errors = []; const p = parsed && typeof parsed === 'object' ? parsed : {};
+  if (p.seriesId !== 'IUDBEDR') errors.push('seriesId-mismatch');
+  if (p.referencePeriod !== referenceDateIso) errors.push('referencePeriod-mismatch');
+  if (p.rateBasis !== 'official-bank-rate-level') errors.push('rateBasis-mismatch');
+  if (p.derivation !== 'official-iadb-decision-day-level-change') errors.push('derivation-mismatch');
+  if (p.publishedAt != null) errors.push('exact-publication-time-not-established');
+  if (!Number.isFinite(p.value) || p.value < 0 || p.value > 100) errors.push('rate-value-invalid');
+  if (!Number.isFinite(p.previousValue) || p.previousValue < 0 || p.previousValue > 100) errors.push('previous-rate-invalid');
+  if (!['hike', 'cut', 'hold'].includes(p.outcome)) errors.push('outcome-invalid');
+  const expected = Math.round((p.value - p.previousValue) * 10000) / 10000;
+  const outcome = expected > 0.000001 ? 'hike' : expected < -0.000001 ? 'cut' : 'hold';
+  if (Number.isFinite(expected) && outcome !== p.outcome) errors.push('outcome-recalculation-mismatch');
+  if (p.outcome === 'hold' ? p.magnitudePctPoints !== 0 : Math.abs(Math.abs(expected) - p.magnitudePctPoints) > 0.0002) errors.push('magnitude-recalculation-mismatch');
+  if (p.decisionDate !== referenceDateIso) errors.push('decision-date-mismatch');
+  return errors;
+}
+async function refreshBoeRateResult(ev,results,fetcher,now){
+ const prior=results[ev.id];const priorFetched=Date.parse(prior?.fetchedAt||'');
+ if(prior?.parsed&&!prior.error&&Number.isFinite(priorFetched)&&now.getTime()-priorFetched<24*3600000)return false;
+ if(prior?.error&&Number.isFinite(priorFetched)&&now.getTime()-priorFetched<60000)return false;
+ const url=boeBankRateCsvUrl(ev.referencePeriod);
+ try{
+  const res=await fetcher(url,{redirect:'error',signal:AbortSignal.timeout(9000),headers:{'User-Agent':'TwitchViewerIntelligence/1.0 (local reader; BoE OGL statistical data)','Accept':'text/csv'}});
+  if(!res.ok)throw new Error('HTTP '+res.status);
+  const parsed=parseBoeBankRateDecisionCsv(await boundedText(res),ev.referencePeriod);
+  const firstObserved=prior?.firstObservedAt||(parsed?now.toISOString():null);
+  const materiallyRevised=!!(prior?.parsed&&parsed&&['value','previousValue','outcome','magnitudePctPoints'].some((k)=>prior.parsed[k]!==parsed[k]));
+  results[ev.id]={fetchedAt:now.toISOString(),url,parsed,firstObservedAt:firstObserved,expiresAt:new Date(now.getTime()+24*3600000).toISOString(),revisedFrom:materiallyRevised?prior.parsed.value:null,revisionDetected:materiallyRevised,error:parsed?null:'decision-date-observation-not-found'};
+ }catch(e){results[ev.id]={fetchedAt:now.toISOString(),url,parsed:prior?.parsed||null,firstObservedAt:prior?.firstObservedAt||null,expiresAt:new Date(now.getTime()+60000).toISOString(),error:String(e?.message||e).slice(0,120)}}
+ return true;
+}
+async function refreshOnsCpiResult(ev,results,fetcher,now){
+ const prior=results[ev.id];const priorFetched=Date.parse(prior?.fetchedAt||'');
+ if(prior?.parsed&&!prior.error&&Number.isFinite(priorFetched)&&now.getTime()-priorFetched<24*3600000)return false;
+ if(prior?.error&&Number.isFinite(priorFetched)&&now.getTime()-priorFetched<60000)return false;
+ const url=onsCpiApiUrl(ev.referencePeriod);
+ try{
+  const res=await fetcher(url,{redirect:'error',signal:AbortSignal.timeout(9000),headers:{'User-Agent':'TwitchViewerIntelligence/1.0 (local reader; ONS Open Government Licence v3.0)','Accept':'application/json'}});
+  if(!res.ok)throw new Error('HTTP '+res.status);
+  const json=JSON.parse(await boundedText(res));const parsed=parseOnsCpiYoY(json,ev.referencePeriod);
+  const firstObserved=prior?.firstObservedAt||(parsed?now.toISOString():null);
+  const materiallyRevised=!!(prior?.parsed&&parsed&&Math.abs(Number(prior.parsed.value)-Number(parsed.value))>0.000001);
+  results[ev.id]={fetchedAt:now.toISOString(),url,parsed,firstObservedAt:firstObserved,expiresAt:new Date(now.getTime()+24*3600000).toISOString(),revisedFrom:materiallyRevised?prior.parsed.value:null,revisionDetected:materiallyRevised,error:parsed?null:'reference-period-not-found'};
+ }catch(e){results[ev.id]={fetchedAt:now.toISOString(),url,parsed:prior?.parsed||null,firstObservedAt:prior?.firstObservedAt||null,expiresAt:new Date(now.getTime()+60000).toISOString(),error:String(e?.message||e).slice(0,120)}}
+ return true;
+}
 async function refreshCpiResult(ev,results,fetcher,now){
  const prior=results[ev.id];const priorFetched=Date.parse(prior?.fetchedAt||'');
  if(prior?.parsed&&Number.isFinite(priorFetched)&&now.getTime()-priorFetched<24*3600000)return false;
@@ -302,17 +542,19 @@ async function refreshCpiResult(ev,results,fetcher,now){
 export async function refreshReleaseResults(fetcher = fetch, now = new Date()) {
   const results = readReleaseResults();
   let fetched = 0;
-  for (const ev of SCHEDULE) {
-    if (!ev.id.startsWith('fomc-')&&!ev.id.startsWith('us-cpi-yoy-')) continue;
+  for (const ev of [...SCHEDULE].sort((a, b) => Math.abs(now.getTime() - Date.parse(a.releaseAt)) - Math.abs(now.getTime() - Date.parse(b.releaseAt)))) {
+    if (!ev.id.startsWith('fomc-')&&!ev.id.startsWith('us-cpi-yoy-')&&!ev.id.startsWith('uk-cpi-yoy-')&&!ev.id.startsWith('boe-bank-rate-')) continue;
     const at = Date.parse(ev.releaseAt);
     if (now.getTime() - at < 2 * 60000) continue;           // allow the official statement a short publication grace
-    const maxPastMs=ev.id.startsWith('us-cpi-yoy-')?7*24*3600*1000:30*24*3600*1000;
+    const maxPastMs=(ev.id.startsWith('us-cpi-yoy-')||ev.id.startsWith('uk-cpi-yoy-')||ev.id.startsWith('boe-bank-rate-'))?7*24*3600*1000:30*24*3600*1000;
     if (now.getTime() - at > maxPastMs) continue; // far past — one-shot history, skip
     if (ev.id.startsWith('fomc-')&&results[ev.id]?.parsed) continue;
     const priorErrorAt = Date.parse(results[ev.id]?.fetchedAt || '');
     if (results[ev.id]?.error && Number.isFinite(priorErrorAt) && now.getTime() - priorErrorAt < 60000) continue; // negative-cache one minute
     if (fetched >= 2) break;
     if(ev.id.startsWith('us-cpi-yoy-')){if(await refreshCpiResult(ev,results,fetcher,now))fetched++;continue}
+    if(ev.id.startsWith('uk-cpi-yoy-')){if(await refreshOnsCpiResult(ev,results,fetcher,now))fetched++;continue}
+    if(ev.id.startsWith('boe-bank-rate-')){if(await refreshBoeRateResult(ev,results,fetcher,now))fetched++;continue}
     const yyyymmdd = ev.id.slice(5);
     const url = fomcStatementUrl(yyyymmdd);
     fetched++;

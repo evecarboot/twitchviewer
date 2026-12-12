@@ -1,4 +1,4 @@
-import { headlineMatchesRateAssessment, headlineMatchesCpiAssessment } from './release-surprise.mjs';
+import { headlineMatchesRateAssessment, headlineMatchesCpiAssessment, headlineMatchesUkCpiAssessment } from './release-surprise.mjs';
 import { analyzeRateHeadline } from './rate-evidence.mjs';
 import { analyzeEnergyEvidence } from './energy-evidence.mjs';
 import { analyzeNarrativeCoherence } from './narrative-coherence.mjs';
@@ -206,22 +206,25 @@ export function issuerOf(h) {
 // hawkish even when the decision itself was a cut. The wording deliberately
 // avoids unqualified jargon and never equates consensus with market pricing.
 function rateSurpriseMap(rs, e, h) {
-  // This milestone is deliberately FOMC/US-only. Do not let a future or malformed
-  // non-USD assessment reuse the hardcoded USD mechanism below.
-  if (rs?.currency !== 'USD' || e.name !== 'US') return null;
+  const uk = rs?.currency === 'GBP' && rs?.region === 'UK';
+  const us = rs?.currency === 'USD' && rs?.region === 'US';
+  if ((!uk && !us) || (uk && e.name !== 'UK') || (us && e.name !== 'US')) return null;
   if (!rs?.applicable || !rs.exactIdentity || !rs.officialActual || !headlineMatchesRateAssessment(rs, h)) return null;
-  const currency = e.currency;
-  const shortYields = e.name === 'US' ? 'short Treasury yields' : e.yields;
+  const currency = uk ? 'GBP/USD indicative' : e.currency;
+  const shortYields = uk ? 'short gilt yields' : 'short Treasury yields';
+  const bankNoun = uk ? 'UK Bank Rate' : 'US rates';
+  const officialDecisionNoun = uk ? 'UK Bank Rate' : 'US rate';
+  const currencyNoun = uk ? 'sterling relative to USD' : 'USD';
   if (rs.status === 'hawkish' || rs.status === 'dovish') {
     const hawkish = rs.status === 'hawkish';
     const dir = hawkish ? 'potentially bullish' : 'potentially bearish';
     return {
       causal: hawkish
-        ? 'Rates beat consensus; higher returns can draw money into USD deposits, lifting USD and short yields — consensus is not market pricing.'
-        : 'Rates miss consensus; lower returns can move money abroad, selling USD and lowering short yields — consensus is not market pricing.',
+        ? (uk ? 'Bank Rate beat consensus; higher expected UK-US relative returns can support sterling and short gilt yields — consensus is not market pricing.' : 'Rates beat consensus; higher returns can draw money into USD deposits, lifting USD and short yields — consensus is not market pricing.')
+        : (uk ? 'Bank Rate missed consensus; lower expected UK-US relative returns can pressure sterling and short gilt yields — consensus is not market pricing.' : 'Rates miss consensus; lower returns can move money abroad, selling USD and lowering short yields — consensus is not market pricing.'),
       established: true,
       exposures: [
-        { instrument: currency, direction: dir, why: `actual rate is ${hawkish ? 'above' : 'below'} validated pre-release consensus; consensus is not market pricing` },
+        { instrument: currency, direction: dir, why: uk ? 'actual UK rate is '+(hawkish?'above':'below')+' validated pre-release consensus, affecting expected UK-US relative rates; consensus is not market pricing' : 'actual rate is '+(hawkish?'above':'below')+' validated pre-release consensus; consensus is not market pricing' },
         { instrument: shortYields, direction: dir, why: 'expected policy rates move in the same direction as the validated surprise' },
         { instrument: 'rate-sensitive shares', direction: 'unknown', why: 'borrowing-cost effects can conflict with growth and inflation context' },
       ],
@@ -229,7 +232,7 @@ function rateSurpriseMap(rs, e, h) {
   }
   if (rs.status === 'in-line') {
     return {
-      causal: 'US rates matched the pre-release consensus, so there is no automatic currency or yield move from surprise; guidance and economic context can still matter.',
+      causal: bankNoun+' matched the pre-release consensus, so there is no automatic currency or yield move from surprise; guidance and economic context can still matter.',
       established: true,
       exposures: [
         { instrument: currency, direction: 'unknown', why: 'decision matched validated consensus — no automatic surprise move' },
@@ -243,7 +246,7 @@ function rateSurpriseMap(rs, e, h) {
     return {
       causal: conflict
         ? 'Validated pre-release forecasts conflict, so the decision cannot be honestly compared with consensus; direction remains unknown.'
-        : 'An official US rate decision is verified, but no validated pre-release forecast exists; direction is unknown rather than inferred from the rate change.',
+        : 'An official '+officialDecisionNoun+' decision is verified, but no validated pre-release forecast exists; direction is unknown rather than inferred from the rate change.',
       established: true,
       exposures: [
         { instrument: currency, direction: 'unknown', why: conflict ? 'validated forecasts conflict' : 'validated pre-release forecast missing' },
@@ -260,16 +263,26 @@ function rateSurpriseMap(rs, e, h) {
 // the calculation engine means the inflation level is above consensus, which
 // can raise expected policy rates; it is not a claim that the Fed has acted.
 function inflationSurpriseMap(rs,e,h){
- if(rs?.indicator!=='cpi-all-items-yoy'||rs.currency!=='USD'||e.name!=='US')return null;
- if(!rs?.applicable||!rs.exactIdentity||!rs.officialActual||!headlineMatchesCpiAssessment(rs,h))return null;
+ const uk=rs?.currency==='GBP'&&rs?.region==='UK';
+ const us=rs?.currency==='USD'&&rs?.region==='US';
+ if(rs?.indicator!=='cpi-all-items-yoy'||(!uk&&!us))return null;
+ if(us&&e.name!=='US')return null;
+ if(uk&&e.name!=='UK')return null;
+ const bound=uk?headlineMatchesUkCpiAssessment(rs,h):headlineMatchesCpiAssessment(rs,h);
+ if(!rs?.applicable||!rs.exactIdentity||!rs.officialActual||!bound)return null;
+ const currency=uk?'GBP':'USD';
+ const fxInstrument=uk?'GBP/USD indicative':e.currency;
+ const yields=uk?'short gilt yields':'short Treasury yields';
+ const cpiName=uk?'UK CPI':'US CPI';
+ const bank=uk?'Bank of England':'Federal Reserve';
  if(rs.status==='hawkish'||rs.status==='dovish'){
   const high=rs.status==='hawkish';const dir=high?'potentially bullish':'potentially bearish';
-  return{causal:high?'US CPI was above validated consensus; traders may price higher rates, supporting USD and short yields — consensus is not market pricing.':'US CPI was below validated consensus; traders may price lower rates, pressuring USD and short yields — consensus is not market pricing.',established:true,exposures:[{instrument:e.currency,direction:dir,why:'inflation surprise can move expected relative rates; consensus is not market pricing'},{instrument:'short Treasury yields',direction:dir,why:'expected policy rates move in the same direction as the inflation surprise'},{instrument:'rate-sensitive shares',direction:'unknown',why:'rate support and inflation/growth effects conflict'}]};
+  return{causal:high?cpiName+' was above validated consensus; traders may price higher '+bank+' rates, supporting '+currency+' and short yields — consensus is not market pricing.':cpiName+' was below validated consensus; traders may price lower '+bank+' rates, pressuring '+currency+' and short yields — consensus is not market pricing.',established:true,exposures:[{instrument:fxInstrument,direction:dir,why:uk?'inflation surprise can move expected UK-US relative rates if US expectations are unchanged; consensus is not market pricing':'inflation surprise can move expected relative rates; consensus is not market pricing'},{instrument:yields,direction:dir,why:'expected policy rates move in the same direction as the inflation surprise'},{instrument:'rate-sensitive shares',direction:'unknown',why:'rate support and inflation/growth effects conflict'}]};
  }
- if(rs.status==='in-line')return{causal:'US CPI matched validated consensus, so there is no automatic surprise move.',established:true,exposures:[{instrument:e.currency,direction:'unknown',why:'release matched consensus — no automatic surprise move'},{instrument:'short Treasury yields',direction:'unknown',why:'release matched consensus — no automatic surprise move'},{instrument:'rate-sensitive shares',direction:'unknown',why:'growth and policy context remain unknown'}]};
+ if(rs.status==='in-line')return{causal:cpiName+' matched validated consensus, so there is no automatic surprise move.',established:true,exposures:[{instrument:fxInstrument,direction:'unknown',why:'release matched consensus — no automatic surprise move'},{instrument:yields,direction:'unknown',why:'release matched consensus — no automatic surprise move'},{instrument:'rate-sensitive shares',direction:'unknown',why:'growth and policy context remain unknown'}]};
  if(rs.status==='missing-consensus'||rs.status==='conflicting-consensus'){
   const conflict=rs.status==='conflicting-consensus';
-  return{causal:conflict?'Validated pre-release CPI forecasts conflict; direction remains unknown.':'Official US CPI is verified, but no validated pre-release forecast exists; direction is unknown.',established:true,exposures:[{instrument:e.currency,direction:'unknown',why:conflict?'validated forecasts conflict':'validated pre-release forecast missing'},{instrument:'short Treasury yields',direction:'unknown',why:conflict?'validated forecasts conflict':'validated pre-release forecast missing'},{instrument:'rate-sensitive shares',direction:'unknown',why:'surprise evidence unavailable'}]};
+  return{causal:conflict?'Validated pre-release CPI forecasts conflict; direction remains unknown.':'Official '+cpiName+' is verified, but no validated pre-release forecast exists; direction is unknown.',established:true,exposures:[{instrument:fxInstrument,direction:'unknown',why:conflict?'validated forecasts conflict':'validated pre-release forecast missing'},{instrument:yields,direction:'unknown',why:conflict?'validated forecasts conflict':'validated pre-release forecast missing'},{instrument:'rate-sensitive shares',direction:'unknown',why:'surprise evidence unavailable'}]};
  }
  return null;
 }
@@ -491,7 +504,7 @@ export function compactMarketMap(ev) {
     const scheduledPreview = /\b(due\s+(?:tomorrow|today|later|this week)|tomorrow|next week|next month|report\s+due|data\s+due|preview|what to expect|upcoming)\b/.test(h)
       || /\b(inflation|cpi|consumer price index|pce)\s+(?:may|might|could|is expected to|expected to|is forecast to|forecast to|is projected to|projected to)\b/.test(h);
     if (scheduledPreview) return none('scheduled preview or forecast, not a released result');
-    const numericReading = /\b(?:rises?|rose|increases?|increased|falls?|fell|eased|slowed|came in|comes in|printed|revised|was|were|at|to)\s+(?:to\s+|at\s+)?-?\d+(?:\.\d+)?\s*(?:percent|%)\b/.test(h);
+    const numericReading = /\b(?:rises?|rose|increases?|increased|falls?|fell|eased|slowed|came in|comes in|printed|revised|was|were|at|to)\s+(?:to\s+|at\s+)?-?\d+(?:\.\d+)?\s*(?:percent|%)(?=\s|$)/.test(h);
     if (!numericReading) return none('inflation is mentioned, but no actual released numeric reading is established');
     const identified = /\b(uk|britain|british|united kingdom|ons)\b/.test(h) || /\b(us|u\.s\.|united states|american|bls)\b/.test(h) || /\b(eurozone|euro area)\b/.test(h);
     if (!identified) return none('the economy measured is not identified in the evidence');

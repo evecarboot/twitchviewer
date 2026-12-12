@@ -11,9 +11,9 @@ import { scoreEvent } from './score.mjs';
 import { compactMarketMap } from './explain.mjs';
 import { extractHeadlineCandidates } from './headline.mjs';
 import { refineHeadlineText } from './refine.mjs';
-import { looksLikeFomcRateDecision, looksLikeUsCpiRelease } from './release-surprise.mjs';
+import { looksLikeFomcRateDecision, looksLikeUsCpiRelease, expectationEvidenceText } from './release-surprise.mjs';
 import { analyzeRateHeadline, hasUnreliableMixedStory, isDiagnosticTestMessage } from './rate-evidence.mjs';
-import { buildEventIdentity, identitiesCompatible, identityStrength } from './event-identity.mjs';
+import { buildEventIdentity, identitiesCompatible, identityStrength, materialEvidenceVersion } from './event-identity.mjs';
 import { isAmbiguousMixedNarrative } from './narrative-coherence.mjs';
 import { parseWeatherHeadline } from './weather-evidence.mjs';
 import { parseMarketMoveHeadline, parseIssuerPolicyHeadline } from './market-evidence.mjs';
@@ -51,7 +51,7 @@ export class Pipeline {
 
   // Ingest one OCR result for one tile. Fully synchronous except the optional
   // async LLM enhancement, which is fire-and-forget bounded internally.
-  async ingest(tileIndex, channel, rawOcrText, ocrConfidence, pixelUnchanged, capturedAt = utcNow(), ocrLines = null, candidateContext = null) {
+  async ingest(tileIndex, channel, rawOcrText, ocrConfidence, pixelUnchanged, capturedAt = utcNow(), ocrLines = null, candidateContext = null, sourceNative = null) {
     const ocrText = sanitizeOcrText(rawOcrText);
     const brandRe = brandTokens(channel);
     const debranded = brandRe ? ocrText.replace(brandRe, ' ') : ocrText;
@@ -126,6 +126,10 @@ export class Pipeline {
       extractedHeadline = ocrText;
       obsId = candidateContext.obsId;
     }
+    // A verified source-native adapter supplies already-bounded canonical text.
+    // It is not OCR geometry and is explicitly labelled in scoreMeta, but it may
+    // use the same fail-closed downstream event/identity/outbox path.
+    if (!candidateContext && sourceNative?.verified === true) extractedHeadline = ocrText;
 
     // identity refinement: strip branding artifacts, split fused multi-story
     // fragments only where a reliable separator exists, and drop detached
@@ -213,18 +217,26 @@ export class Pipeline {
         return { disposition: 'noise', obsId };
 
       case 'new-event': {
-        const ev = await this.buildEvent({ channel, ocrText, classification, urgencyInfo, relevanceInfo, horizonInfo, ocrConfidence, now, extractedHeadline, cleanHeadline: geometryExtracted });
+        const ev = await this.buildEvent({ channel, ocrText, classification, urgencyInfo, relevanceInfo, horizonInfo, ocrConfidence, now, extractedHeadline, cleanHeadline: geometryExtracted, sourceNative });
         // Semantic occurrence merge: cross-source wording can differ so much
         // that token Jaccard cannot join it, but it is still the same decision.
         // Merge only typed compatible identity; never unrelated entities, dates,
         // actions or conflicting figures. No second first-alert is enqueued.
         const newIdentity = buildEventIdentity(ev);
+        // Bind terminal source-native research before the first composition.
+        // Without the durable evidence version, the composer sees a misleading
+        // partially bound verification state and can overbudget or mislabel it.
+        ev.eventIdentity = newIdentity;
+        ev.evidenceVersion = materialEvidenceVersion(newIdentity);
+        if (sourceNative?.verified === true && ev.scoreMeta?.research && !ev.scoreMeta.research.evidenceVersion) {
+          ev.scoreMeta = { ...ev.scoreMeta, research: { ...ev.scoreMeta.research, evidenceVersion: ev.evidenceVersion } };
+        }
         const identitySince = activeSince;
         const candidates = this.store.activeEvents(identitySince);
         // Generic token-hash fallback is not a safe 48h identity: exact cluster
         // logic already owns that short-window behavior. Long-window semantic
         // merging is reserved for typed actor/action/figure identities.
-        const match = !['central-bank-rate-decision', 'asset-market-reaction', 'weather-impact-event', 'market-move-report', 'issuer-sector-policy', 'us-cpi-yoy-release'].includes(newIdentity.type) ? null
+        const match = !['central-bank-rate-decision', 'asset-market-reaction', 'weather-impact-event', 'market-move-report', 'issuer-sector-policy', 'us-cpi-yoy-release', 'uk-cpi-yoy-release'].includes(newIdentity.type) ? null
           : candidates.find((candidate) => identitiesCompatible(newIdentity, candidate.eventIdentity || buildEventIdentity(candidate)));
         if (match) {
           const oldIdentity = match.eventIdentity || buildEventIdentity(match);
@@ -257,7 +269,7 @@ export class Pipeline {
         const ev = relation.event;
         const corrected = await this.buildEvent({
           channel, ocrText, classification, urgencyInfo, relevanceInfo, ocrConfidence, now,
-          correctionOf: ev.id, extractedHeadline, cleanHeadline: geometryExtracted, horizonInfo,
+          correctionOf: ev.id, extractedHeadline, cleanHeadline: geometryExtracted, horizonInfo, sourceNative,
         });
         corrected.id = this.store.insertEvent(corrected);
         this.store.linkObservation(corrected.id, obsId, now);
@@ -342,7 +354,7 @@ export class Pipeline {
     }
   }
 
-  async buildEvent({ channel, ocrText, classification, urgencyInfo, relevanceInfo, horizonInfo, ocrConfidence, now, correctionOf = null, extractedHeadline = null, cleanHeadline = false }) {
+  async buildEvent({ channel, ocrText, classification, urgencyInfo, relevanceInfo, horizonInfo, ocrConfidence, now, correctionOf = null, extractedHeadline = null, cleanHeadline = false, sourceNative = null }) {
     const sources = [channel];
     const confirmationCount = 1;
     // canonical headline: first line-ish fragment, trimmed — the raw sanitized
@@ -355,6 +367,46 @@ export class Pipeline {
       headline: canonicalHeadline,
     });
     if (cleanHeadline) score.meta.cleanHeadline = true;
+    if (sourceNative?.verified === true && score.urgency !== 'critical') {
+      // A native lane enters only after exact official actual evidence has
+      // already been validated. Scheduled headline CPI is high-significance
+      // macro evidence; this does not create market direction or bypass the
+      // release-surprise/consensus gates.
+      score.urgency = 'high';
+      score.tier = 'high';
+      score.confidence = Math.max(score.confidence, 0.72);
+      score.meta.tierRationale += '; exact official source-native release evidence -> high';
+    }
+    if (sourceNative?.verified === true) {
+      const actual = sourceNative.actualEvidence || {};
+      score.meta.sourceNative = {
+        source: sourceNative.source,
+        releaseId: sourceNative.releaseId,
+        official: true,
+        sourceUrl: actual.sourceUrl || null,
+        firstObservedAt: actual.firstObservedAt || null,
+        retrievedAt: actual.retrievedAt || null,
+        publicationTimeBasis: actual.publicationTimeBasis || null,
+        publicationTimeExact: false,
+      };
+      if (sourceNative.releaseSurprise?.applicable) {
+        score.meta.releaseSurprise = sourceNative.releaseSurprise;
+        score.meta.expectationEvidence = expectationEvidenceText(sourceNative.releaseSurprise);
+      }
+      // Official-native verification is terminal evidence for this exact initial
+      // wording. ingest() binds the durable evidenceVersion before the first
+      // composition; releaseSurprise itself is already exact here.
+      score.meta.research = {
+        status: 'related-authority-report',
+        source: sourceNative.source,
+        url: actual.sourceUrl || null,
+        checkedAt: now,
+        checkedHeadline: canonicalHeadline,
+        publishedAt: actual.firstObservedAt || null,
+        occurrenceDate: actual.releaseAt ? String(actual.releaseAt).slice(0, 10) : null,
+        claimSupport: { actorAction: true, occurrenceDate: actual.releaseAt ? String(actual.releaseAt).slice(0, 10) : null },
+      };
+    }
     // time-horizon framing reaches alerts via scoreMeta (was computed but never stored)
     if (horizonInfo?.horizon) {
       score.meta.horizon = horizonInfo.horizon;

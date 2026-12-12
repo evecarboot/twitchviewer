@@ -3,12 +3,12 @@
 // actual evidence + validated pre-release consensus snapshots in, signed
 // actual-minus-forecast out. It never guesses missing consensus, never converts
 // between unlike units, and never treats a post-release snapshot as evidence.
-import { SCHEDULE, releaseResultStatus, blsCpiApiUrl, validateBlsCpiParsed } from './calendar.mjs';
+import { SCHEDULE, releaseResultStatus, blsCpiApiUrl, validateBlsCpiParsed, onsCpiApiUrl, validateOnsCpiParsed, boeBankRateCsvUrl, validateBoeBankRateParsed } from './calendar.mjs';
 import { analyzeRateHeadline, parseRateMoveMagnitude } from './rate-evidence.mjs';
 
 const MINUTE = 60000;
 const HOUR = 3600000;
-const IDENTITY_KEYS = ['currency', 'region', 'indicator', 'unit', 'measure', 'frequency', 'rateBasis', 'referencePeriod', 'seriesId'];
+const IDENTITY_KEYS = ['currency', 'region', 'indicator', 'unit', 'measure', 'frequency', 'rateBasis', 'referencePeriod', 'seriesId', 'datasetId'];
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
 const round3 = (n) => Math.round(n * 1e3) / 1e3;
 const ms = (v) => Date.parse(v);
@@ -169,6 +169,7 @@ export function assessRateSurprise({ release, actual, consensusEntries = [], now
     rateBasis: release?.rateBasis || null,
     referencePeriod: release?.referencePeriod || null,
     seriesId: release?.seriesId || null,
+    datasetId: release?.datasetId || null,
   };
   const av = validateActualEvidence(actual, release);
   const exactIdentity = releaseIdentityErrors(actual, release).length === 0;
@@ -342,6 +343,111 @@ export function actualEvidenceFromCpi(release, resultStatus) {
   };
 }
 
+// Typed actual evidence for the ONS UK headline CPI annual-rate lane. The
+// official structured series is the actual release evidence; because ONS exposes
+// date-level observation updates rather than an exact timestamp, firstObservedAt
+// is explicitly an upper-bound first official API observation.
+export function actualEvidenceFromUkCpi(release, resultStatus) {
+  const p = resultStatus?.result;
+  const errors = p ? validateOnsCpiParsed(p, release?.referencePeriod) : ['uk-cpi-actual-unparsed'];
+  if (resultStatus?.url !== onsCpiApiUrl(release?.referencePeriod || '')) errors.push('official-provenance-url-mismatch');
+  const fetched = ms(resultStatus?.fetchedAt);
+  const firstObserved = ms(resultStatus?.firstObservedAt);
+  const expires = ms(resultStatus?.expiresAt);
+  const releaseAt = ms(release?.releaseAt);
+  if (!Number.isFinite(fetched) || fetched < releaseAt) errors.push('retrieval-time-invalid');
+  if (!Number.isFinite(firstObserved) || firstObserved < releaseAt || firstObserved > fetched || firstObserved > releaseAt + 24 * HOUR) errors.push('first-observation-time-invalid');
+  if (!Number.isFinite(expires) || expires <= fetched) errors.push('cache-expiry-invalid');
+  if (resultStatus?.cacheFresh !== true) errors.push('official-cache-not-current');
+  if (errors.length) return { ok: false, errors: [...new Set(errors)] };
+  return {
+    ok: true,
+    evidence: {
+      releaseId: release.id,
+      currency: release.currency,
+      region: release.region,
+      indicator: release.indicator,
+      releaseAt: release.releaseAt,
+      unit: release.unit,
+      measure: release.measure,
+      frequency: release.frequency,
+      referencePeriod: release.referencePeriod,
+      seriesId: p.seriesId,
+      datasetId: p.datasetId,
+      value: p.value,
+      preciseValue: p.preciseValue,
+      previousValue: null,
+      revisedPreviousValue: null,
+      revisionOfCurrentFrom: resultStatus.revisedFrom ?? null,
+      publishedAt: null,
+      firstObservedAt: resultStatus.firstObservedAt,
+      publicationTimeBasis: 'first-official-api-observation-upper-bound',
+      publicationTimeExact: false,
+      retrievedAt: resultStatus.fetchedAt,
+      cacheExpiresAt: resultStatus.expiresAt,
+      cacheFresh: resultStatus.cacheFresh,
+      sourceUrl: resultStatus.url,
+      sourceName: 'UK Office for National Statistics time series JSON',
+      official: true,
+      derivation: p.derivation,
+      observationUpdateDate: p.observationUpdateDate,
+    },
+  };
+}
+
+// Typed actual evidence for a Bank of England Bank Rate decision. The IADB
+// decision-day observation is official series evidence; exact publication time
+// remains an upper-bound first observation rather than a fabricated timestamp.
+export function actualEvidenceFromBoeRate(release, resultStatus) {
+  const p = resultStatus?.result;
+  const errors = p ? validateBoeBankRateParsed(p, release?.referencePeriod) : ['boe-rate-actual-unparsed'];
+  if (resultStatus?.url !== boeBankRateCsvUrl(release?.referencePeriod || '')) errors.push('official-provenance-url-mismatch');
+  const fetched = ms(resultStatus?.fetchedAt);
+  const firstObserved = ms(resultStatus?.firstObservedAt);
+  const expires = ms(resultStatus?.expiresAt);
+  const releaseAt = ms(release?.releaseAt);
+  if (!Number.isFinite(fetched) || fetched < releaseAt) errors.push('retrieval-time-invalid');
+  if (!Number.isFinite(firstObserved) || firstObserved < releaseAt || firstObserved > fetched || firstObserved > releaseAt + 24 * HOUR) errors.push('first-observation-time-invalid');
+  if (!Number.isFinite(expires) || expires <= fetched) errors.push('cache-expiry-invalid');
+  if (resultStatus?.cacheFresh !== true) errors.push('official-cache-not-current');
+  if (errors.length) return { ok: false, errors: [...new Set(errors)] };
+  return {
+    ok: true,
+    evidence: {
+      releaseId: release.id,
+      currency: release.currency,
+      region: release.region,
+      indicator: release.indicator,
+      releaseAt: release.releaseAt,
+      unit: release.unit,
+      measure: release.measure,
+      frequency: release.frequency,
+      rateBasis: release.rateBasis,
+      referencePeriod: release.referencePeriod,
+      seriesId: p.seriesId,
+      value: p.value,
+      preciseValue: p.preciseValue,
+      previousValue: p.previousValue,
+      revisedPreviousValue: null,
+      outcome: p.outcome,
+      magnitudePctPoints: p.magnitudePctPoints,
+      publishedAt: null,
+      firstObservedAt: resultStatus.firstObservedAt,
+      publicationTimeBasis: 'first-official-api-observation-upper-bound',
+      publicationTimeExact: false,
+      retrievedAt: resultStatus.fetchedAt,
+      cacheExpiresAt: resultStatus.expiresAt,
+      cacheFresh: resultStatus.cacheFresh,
+      sourceUrl: resultStatus.url,
+      sourceName: 'Bank of England Interactive Database IUDBEDR',
+      official: true,
+      derivation: p.derivation,
+      decisionDate: p.decisionDate,
+      previousObservationDate: p.previousObservationDate,
+    },
+  };
+}
+
 // Generic percent-release assessment. The calculation is still strictly
 // actual-minus-consensus in identical units; no causal or market direction is
 // inferred here.
@@ -365,7 +471,10 @@ export function detectRateAction(headline) {
 // decisions in this milestone.
 export function headlineMatchesRateAssessment(assessment, headline) {
   const h = String(headline || '').toLowerCase();
-  if (assessment?.currency !== 'USD' || !FED_RE.test(h)) return false;
+  const boe = /\b(bank of england|boe)\b/.test(h);
+  if (assessment?.currency === 'GBP' && assessment?.region === 'UK') {
+    if (!boe) return false;
+  } else if (assessment?.currency !== 'USD' || !FED_RE.test(h)) return false;
   const action = detectRateAction(h);
   return !action.speculative && action.action === assessment?.outcome;
 }
@@ -411,6 +520,47 @@ export function matchFomcRelease(headline, seenAt, results = {}, now = new Date(
       return { matched: false, reason: 'decision-magnitude-mismatch' };
     }
     const actual = actualEvidenceFromFomc(release, st);
+    if (!actual.ok) return { matched: false, reason: actual.errors[0] || 'actual-evidence-invalid' };
+    return { matched: true, release, resultStatus: st, actual: actual.evidence, action: actionInfo.action };
+  }
+  if (!sawResult) return { matched: false, reason: 'official-result-not-verified' };
+  if (!sawTiming) return { matched: false, reason: 'outside-release-time-window' };
+  if (!sawAction) return { matched: false, reason: 'decision-action-mismatch' };
+  return { matched: false, reason: 'exact-release-not-matched' };
+}
+
+export function looksLikeBoeRateDecision(headline) {
+  const h = String(headline || '').toLowerCase();
+  return /\b(bank of england|boe)\b/.test(h) && !!detectRateAction(h).action;
+}
+
+// Exact same-occurrence matcher for the bounded BoE Bank Rate lane. A fresh
+// official IADB decision-day row, action, optional magnitude and tight timing
+// must all agree; the series level alone is never a substitute for identity.
+export function matchBoeRateRelease(headline, seenAt, results = {}, now = new Date(), { postReleaseMatchHours = 6 } = {}) {
+  const h = String(headline || '').toLowerCase();
+  if (!/\b(bank of england|boe)\b/.test(h)) return { matched: false, reason: 'bank-of-england-not-identified' };
+  const actionInfo = detectRateAction(h);
+  if (actionInfo.speculative) return { matched: false, reason: 'speculative-or-preview-not-actual-decision' };
+  if (!actionInfo.action) return { matched: false, reason: 'decision-action-not-established' };
+  const seen = ms(seenAt);
+  if (!Number.isFinite(seen)) return { matched: false, reason: 'broadcast-time-missing' };
+  let sawResult = false, sawTiming = false, sawAction = false;
+  const releases = [...SCHEDULE].filter((r) => r.id.startsWith('boe-bank-rate-')).sort((a, b) => ms(b.releaseAt) - ms(a.releaseAt));
+  for (const release of releases) {
+    const st = releaseResultStatus(release, results, now);
+    if (!st.result) continue;
+    sawResult = true;
+    const at = ms(release.releaseAt);
+    if (seen < at - 5 * MINUTE || seen > at + postReleaseMatchHours * HOUR) continue;
+    sawTiming = true;
+    if (st.result.outcome !== actionInfo.action) continue;
+    sawAction = true;
+    const headlineMag = parseHeadlineRateMagnitude(h);
+    if (headlineMag != null && (!Number.isFinite(st.result.magnitudePctPoints) || Math.abs(st.result.magnitudePctPoints - headlineMag) > 0.001)) {
+      return { matched: false, reason: 'decision-magnitude-mismatch' };
+    }
+    const actual = actualEvidenceFromBoeRate(release, st);
     if (!actual.ok) return { matched: false, reason: actual.errors[0] || 'actual-evidence-invalid' };
     return { matched: true, release, resultStatus: st, actual: actual.evidence, action: actionInfo.action };
   }
@@ -487,6 +637,76 @@ export function matchCpiRelease(headline,seenAt,results={},now=new Date(),{postR
  if(!sawMonth)return{matched:false,reason:'reference-month-mismatch'};
  return{matched:false,reason:'exact-release-not-matched'};
 }
+const UK_CPI_UK_RE=/\b(uk|u\.k\.|britain|british|united kingdom|ons)\b/;
+const UK_CPI_FOREIGN_RE=/\b(us|u\.s\.|united states|american|bls|eurozone|euro area|japan|china|canada|australia)\b/;
+const UK_CPI_WRONG_MEASURE_RE=/\b(cpih|core|excluding food|ex-food|rpi|retail prices? index|owner occupiers?|monthly change|month-on-month|month over month|mom)\b/;
+
+// Bounded parser for headline UK CPI twelve-month rate only. A bare standard
+// UK inflation/CPI reading is accepted only when explicit YoY wording or a
+// single reference month binds it to the standard annual-rate interpretation.
+export function analyzeUkCpiReleaseHeadline(headline){
+ const h=' '+String(headline||'').toLowerCase().replace(/[’']/g,"'")+' ';
+ const out={isUkCpiRelease:false,actual:false,speculative:false,value:null,referenceMonth:null,referenceYear:null,measureQualifier:null,reason:null};
+ if(UK_CPI_WRONG_MEASURE_RE.test(h)){out.reason='wrong-inflation-measure';return out}
+ if(!CPI_TOPIC_RE.test(h)){out.reason='cpi-topic-not-present';return out}
+ if(UK_CPI_FOREIGN_RE.test(h)){out.reason='foreign-or-mixed-region';return out}
+ if(!UK_CPI_UK_RE.test(h)){out.reason='uk-not-identified';return out}
+ if(CPI_SPECULATIVE_RE.test(h)){out.speculative=true;out.reason='speculative-or-preview-not-release';return out}
+ if(/\b(not|denies|denied|denial)\b/.test(h)){out.reason='denial-or-negation-not-release';return out}
+ const nums=[...h.matchAll(/(-?\d+(?:\.\d+)?)\s*(?:percent|%)/g)].map((m)=>Number(m[1]));
+ const distinct=[...new Set(nums)];
+ if(!distinct.length){out.reason='numeric-reading-missing';return out}
+ if(distinct.length>1){out.reason='ambiguous-multiple-percent-values';return out}
+ out.value=distinct[0];
+ const monthMatches=[...h.matchAll(new RegExp(CPI_MONTH_RE.source,'g'))].map((m)=>m[1]);
+ const distinctMonths=[...new Set(monthMatches)];
+ if(distinctMonths.length>1){out.reason='ambiguous-multiple-reference-months';return out}
+ if(distinctMonths.length===1)out.referenceMonth=CPI_MONTH_INDEX[distinctMonths[0]];
+ const years=[...h.matchAll(/\b(20\d\d)\b/g)].map((m)=>Number(m[1]));
+ const distinctYears=[...new Set(years)];
+ if(distinctYears.length>1){out.reason='ambiguous-multiple-years';return out}
+ if(distinctYears.length===1)out.referenceYear=distinctYears[0];
+ if(/\b(year-on-year|year over year|y\/y|annual(?:ly)?|12-month|twelve-month)\b/.test(h))out.measureQualifier='explicit-yoy';
+ else if(/\binflation\b/.test(h)&&out.referenceMonth)out.measureQualifier='reference-bound-standard-yoy';
+ else{out.reason='unqualified-ambiguous-cpi-measure';return out}
+ out.isUkCpiRelease=true;out.actual=true;return out;
+}
+export function looksLikeUkCpiRelease(headline){return analyzeUkCpiReleaseHeadline(headline).actual}
+
+// Exact UK CPI matcher. Timing alone never suffices: the region, measure,
+// reference period, numeric value, fresh validated cache and official provenance
+// must all match the same scheduled D7G7/MM23 release.
+export function matchUkCpiRelease(headline,seenAt,results={},now=new Date(),{postReleaseMatchHours=6}={}){
+ const info=analyzeUkCpiReleaseHeadline(headline);
+ if(info.speculative)return{matched:false,reason:info.reason};
+ if(!info.actual)return{matched:false,reason:info.reason||'not-uk-cpi-release'};
+ const seen=ms(seenAt);if(!Number.isFinite(seen))return{matched:false,reason:'broadcast-time-missing'};
+ let sawResult=false,sawTiming=false,sawMonth=false;
+ const releases=[...SCHEDULE].filter((r)=>r.id.startsWith('uk-cpi-yoy-')).sort((a,b)=>ms(b.releaseAt)-ms(a.releaseAt));
+ for(const release of releases){
+  const st=releaseResultStatus(release,results,now);if(!st.result)continue;sawResult=true;
+  const at=ms(release.releaseAt);if(seen<at-5*MINUTE||seen>at+postReleaseMatchHours*HOUR)continue;sawTiming=true;
+  if(info.referenceMonth&&Number(release.referencePeriod.slice(5,7))!==info.referenceMonth)continue;sawMonth=true;
+  if(info.referenceYear&&Number(release.referencePeriod.slice(0,4))!==info.referenceYear)continue;
+  if(validateOnsCpiParsed(st.result,release.referencePeriod).length)return{matched:false,reason:'official-cache-malformed'};
+  if(Math.abs(st.result.value-info.value)>0.051)return{matched:false,reason:'cpi-value-mismatch'};
+  const actual=actualEvidenceFromUkCpi(release,st);if(!actual.ok)return{matched:false,reason:actual.errors[0]||'actual-evidence-invalid'};
+  return{matched:true,release,resultStatus:st,actual:actual.evidence,headlineInfo:info};
+ }
+ if(!sawResult)return{matched:false,reason:'official-result-not-verified'};
+ if(!sawTiming)return{matched:false,reason:'outside-release-time-window'};
+ if(!sawMonth)return{matched:false,reason:'reference-month-mismatch'};
+ return{matched:false,reason:'exact-release-not-matched'};
+}
+export function headlineMatchesUkCpiAssessment(assessment,headline){
+ const info=analyzeUkCpiReleaseHeadline(headline);
+ if(assessment?.indicator!=='cpi-all-items-yoy'||assessment?.currency!=='GBP'||assessment?.region!=='UK'||!info.actual||!Number.isFinite(assessment.actualValue))return false;
+ if(Math.abs(info.value-assessment.actualValue)>0.051)return false;
+ if(info.referenceMonth&&Number(String(assessment.referencePeriod||'').slice(5,7))!==info.referenceMonth)return false;
+ if(info.referenceYear&&Number(String(assessment.referencePeriod||'').slice(0,4))!==info.referenceYear)return false;
+ return true;
+}
+
 export function headlineMatchesCpiAssessment(assessment,headline){
  const info=analyzeUsCpiReleaseHeadline(headline);
  if(assessment?.indicator!=='cpi-all-items-yoy'||!info.actual||!Number.isFinite(assessment.actualValue))return false;
@@ -508,11 +728,23 @@ export function assessBroadcastEvent(ev, {
 } = {}) {
   const tags=ev?.taxonomy||[];
   if(tags.includes('central-banks')){
+    const rd=analyzeRateHeadline(ev.canonicalHeadline);
+    if(rd.institution==='boe'){
+      const boe=matchBoeRateRelease(ev.canonicalHeadline,ev.createdAt||ev.lastSeenAt,results,now,{postReleaseMatchHours});
+      if(!boe.matched)return{applicable:false,status:'unmatched-release',reason:boe.reason};
+      return assessRateSurprise({release:boe.release,actual:boe.actual,consensusEntries,now,maxPreReleaseAgeHours});
+    }
     const match = matchFomcRelease(ev.canonicalHeadline, ev.createdAt || ev.lastSeenAt, results, now, { postReleaseMatchHours });
     if (!match.matched) return { applicable: false, status: 'unmatched-release', reason: match.reason };
     return assessRateSurprise({release:match.release,actual:match.actual,consensusEntries,now,maxPreReleaseAgeHours});
   }
   if(tags.includes('macro-releases')){
+    const ukInfo=analyzeUkCpiReleaseHeadline(ev.canonicalHeadline);
+    if(ukInfo.actual||ukInfo.speculative){
+      const uk=matchUkCpiRelease(ev.canonicalHeadline,ev.createdAt||ev.lastSeenAt,results,now,{postReleaseMatchHours});
+      if(!uk.matched)return{applicable:false,status:'unmatched-release',reason:uk.reason};
+      return assessReleaseSurprise({release:uk.release,actual:uk.actual,consensusEntries,now,maxPreReleaseAgeHours});
+    }
     const match=matchCpiRelease(ev.canonicalHeadline,ev.createdAt||ev.lastSeenAt,results,now,{postReleaseMatchHours});
     if(!match.matched)return{applicable:false,status:'unmatched-release',reason:match.reason};
     return assessReleaseSurprise({release:match.release,actual:match.actual,consensusEntries,now,maxPreReleaseAgeHours});

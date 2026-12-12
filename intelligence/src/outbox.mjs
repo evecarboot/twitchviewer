@@ -7,7 +7,7 @@ const chr10=String.fromCharCode(10);
 import fs from 'node:fs';
 import {relatedOfficialRelease, publicSourceStatus} from './public-sources.mjs';
 import {analyzeCase, explainTerms, verificationLabel, compactMarketMap} from './explain.mjs';
-import {headlineMatchesRateAssessment,headlineMatchesCpiAssessment} from './release-surprise.mjs';
+import {headlineMatchesRateAssessment,headlineMatchesCpiAssessment,headlineMatchesUkCpiAssessment} from './release-surprise.mjs';
 import path from 'node:path';
 import { utcNow, londonNow } from './clock.mjs';
 import { redactSecret } from './util.mjs';
@@ -29,8 +29,8 @@ export function releaseNumbersTag(rs, headline) {
   if (!rs?.applicable || !rs.exactIdentity || !rs.officialActual || !Number.isFinite(rs.actualValue)) return null;
   const actual = fmtPct(rs.actualValue);
   if(rs.indicator==='cpi-all-items-yoy'){
-    if(!headlineMatchesCpiAssessment(rs,headline))return null;
-    const pts=Number.isFinite(rs.diffBp)?((rs.diffBp>0?'+':'')+(Math.round((rs.diffBp/100)*10)/10)+'pt'):null;
+    if(rs.currency==='GBP'||rs.region==='UK'){if(!headlineMatchesUkCpiAssessment(rs,headline))return null}else if(!headlineMatchesCpiAssessment(rs,headline))return null;
+    const pts=Number.isFinite(rs.diffBp)?((rs.diffBp>0?'+':'')+(Math.round((rs.diffBp/100)*100)/100)+'pt'):null;
     const mon=rs.referencePeriod?new Date(Date.UTC(Number(rs.referencePeriod.slice(0,4)),Number(rs.referencePeriod.slice(5,7))-1,1)).toLocaleString('en',{month:'short',timeZone:'UTC'})+' '+rs.referencePeriod.slice(0,4):null;
     return ['official actual '+actual,Number.isFinite(rs.forecastValue)?'forecast '+fmtPct(rs.forecastValue):'forecast unknown',pts?'actual-minus-forecast '+pts:null,mon].filter(Boolean).join(', ');
   }
@@ -91,7 +91,10 @@ export class Outbox {
     const sessionNote = exposure.some((x) => String(x.direction).startsWith('reported')) ? '' : compactSessionNote(sessionsForText(sessionKeysText, sessionAsOf), { max: 52 });
     const sev = withSeverity ? (ev.tier === 'critical' ? '🔴 ' : ev.tier === 'high' ? '🟠 ' : '') : '';
     const research = researchEvidenceCompatible(ev, ev.scoreMeta?.research) ? ev.scoreMeta.research : null;
-    const marker = research?.status === 'related-authority-report'
+    const nativeOfficial = ev.scoreMeta?.sourceNative?.official === true;
+    const marker = nativeOfficial && research?.status === 'related-authority-report'
+      ? (research.source === 'boe-official-iadb' ? 'official BoE evidence' : research.source === 'ons-official-timeseries' ? 'official ONS evidence' : 'official source-native evidence')
+      : research?.status === 'related-authority-report'
       ? `related to ${research.sourceName || research.source}; unverified`
       : research?.status === 'corroborated-by-broadcaster'
         ? `consistent with ${research.sourceName || research.source} reporting — not independent`

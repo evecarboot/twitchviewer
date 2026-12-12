@@ -11,7 +11,8 @@ import {researchEventVerification} from "./research.mjs";
 import {refreshPublicSources, publicSourceStatus, readSourceCache} from './public-sources.mjs';
 import {refreshReleaseResults, readReleaseResults} from './calendar.mjs';
 import {readConsensusInputs} from './consensus-inputs.mjs';
-import {assessBroadcastEvent, expectationEvidenceText, looksLikeFomcRateDecision, looksLikeUsCpiRelease} from './release-surprise.mjs';
+import {assessBroadcastEvent, expectationEvidenceText, looksLikeFomcRateDecision, looksLikeUsCpiRelease, looksLikeUkCpiRelease, looksLikeBoeRateDecision} from './release-surprise.mjs';
+import {ingestVerifiedUkCpiReleases} from './official-uk-sources.mjs';
 import { paths, ensureDirs } from './paths.mjs';
 import { loadConfig } from './config.mjs';
 import { utcNow, londonNow, msUntilLondonTime } from './clock.mjs';
@@ -223,14 +224,25 @@ export class Service {
     this.log(`llm available: ${this.llm.available()}`);
     this.scheduleDigest();
     this.scheduleBriefing();
+    if(this.cfg.officialUkSources?.enabled && !this.cfg.publicSources?.enabled){
+      const refreshOfficialUk=()=>refreshReleaseResults()
+        .catch(()=>this.log('Release result refresh failed; cached results remain unknown'))
+        .then(()=>this.refreshOfficialUkNativeReleases())
+        .catch(()=>this.log('Official UK release ingestion failed; existing evidence remains unchanged'));
+      void refreshOfficialUk();
+      this.releaseResultTimer=setInterval(refreshOfficialUk,this.cfg.officialUkSources?.pollIntervalMs||15*60*1000);
+    }
     if(this.cfg.publicSources?.enabled){
       const refresh=()=>refreshPublicSources().then(()=>this.runResearchPass()).catch(()=>this.log('Official source refresh failed; cached items remain unverified'));
       void refresh();
       this.publicSourceTimer=setInterval(refresh,5*60*1000);
       // Independent of feed refresh, including refresh failures.
       this.pendingResearchTimer=setInterval(()=>{if(this.running && this.pipeline.pendingResearch.length)void this.runResearchPass();},15000);
-      // verified release results: bounded official-statement probes for due releases
-      const refreshResults=()=>refreshReleaseResults().catch(()=>this.log('Release result refresh failed; results remain unknown'));
+      // verified release results: bounded official-statement/series probes for due releases
+      const refreshResults=()=>refreshReleaseResults()
+        .catch(()=>this.log('Release result refresh failed; cached results remain unknown'))
+        .then(()=>this.refreshOfficialUkNativeReleases())
+        .catch(()=>this.log('Official UK release ingestion failed; existing evidence remains unchanged'));
       void refreshResults();
       this.releaseResultTimer=setInterval(refreshResults,15*60*1000);
       // restart recovery: events held for research when the service stopped
@@ -251,6 +263,24 @@ export class Service {
   // consensus input only; automatic provider collection remains disabled. Any
   // nonexact/stale match removes prior releaseSurprise metadata instead of
   // reusing it. This method never throws and never blocks the deadline drain.
+  // Source-native UK official releases are ingested only after the exact
+  // structured ONS series evidence has already validated. Cached failure or
+  // absence simply means no event; nothing falls back to RSS/title inference.
+  async refreshOfficialUkNativeReleases(now = new Date()) {
+    if (this.cfg.officialUkSources?.enabled === false) return [];
+    const results = readReleaseResults();
+    const ledger = readConsensusInputs();
+    return ingestVerifiedUkCpiReleases({
+      pipeline: this.pipeline,
+      store: this.pipeline.store,
+      outbox: this.outbox,
+      results,
+      consensusEntries: ledger.ledgerValid ? ledger.entries : [],
+      now,
+      postReleaseActivationHours: this.cfg.officialUkSources?.postReleaseActivationHours || 6,
+    });
+  }
+
   async refreshReleaseSurpriseEvidence(lane = []) {
     const cfg = this.cfg || this.pipeline?.cfg || {};
     if (cfg.economicCalendar?.releaseSurprise?.enabled === false) return;
@@ -260,7 +290,7 @@ export class Service {
         const ev = this.pipeline.store.getEvent(item.eventId);
         if (ev?.status === 'active') laneEvents.push(ev);
       }
-      const needsOfficial = laneEvents.some((ev) => looksLikeFomcRateDecision(ev.canonicalHeadline)||looksLikeUsCpiRelease(ev.canonicalHeadline));
+      const needsOfficial = laneEvents.some((ev) => looksLikeFomcRateDecision(ev.canonicalHeadline)||looksLikeUsCpiRelease(ev.canonicalHeadline)||looksLikeUkCpiRelease(ev.canonicalHeadline)||looksLikeBoeRateDecision(ev.canonicalHeadline));
       if (needsOfficial && typeof this.releaseResultRefresher === 'function') {
         try { await this.releaseResultRefresher(); } catch { /* unknown remains honest */ }
       }

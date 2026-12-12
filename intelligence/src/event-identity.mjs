@@ -8,7 +8,7 @@ import { analyzeRateHeadline } from './rate-evidence.mjs';
 import { analyzeEnergyEvidence } from './energy-evidence.mjs';
 import { parseWeatherHeadline } from './weather-evidence.mjs';
 import { parseMarketMoveHeadline, parseIssuerPolicyHeadline } from './market-evidence.mjs';
-import { analyzeUsCpiReleaseHeadline } from './release-surprise.mjs';
+import { analyzeUsCpiReleaseHeadline, analyzeUkCpiReleaseHeadline } from './release-surprise.mjs';
 
 const HOUR = 3600000;
 const round3 = (n) => Math.round((Number(n) + Number.EPSILON) * 1000) / 1000;
@@ -142,6 +142,15 @@ export function buildEventIdentity(ev) {
   }
 
   if (tags.includes('macro-releases')) {
+    const ukCpi = analyzeUkCpiReleaseHeadline(headline);
+    if (ukCpi.actual) {
+      const semantic = {
+        type: 'uk-cpi-yoy-release', actor: 'uk-ons', occurrenceDate: explicitHeadlineDate(h),
+        action: 'reported-cpi-yoy-release', value: ukCpi.value, referenceMonth: ukCpi.referenceMonth, referenceYear: ukCpi.referenceYear,
+        measureQualifier: ukCpi.measureQualifier,
+      };
+      return { ...base, ...semantic, key: ['uk-cpi-yoy', semantic.referenceMonth || 'month-unspecified', semantic.value].join('|'), strength: 58 };
+    }
     const cpi = analyzeUsCpiReleaseHeadline(headline);
     if (cpi.actual) {
       const semantic = {
@@ -232,6 +241,13 @@ export function identitiesCompatible(a, b) {
       || a.actionState !== b.actionState || a.facilityKey !== b.facilityKey) return false;
     if (a.occurrenceDate && b.occurrenceDate && a.occurrenceDate !== b.occurrenceDate) return false;
     return closeInTime(a, b, 72);
+  }
+  if (a.type === 'uk-cpi-yoy-release') {
+    if (a.actor !== b.actor || a.action !== b.action) return false;
+    if (Number.isFinite(a.value) && Number.isFinite(b.value) && Math.abs(a.value - b.value) > 0.051) return false;
+    if (a.referenceMonth && b.referenceMonth && a.referenceMonth !== b.referenceMonth) return false;
+    if (a.referenceYear && b.referenceYear && a.referenceYear !== b.referenceYear) return false;
+    return closeInTime(a, b, 24);
   }
   if (a.type === 'us-cpi-yoy-release') {
     if (a.actor !== b.actor || a.action !== b.action) return false;

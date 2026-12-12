@@ -90,10 +90,20 @@ export const DEFAULT_CONFIG = {
     },
   },
 
+  officialUkSources: {
+    // Bounded source-native lane for exact official UK series evidence. This
+    // is independent of OCR; delivery remains governed by the ordinary event,
+    // research, identity, outbox, tier and dry-run gates. Network access is
+    // limited to the verified official structured endpoint when the service is enabled.
+    enabled: true,
+    pollIntervalMs: 15 * 60 * 1000,
+    postReleaseActivationHours: 6,
+  },
+
   sourceReliability: {
     // Owner-adjustable 0..1 editorial reliability weights used in confidence.
     default: 0.7,
-    overrides: {},
+    overrides: { 'ons-official-api': 0.95, 'boe-official-iadb': 0.95 },
   },
 };
 

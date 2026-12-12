@@ -140,7 +140,7 @@ export function parseRateMoveMagnitude(h) {
 
 function actionDetails(h) {
   const matches = [];
-  const re = /\b(raises|raised|hikes|hiked|cuts|cut|lowers|lowered|holds|held|keeps|kept|leaves|left|maintains|maintained)\s+(?:its\s+|the\s+|interest\s+|policy\s+|benchmark\s+|key\s+|main\s+)*rates?\b/g;
+  const re = /\b(raises|raised|hikes|hiked|cuts|cut|lowers|lowered|holds|held|keeps|kept|leaves|left|maintains|maintained)\s+(?:its\s+|the\s+|interest\s+|policy\s+|benchmark\s+|key\s+|main\s+|bank\s+)*rates?\b/g;
   for (const m of h.matchAll(re)) {
     const verb = m[1];
     const action = /^(raises|raised|hikes|hiked)$/.test(verb) ? 'hike'
