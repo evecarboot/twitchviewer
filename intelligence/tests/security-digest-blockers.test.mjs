@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 process.env.INTEL_DATA_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'security-digest-'));
 const { compactMarketMap } = await import('../src/explain.mjs');
-const { parseSecurityIncidentHeadline, securityThreatClaimSupport } = await import('../src/security-evidence.mjs');
+const { parseSecurityIncidentHeadline, securityThreatClaimSupport, SECURITY_THREAT_EVIDENCE_VERSION } = await import('../src/security-evidence.mjs');
 const { buildEventIdentity, identitiesCompatible } = await import('../src/event-identity.mjs');
 const { Store } = await import('../src/store.mjs');
 const { Pipeline } = await import('../src/pipeline.mjs');
@@ -62,6 +62,47 @@ test('exact owner prison casualty and Aden fixtures never create unsupported mar
     assert.match(detail.content, /No qualifying events/);
     assert.doesNotMatch(detail.content, /crude oil|Gulf-region equities|potentially bullish|potentially bearish/i);
   }
+  const refineryEv = { ...baseEv('Major refinery shutdown halts fuel output'), taxonomy: ['energy-supply'] };
+  const mixedBriefing = outbox.composeBriefingDetailed([events[0], refineryEv], 'mixed morning briefing');
+  assert.match(mixedBriefing.content, /refinery/i);
+  assert.doesNotMatch(mixedBriefing.content, /prison|death toll|Houthi-run/i, 'repeated prison incident is omitted rather than resurfacing in a mixed briefing');
+  store.close();
+});
+test('persisted old typed positive security proofs without current semantics stay suppressed everywhere', () => {
+  const root = process.env.INTEL_DATA_ROOT;
+  const cfg = structuredClone(DEFAULT_CONFIG); cfg.llm.enabled = false;
+  const store = new Store(path.join(root, 'legacy-typed-security.sqlite'));
+  const outbox = new Outbox(cfg, store, { hasWebhook: () => false }, () => {});
+  const now = new Date().toISOString();
+  const research = {
+    ...genericProof(HORMUZ),
+    status: 'corroborated-by-broadcaster',
+    checkedAt: now,
+    publishedAt: now,
+    claimSupport: {
+      actorAction: true,
+      securityThreat: {
+        supportedActual: true,
+        targetOk: true,
+        placeOk: true,
+        attackOk: true,
+        contradictory: false,
+        dateConsistency: true,
+        targetKey: 'tanker',
+        locationKey: 'strait-of-hormuz',
+      },
+    },
+  };
+  const ev = insertLegacy(store, HORMUZ, research);
+  const mm = compactMarketMap(ev);
+  assert.equal(mm.established, false);
+  assert.equal(mm.exposures.length, 0);
+  const alert = outbox.composeAlert(ev);
+  if (alert) assert.doesNotMatch(alert, /crude oil|Brent\/WTI oil ↑|potentially bullish/i);
+  for (const detail of [outbox.composeDigestDetailed([ev]), outbox.composeBriefingDetailed([ev], 'legacy typed proof')]) {
+    assert.equal(detail.identities.length, 0);
+    assert.doesNotMatch(detail.content, /crude oil|Brent\/WTI oil ↑|potentially bullish/i);
+  }
   store.close();
 });
 test('security parser distinguishes local incidents from energy transport threat evidence', () => {
@@ -77,6 +118,32 @@ test('security parser distinguishes local incidents from energy transport threat
   const uncorroborated = compactMarketMap(baseEv(HORMUZ, genericProof(HORMUZ)));
   assert.equal(uncorroborated.established, false, 'generic or absent proof cannot establish the typed lane');
   assert.match(uncorroborated.unknownReason, /same-event corroboration/);
+  const now = new Date().toISOString();
+  const legacyTyped = {
+    ...genericProof(HORMUZ),
+    status: 'corroborated-by-broadcaster',
+    claimSupport: {
+      actorAction: true,
+      securityThreat: {
+        supportedActual: true,
+        targetOk: true,
+        placeOk: true,
+        attackOk: true,
+        contradictory: false,
+        dateConsistency: true,
+        targetKey: 'tanker',
+        locationKey: 'strait-of-hormuz',
+      },
+    },
+    checkedAt: now,
+    publishedAt: now,
+  };
+  assert.equal(compactMarketMap(baseEv(HORMUZ, legacyTyped)).established, false, 'old typed proofs without current affirmative-clause semantics cannot bypass binding');
+  for (const generic of ['Ship struck by projectile near Strait of Hormuz', 'Vessel struck by projectile near Strait of Hormuz', 'Pipeline struck in Saudi Arabia']) {
+    assert.equal(parseSecurityIncidentHeadline(generic).isEnergyTransportThreat, false, generic);
+  }
+  assert.equal(parseSecurityIncidentHeadline('Oil ship struck by projectile near Strait of Hormuz').isEnergyTransportThreat, true);
+  assert.equal(parseSecurityIncidentHeadline('Oil pipeline struck in Saudi Arabia').isEnergyTransportThreat, true);
 });
 test('typed security claim support requires same target place action and current date', () => {
   const now = new Date().toISOString();
@@ -89,8 +156,25 @@ test('typed security claim support requires same target place action and current
     'A tanker was struck elsewhere in the Indian Ocean.',
     'A container terminal was struck by a projectile near the Strait of Hormuz.',
     'A tanker was reported near the Strait of Hormuz for routine maintenance. ' + 'Additional unrelated regional context. '.repeat(5) + 'A projectile was tested elsewhere.',
+    'A tanker near the Strait of Hormuz could be struck by a projectile tomorrow.',
+    'A tanker near the Strait of Hormuz was not struck by a projectile.',
+    'A tanker near the Strait of Hormuz was inspected. A missile struck a prison in Yemen.',
+    'A tanker near the Strait of Hormuz was struck by a projectile last year.',
+    'A tanker near the Strait of Hormuz was inspected after reports that a projectile struck a vessel.',
+    'A tanker near the Strait of Hormuz when a projectile struck a prison.',
   ]) assert.notEqual(securityThreatClaimSupport(CLEAN_HORMUZ, article, now, now).supportedActual, true, article);
+  assert.equal(securityThreatClaimSupport(CLEAN_HORMUZ, 'A tanker near the Strait of Hormuz could be struck by a projectile tomorrow.', now, now).supportReason, 'modal-or-future-not-actual');
+  assert.equal(securityThreatClaimSupport(CLEAN_HORMUZ, 'A tanker near the Strait of Hormuz was not struck by a projectile.', now, now).contradictory, true);
+  assert.equal(securityThreatClaimSupport(CLEAN_HORMUZ, 'A tanker near the Strait of Hormuz was struck by a projectile last year.', now, now).supportReason, 'retrospective-not-current-occurrence');
+  const mixed = securityThreatClaimSupport(CLEAN_HORMUZ, 'A tanker was struck by a projectile near the Strait of Hormuz. Separately, officials denied reports of a drone attack in Yemen.', now, now);
+  assert.equal(mixed.supportedActual, true, 'an unrelated denial does not negate a valid affirmative same-event clause');
+  const relatedDenial = securityThreatClaimSupport(CLEAN_HORMUZ, 'A tanker was struck by a projectile near the Strait of Hormuz. Officials said no tanker attack was confirmed.', now, now);
+  assert.equal(relatedDenial.supportedActual, false, 'a same-target denial makes mixed evidence fail closed');
+  assert.equal(relatedDenial.contradictory, true);
   assert.equal(securityThreatClaimSupport(CLEAN_HORMUZ, 'A tanker was struck by a projectile near the Strait of Hormuz.', '2026-12-10T12:00:00Z', now).supportedActual, false);
+  const refineryHeadline = 'Oil refinery struck in Saudi Arabia';
+  assert.equal(securityThreatClaimSupport(refineryHeadline, 'An oil refinery was struck in Saudi Arabia.', now, now).supportedActual, true, 'exact energy-infrastructure grammar remains supported');
+  assert.equal(securityThreatClaimSupport(refineryHeadline, 'An oil refinery was inspected in Saudi Arabia. A missile struck a prison in Yemen.', now, now).supportedActual, false);
 });
 test('casualty updates share durable occurrence identity while distinct local incidents do not', () => {
   const mk = (h, at = '2026-12-12T02:00:00Z') => buildEventIdentity({ canonicalHeadline: h, taxonomy: ['geopolitical-sanctions'], createdAt: at });
@@ -136,6 +220,8 @@ test('mock pipeline requires same-event corroboration before Hormuz direction an
   const ev = a.store.getEvent(ing.eventId);
   assert.equal(ev.scoreMeta.research.status, 'corroborated-by-broadcaster');
   assert.equal(ev.scoreMeta.research.claimSupport.securityThreat.supportedActual, true);
+  assert.equal(ev.scoreMeta.research.claimSupport.securityThreat.actualEventClause, true);
+  assert.equal(ev.scoreMeta.research.claimSupport.securityThreat.evidenceSemanticsVersion, SECURITY_THREAT_EVIDENCE_VERSION);
   assert.equal(ev.scoreMeta.research.claimSupport.securityThreat.disruptionEstablished, false);
   assert.equal(ev.scoreMeta.research.claimSupport.securityThreat.supplyLossEstablished, false);
   const rows = a.store.pendingOutbox(new Date().toISOString());
@@ -164,7 +250,10 @@ test('mock pipeline suppresses Hormuz alert when article misses same target and 
   globalThis.fetch = async () => response(wrong);
   try { await Service.prototype.runResearchPass.call(a.svc); } finally { globalThis.fetch = oldFetch; }
   assert.equal(a.store.pendingOutbox(new Date().toISOString()).length, 0);
-  assert.notEqual(a.store.getEvent(ing.eventId).scoreMeta.research.status, 'corroborated-by-broadcaster');
+  const negativeResearch = a.store.getEvent(ing.eventId).scoreMeta.research;
+  assert.notEqual(negativeResearch.status, 'corroborated-by-broadcaster');
+  assert.equal(negativeResearch.failureReason, 'contradictory');
+  assert.equal(a.store.researchTask(ing.eventId).terminal_reason, 'contradictory');
   a.store.close();
 
   const b = await pipelineStack('prison-history');

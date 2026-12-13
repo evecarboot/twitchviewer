@@ -4,7 +4,7 @@
 import { parseMarketMoveHeadline, parseIssuerPolicyHeadline } from './market-evidence.mjs';
 import { parseWeatherHeadline } from './weather-evidence.mjs';
 import { analyzeRateHeadline } from './rate-evidence.mjs';
-import { parseSecurityIncidentHeadline } from './security-evidence.mjs';
+import { parseSecurityIncidentHeadline, SECURITY_THREAT_EVIDENCE_VERSION } from './security-evidence.mjs';
 
 export function researchLaneOfHeadline(headline) {
   if (parseSecurityIncidentHeadline(headline).isEnergyTransportThreat) return 'security-energy-threat';
@@ -25,7 +25,8 @@ function successful(research) {
 function typedSuccessCompatible(lane, claimSupport, research = null, ev = null) {
   if (lane === 'security-energy-threat') {
     const st = claimSupport?.securityThreat;
-    return st?.supportedActual === true && st.contradictory !== true && st.dateConsistency === true;
+    return st?.supportedActual === true && st.contradictory !== true && st.dateConsistency === true
+      && st.actualEventClause === true && st.evidenceSemanticsVersion === SECURITY_THREAT_EVIDENCE_VERSION;
   }
   if (lane === 'market-move') {
     const mm = claimSupport?.marketMove;
@@ -53,7 +54,8 @@ function typedSuccessCompatible(lane, claimSupport, research = null, ev = null) 
 }
 
 function typedContradictionCompatible(lane, claimSupport, research = null, ev = null) {
-  if (lane === 'security-energy-threat') return claimSupport?.securityThreat?.contradictory === true && claimSupport?.securityThreat?.dateConsistency === true;
+  if (lane === 'security-energy-threat') return claimSupport?.securityThreat?.contradictory === true && claimSupport?.securityThreat?.dateConsistency === true
+    && claimSupport?.securityThreat?.evidenceSemanticsVersion === SECURITY_THREAT_EVIDENCE_VERSION;
   if (lane === 'market-move') return claimSupport?.marketMove?.contradictory === true && claimSupport?.marketMove?.dateConsistency === true;
   if (lane === 'weather') return claimSupport?.weather?.contradictory === true && claimSupport?.weather?.dateConsistency === true;
   if (lane === 'issuer-policy') return claimSupport?.issuerPolicy?.contradictory === true;

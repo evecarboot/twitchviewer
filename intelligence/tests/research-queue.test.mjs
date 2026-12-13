@@ -76,7 +76,7 @@ test('fair backlog scheduling reserves capacity for typed medium events under hi
 });
 
 test('digest revision scanning survives more than fifty mixed-tier rows and same-time boundaries',async()=>{
- const a=stack('digest-scan');const same='2026-12-12T05:30:00.000Z';
+ const a=stack('digest-scan');const same=new Date().toISOString();
  const m1=insertEvent(a.store,'Stocks plunge as inflation fears rattle markets alpha','medium',same,exactMarketMeta('Stocks plunge as inflation fears rattle markets alpha','medium',same));
  for(let i=0;i<60;i++)insertEvent(a.store,'High priority unrelated event '+i,'high',same);
  const m2=insertEvent(a.store,'Stocks plunge as inflation fears rattle markets beta','medium',same,exactMarketMeta('Stocks plunge as inflation fears rattle markets beta','medium',same));
