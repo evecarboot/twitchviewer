@@ -27,10 +27,26 @@ import { marketSessionCoverage } from './market-sessions.mjs';
 import { researchEvidenceBound, researchEvidenceCompatible, researchLaneOfHeadline } from './research-compat.mjs';
 import { identitiesCompatible } from './event-identity.mjs';
 import { Secrets } from './secrets.mjs';
+import { MemoryMonitor, MemoryRecovery, memoryUsageMiB } from './memory.mjs';
 
 
 function researchLaneOf(headline){
   return researchLaneOfHeadline(headline);
+}
+function boundedSeenAdd(set, key, max = 4096) {
+  if (set.has(key)) return;
+  set.add(key);
+  // Process-local coverage diagnostics must never become an unbounded lifetime
+  // set. Evict oldest insertion-order entries in batches; durable research and
+  // delivery correctness do not depend on this diagnostic cache.
+  if (set.size > max) {
+    const drop = Math.ceil(max / 2);
+    let i = 0;
+    for (const old of set) {
+      set.delete(old);
+      if (++i >= drop) break;
+    }
+  }
 }
 function recordResearchCoverage(svc,headline,research,eventId=null){
   const lane=researchLaneOf(headline);let reason=research?.status==='related-authority-report'||research?.status==='corroborated-by-broadcaster'?'matched':(research?.failureReason||research?.status||'pipeline-error');
@@ -39,14 +55,14 @@ function recordResearchCoverage(svc,headline,research,eventId=null){
   if(reason==='duplicate'){
     const dupSentinel=fp+'|duplicate-counted';
     if(svc.researchCoverageSeen.has(dupSentinel))return;
-    svc.researchCoverageSeen.add(dupSentinel);
+    boundedSeenAdd(svc.researchCoverageSeen, dupSentinel);
   } else if(reason!=='pending-timeout'&&svc.researchCoverageSeen.has(fp)){
     reason='duplicate';
     const dupSentinel=fp+'|duplicate-counted';
     if(svc.researchCoverageSeen.has(dupSentinel))return;
-    svc.researchCoverageSeen.add(dupSentinel);
+    boundedSeenAdd(svc.researchCoverageSeen, dupSentinel);
   } else {
-    svc.researchCoverageSeen.add(fp);
+    boundedSeenAdd(svc.researchCoverageSeen, fp);
   }
   svc.researchCoverage=svc.researchCoverage||{};svc.researchCoverage[lane]=svc.researchCoverage[lane]||{};svc.researchCoverage[lane][reason]=(svc.researchCoverage[lane][reason]||0)+1;
 }
@@ -133,7 +149,7 @@ function digestEligibility(outbox, ev) {
 }
 
 export class Service {
-  constructor({ logToConsole = true } = {}) {
+  constructor({ logToConsole = true, exitProcess = null } = {}) {
     ensureDirs();
     const { config, error } = loadConfig();
     this.cfg = config;
@@ -170,6 +186,11 @@ export class Service {
     this.researchCoverage = {};
     this.researchCoverageSeen = new Set();
     this.researchPipelineCounts = {};
+    this.memoryMonitor = new MemoryMonitor();
+    this.memoryRecovery = new MemoryRecovery(this.cfg.memoryRecovery || {});
+    this.controlledRestartInProgress = false;
+    this.restartUnavailableLogged = false;
+    this.exitProcess = exitProcess;
   }
 
   status() {
@@ -188,7 +209,9 @@ export class Service {
       consecutiveFailures: this.consecutiveFailures,
       cadenceMs: this.currentCadenceMs,
       governor: govEval,
-      ocr: this.ocr.stats,
+      memory: this.memoryMonitor.diagnostics(),
+      memoryRecovery: this.memoryRecovery.status(),
+      ocr: { ...this.ocr.stats, queueDepth: this.ocr.queue.length, busy: this.ocr.busy, generation: this.ocr.generation, lastError: this.ocr.lastError },
       llm: { available: this.llm.available(), ...this.llm.stats },
       pipeline: this.pipeline.stats,
       outbox: { deliveryActive: this.outbox.deliveryActive(), ...this.outbox.stats },
@@ -211,6 +234,18 @@ export class Service {
     } catch {}
   }
 
+  // Interval callbacks are serialized per class. Network fetches have their own
+  // timeouts, but this guard ensures a slow official/source refresh can never
+  // stack overlapping promise chains or retain duplicate article/result arrays
+  // when the next interval fires.
+  runExclusive(flag, fn) {
+    if (this[flag]) return Promise.resolve(false);
+    this[flag] = true;
+    return Promise.resolve()
+      .then(fn)
+      .finally(() => { this[flag] = false; });
+  }
+
   async start() {
     if (this.running) return;
     // singleton guard: lock file with pid; refuse to start if a live pid holds it
@@ -225,24 +260,24 @@ export class Service {
     this.scheduleDigest();
     this.scheduleBriefing();
     if(this.cfg.officialUkSources?.enabled && !this.cfg.publicSources?.enabled){
-      const refreshOfficialUk=()=>refreshReleaseResults()
+      const refreshOfficialUk=()=>this.runExclusive('_releaseRefreshRunning',()=>refreshReleaseResults()
         .catch(()=>this.log('Release result refresh failed; cached results remain unknown'))
         .then(()=>this.refreshOfficialUkNativeReleases())
-        .catch(()=>this.log('Official UK release ingestion failed; existing evidence remains unchanged'));
+        .catch(()=>this.log('Official UK release ingestion failed; existing evidence remains unchanged')));
       void refreshOfficialUk();
       this.releaseResultTimer=setInterval(refreshOfficialUk,this.cfg.officialUkSources?.pollIntervalMs||15*60*1000);
     }
     if(this.cfg.publicSources?.enabled){
-      const refresh=()=>refreshPublicSources().then(()=>this.runResearchPass()).catch(()=>this.log('Official source refresh failed; cached items remain unverified'));
+      const refresh=()=>this.runExclusive('_publicSourceRefreshRunning',()=>refreshPublicSources().then(()=>this.runResearchPass()).catch(()=>this.log('Official source refresh failed; cached items remain unverified')));
       void refresh();
       this.publicSourceTimer=setInterval(refresh,5*60*1000);
       // Independent of feed refresh, including refresh failures.
       this.pendingResearchTimer=setInterval(()=>{if(this.running && this.pipeline.pendingResearch.length)void this.runResearchPass();},15000);
       // verified release results: bounded official-statement/series probes for due releases
-      const refreshResults=()=>refreshReleaseResults()
+      const refreshResults=()=>this.runExclusive('_releaseRefreshRunning',()=>refreshReleaseResults()
         .catch(()=>this.log('Release result refresh failed; cached results remain unknown'))
         .then(()=>this.refreshOfficialUkNativeReleases())
-        .catch(()=>this.log('Official UK release ingestion failed; existing evidence remains unchanged'));
+        .catch(()=>this.log('Official UK release ingestion failed; existing evidence remains unchanged')));
       void refreshResults();
       this.releaseResultTimer=setInterval(refreshResults,15*60*1000);
       // restart recovery: events held for research when the service stopped
@@ -634,6 +669,13 @@ export class Service {
   }
 
   async cycle() {
+    const memSample = this.memoryMonitor.sample(memoryUsageMiB());
+    await this.checkMemoryRecovery(memSample);
+    // A memory-exhausted controlled restart stops input and closes durable
+    // state inside the recovery path. Never continue the same capture cycle
+    // against a closed store after that boundary.
+    if (!this.running) return;
+
     // 1. master switch
     if (!this.cfg.enabled) {
       this.lastCaptureOk = 'disabled';
@@ -700,6 +742,70 @@ export class Service {
         this.log(`retention: purged ${r.observations} observations, ${r.events} events, ${r.outbox} outbox`);
       }
     }
+  }
+
+  // Memory recovery runs even when the governor has paused capture: pausing
+  // prevents new work, but cannot by itself release memory already retained by
+  // the WASM OCR worker. Recovery never bypasses CPU/system-free pauses; those
+  // checks still decide whether capture resumes afterwards.
+  async checkMemoryRecovery(sample = null) {
+    const usage = sample || this.memoryMonitor.sample(memoryUsageMiB());
+    const decision = this.memoryRecovery.evaluate(usage);
+    if (decision.action === 'recycle-requested') {
+      this.log(`memory recovery: RSS ${usage.rss} MiB crossed ${this.memoryRecovery.cfg.startRssMiB} MiB; requesting idle OCR recycle`);
+      const result = await this.ocr.recycleIfIdle('rss-threshold');
+      const post = this.memoryMonitor.sample(memoryUsageMiB());
+      const outcome = this.memoryRecovery.recordRecycleResult(result, post);
+      if (result.recycled) this.memoryMonitor.noteRecycle('rss-threshold');
+      this.log(`memory recovery: ${outcome.result}; post RSS ${post.rss} MiB, cooldown until ${outcome.cooldownUntil}`);
+    } else if (decision.action === 'restart-required') {
+      await this.attemptControlledRestart(decision, usage);
+    }
+    return decision;
+  }
+
+  controlledRestartTimes(nowMs = Date.now()) {
+    try {
+      const arr = JSON.parse(this.store.kvGet('controlledRestartTimes') || '[]');
+      return Array.isArray(arr) ? arr.filter((t) => Number.isFinite(t) && t > nowMs - 3600000) : [];
+    } catch { return []; }
+  }
+
+  // Bounded controlled-restart design. The service records the bounded attempt
+  // durably before exiting, drains currently processable durable outbox work,
+  // stops input/timers/OCR, then exits only when explicitly configured and a
+  // supervisor contract is present. Without INTEL_SUPERVISED=1 it writes/logs
+  // the need but does not exit, preventing an unmanaged crash/restart loop.
+  async attemptControlledRestart(decision, usage) {
+    if (this.controlledRestartInProgress) return false;
+    const rcfg = this.cfg.memoryRecovery?.controlledRestart || {};
+    const unavailable = (why) => {
+      this.memoryRecovery.suppressRestart(Date.now(), 3600000);
+      if (!this.restartUnavailableLogged) {
+        this.restartUnavailableLogged = true;
+        this.log(`memory recovery exhausted but controlled restart unavailable: ${why}`);
+      }
+      return false;
+    };
+    if (!rcfg.enabled) return unavailable('disabled by configuration');
+    if (rcfg.requireSupervised !== false && process.env.INTEL_SUPERVISED !== '1') return unavailable('INTEL_SUPERVISED=1 not present');
+    const nowMs = Date.now();
+    const times = this.controlledRestartTimes(nowMs);
+    if (times.length >= (rcfg.maxPerHour || 2)) return unavailable('bounded restart budget exhausted');
+    times.push(nowMs);
+    this.store.kvSet('controlledRestartTimes', JSON.stringify(times));
+    this.controlledRestartInProgress = true;
+    this.log(`memory recovery exhausted after bounded OCR recycles; controlled supervisor restart requested at RSS ${usage?.rss} MiB`);
+    // Input is stopped before delivery draining. Events, digest items, identity
+    // deliveries and retryable outbox rows are durable in SQLite; unprocessed
+    // pending rows therefore survive the supervisor restart rather than being
+    // acknowledged in memory only.
+    this.running = false;
+    try { await this.processOutbox(); } catch {}
+    await this.stop();
+    const exit = this.exitProcess || ((code) => process.exit(code));
+    setImmediate(() => exit(rcfg.exitCode ?? 42));
+    return true;
   }
 
   async processOutbox() {

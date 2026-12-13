@@ -67,6 +67,8 @@ async function main() {
       console.log(`cycles: ${st.cycles}  last cycle: ${st.lastCycleAt}  capture: ${st.lastCaptureOk}  cadence: ${st.cadenceMs}ms`);
       console.log(`governor: paused=${st.governor.paused} cpu=${st.governor.metrics.sustainedCpuPct}% freeMem=${st.governor.metrics.systemFreeGiB}GiB rss=${st.governor.metrics.ownRssMiB}MiB`);
       if (st.governor.reasons?.length) console.log('  pause reasons:', st.governor.reasons.join('; '));
+      if (st.memory?.current) console.log(`memory: rss=${st.memory.current.rss}MiB heap=${st.memory.current.heapUsed}/${st.memory.current.heapTotal}MiB external=${st.memory.current.external}MiB arrayBuffers=${st.memory.current.arrayBuffers}MiB peak=${st.memory.peakRssMiB}MiB delta=${st.memory.deltaSinceFirstSampleMiB}MiB`);
+      if (st.memoryRecovery) console.log(`memory recovery: action=${st.memoryRecovery.lastDecision?.action || 'none'} recycled=${st.ocr?.recycles || 0} failures=${st.ocr?.recycleFailures || 0} cooldown=${st.memoryRecovery.cooldownUntil || 'none'}`);
       console.log(`pipeline: ${JSON.stringify(st.pipeline)}`);
       console.log(`ocr: ${JSON.stringify(st.ocr)}`);
       console.log(`llm: ${JSON.stringify(st.llm)}`);

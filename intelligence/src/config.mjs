@@ -43,6 +43,28 @@ export const DEFAULT_CONFIG = {
     llmMaxRssMiB: 2048,
   },
 
+  memoryRecovery: {
+    enabled: true,
+    // Start OCR-worker recovery below the hard 768 MiB governor budget. The
+    // lower clear threshold is hysteresis: falling a few MiB below the start
+    // threshold does not immediately erase a high-memory episode.
+    startRssMiB: 704,
+    clearRssMiB: 640,
+    cooldownMs: 10 * 60000,
+    failureCooldownMs: 2 * 60000,
+    maxRecyclesPerHour: 3,
+    maxFailedRecyclesPerHour: 2,
+    controlledRestart: {
+      // Safe by default: a restart design exists, but the service never exits
+      // itself unless explicitly configured AND launched by a supervisor that
+      // sets INTEL_SUPERVISED=1. No scheduled-task behavior is changed here.
+      enabled: false,
+      requireSupervised: true,
+      maxPerHour: 2,
+      exitCode: 42,
+    },
+  },
+
   llm: {
     enabled: true,              // master switch for the OPTIONAL model layer;
                                 // deterministic fallback always operates
