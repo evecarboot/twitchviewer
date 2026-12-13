@@ -16,6 +16,7 @@ import { analyzeRateHeadline, hasUnreliableMixedStory, isDiagnosticTestMessage }
 import { buildEventIdentity, identitiesCompatible, identityStrength, materialEvidenceVersion } from './event-identity.mjs';
 import { isAmbiguousMixedNarrative } from './narrative-coherence.mjs';
 import { parseWeatherHeadline } from './weather-evidence.mjs';
+import { parseSecurityIncidentHeadline } from './security-evidence.mjs';
 import { parseMarketMoveHeadline, parseIssuerPolicyHeadline } from './market-evidence.mjs';
 
 const REPEAT_WINDOW_MS = 6 * 3600 * 1000;   // same-hash suppression window per channel
@@ -236,7 +237,7 @@ export class Pipeline {
         // Generic token-hash fallback is not a safe 48h identity: exact cluster
         // logic already owns that short-window behavior. Long-window semantic
         // merging is reserved for typed actor/action/figure identities.
-        const match = !['central-bank-rate-decision', 'asset-market-reaction', 'weather-impact-event', 'market-move-report', 'issuer-sector-policy', 'us-cpi-yoy-release', 'uk-cpi-yoy-release'].includes(newIdentity.type) ? null
+        const match = !['central-bank-rate-decision', 'asset-market-reaction', 'weather-impact-event', 'market-move-report', 'issuer-sector-policy', 'security-incident', 'us-cpi-yoy-release', 'uk-cpi-yoy-release'].includes(newIdentity.type) ? null
           : candidates.find((candidate) => identitiesCompatible(newIdentity, candidate.eventIdentity || buildEventIdentity(candidate)));
         if (match) {
           const oldIdentity = match.eventIdentity || buildEventIdentity(match);
@@ -439,9 +440,11 @@ export class Pipeline {
     const parsedWeather = parseWeatherHeadline(ev.canonicalHeadline);
     const parsedMarketMove = parseMarketMoveHeadline(ev.canonicalHeadline);
     const parsedIssuerPolicy = parseIssuerPolicyHeadline(ev.canonicalHeadline);
+    const parsedSecurityThreat = parseSecurityIncidentHeadline(ev.canonicalHeadline);
     const researchDependentTypedEvent = (parsedWeather.isWeather && !!parsedWeather.exposureType)
       || (parsedMarketMove.isMarketMove && !parsedMarketMove.forecastOnly)
-      || parsedIssuerPolicy?.isIssuerPolicy === true;
+      || parsedIssuerPolicy?.isIssuerPolicy === true
+      || parsedSecurityThreat.isEnergyTransportThreat === true;
     const typedAwaitingResearch = researchDependentTypedEvent
       && this.cfg.publicSources?.enabled === true
       && ev.scoreMeta?.cleanHeadline === true

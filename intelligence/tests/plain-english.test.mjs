@@ -74,15 +74,15 @@ test('unknown direction honestly uses ? — never forced arrows', () => {
   assert.match(out, /forecasts|expected/, 'expectations framing retained');
 });
 
-test('OWNER FIXTURE 1: Houthi/Riyadh — geopolitical not shipping, oil fear-premium, no invented damage', () => {
+test('OWNER FIXTURE 1: Houthi/Riyadh — geopolitical not shipping and no oil exposure without energy/transport evidence', () => {
   const txt = 'BREAKING Houthi projectile hits Riyadh skyscraper injuring at least 13';
   const cls = classifyText(txt);
   assert.ok(cls.tags.includes('geopolitical-sanctions'));
   assert.ok(!cls.tags.includes('shipping'), 'actor name alone is not maritime exposure');
   const out = makeOutbox().composeAlert(ev(txt, cls.tags, ['saudi-arabia']));
   const lines = assertFourLines(out);
-  assert.match(out, /Brent\/WTI oil ↑/, 'oil fear premium conditional');
-  assert.match(lines[1], /fear/i, 'fear-premium framing, not fact');
+  assert.match(out, /Assets:\*\* none established/, 'city-only attack has no market asset');
+  assert.doesNotMatch(out, /Brent\/WTI oil ↑|potentially bullish/i, 'no unsupported oil fear premium');
   assert.doesNotMatch(out, /shipping|freight|facility damage|output cut/i, 'no invented supply damage or shipping');
 });
 

@@ -156,6 +156,9 @@ test('strict actual evidence rejects wrong series reference malformed provenance
     (s) => { s.url = 'https://www.ons.gov.uk/economy/inflationandpriceindices/timeseries/d7g7/'; },
     (s) => { s.firstObservedAt = null; },
     (s) => { s.cacheFresh = false; },
+    (s) => { s.result.observationUpdateDate = '2026-12-17'; },
+    (s) => { s.result.observationUpdateDate = '2026-11-18'; },
+    (s) => { s.result.observationUpdateDate = '2999-01-01T00:00:00.000Z'; },
   ]) {
     const st = resultStatus();
     mutate(st);

@@ -91,11 +91,11 @@ test('typed single-asset stock inflation reaction requires current corroborated 
  const stale=await verifyStock('Stocks plunged in afternoon trading as inflation fears rattled markets.','2026-12-10T15:00:00Z');assert.equal(stale.status,'claim-mismatch');assert.equal(stale.failureReason,'missing-current-date');assert.equal(mm(h,['macro-releases','corporate-banks'],stale).established,false);
 });
 
-test('Gulf interception no-damage gates remain closed while bound projectile risk stays bounded',()=>{
+test('Gulf interception no-damage and city-only projectile reports remain non-market',()=>{
  for(const h of ['Houthi drone intercepted over Riyadh with no damage','Saudi coalition says downed Houthi drone without damage']){
   const x=mm(h,['geopolitical-sanctions']);assert.equal(x.established,false,h);assert.equal(x.exposures.length,0);
  }
- const positive=mm('Houthi projectile fired toward Riyadh',['geopolitical-sanctions']);assert.equal(positive.established,true);assert.match(positive.exposures[0].why,/no actual supply loss/);
+ const cityOnly=mm('Houthi projectile fired toward Riyadh',['geopolitical-sanctions']);assert.equal(cityOnly.established,false);assert.equal(cityOnly.exposures.length,0);
 });
 
 test('nuclear words alone do not create critical severity without attack or disaster evidence',()=>{

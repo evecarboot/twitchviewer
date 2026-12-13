@@ -4,6 +4,7 @@
 // layer; the optional LLM can refine but never replaces it.
 import { normalizeText, significantTokens } from './util.mjs';
 import { analyzeEnergyEvidence } from './energy-evidence.mjs';
+import { parseSecurityIncidentHeadline } from './security-evidence.mjs';
 
 export const TAXONOMY = [
   'central-banks', 'macro-releases', 'geopolitical-sanctions', 'energy-supply',
@@ -110,6 +111,12 @@ export function urgencyOf(rawText, classification) {
     && /\b(closes?|closed|shut|reopens?|reopened|interrupts?|interrupted|disrupts?|disrupted|damages?|damaged|destroys?|destroyed)\b/.test(text)
     && /\b(port|refiner(?:y|ies)|oil production|oil output|crops?|rice|wheat|cocoa|coffee|sugar|cotton)\b/.test(text)) {
     level = 'high'; reasons.push('explicit-weather-impact-claim');
+  }
+  // Explicit attacks involving energy transport/infrastructure are potentially
+  // high urgency. Truth and direction remain research-gated; this only controls
+  // timeliness, never market exposure.
+  if (level !== 'critical' && parseSecurityIncidentHeadline(rawText).isEnergyTransportThreat) {
+    level = 'high'; reasons.push('explicit-energy-transport-security-claim');
   }
   if (URGENCY_LOW.test(text) && level !== 'critical') {
     if (level === 'high') { level = 'medium'; reasons.push('evergreen-frame-downgrade'); }

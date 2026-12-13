@@ -427,7 +427,24 @@ function parseBoeCsvDate(text) {
   const months = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
   const m = String(text || '').trim().match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
   if (!m || months[m[2].toLowerCase()] == null) return null;
-  return { iso: new Date(Date.UTC(+m[3], months[m[2].toLowerCase()], +m[1])).toISOString().slice(0, 10), ms: Date.UTC(+m[3], months[m[2].toLowerCase()], +m[1]) };
+  const month = months[m[2].toLowerCase()];
+  const day = +m[1], year = +m[3];
+  const ms = Date.UTC(year, month, day);
+  const dt = new Date(ms);
+  // Date.UTC rolls impossible dates into the next month. Such rows are not a
+  // valid official business-day observation and must fail closed.
+  if (dt.getUTCFullYear() !== year || dt.getUTCMonth() !== month || dt.getUTCDate() !== day) return null;
+  const dow = dt.getUTCDay();
+  if (dow === 0 || dow === 6) return null;
+  return { iso: dt.toISOString().slice(0, 10), ms };
+}
+function previousBusinessDayIso(dateIso) {
+  // Conservative weekday calendar. UK public holidays are not inferred: when
+  // the exact preceding row is absent around a holiday the parser fails closed
+  // rather than reaching across an unverified gap.
+  const d = new Date(dateIso + 'T00:00:00Z');
+  do d.setUTCDate(d.getUTCDate() - 1); while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
+  return d.toISOString().slice(0, 10);
 }
 // Official IADB CSV export for a bounded date window. This is a documented
 // structured export endpoint, not page scraping. The exact series remains
@@ -465,8 +482,15 @@ export function parseBoeBankRateDecisionCsv(text, referenceDateIso) {
   const idx = unique.findIndex((r) => r.date === referenceDateIso);
   if (idx < 1) return null;
   const cur = unique[idx], prior = unique[idx - 1];
+  // The comparison row must be the exact prior weekday. Reaching across a
+  // missing day/month boundary can manufacture a decision that never occurred.
+  if (prior.date !== previousBusinessDayIso(referenceDateIso)) return null;
   const diff = Math.round((cur.value - prior.value) * 10000) / 10000;
   const outcome = diff > 0.000001 ? 'hike' : diff < -0.000001 ? 'cut' : 'hold';
+  // An unchanged daily level can merely be the prior rate carried forward
+  // before/without publication evidence. CSV alone therefore cannot prove a
+  // hold; fail closed until exact current MPC publication evidence exists.
+  if (outcome === 'hold') return null;
   return {
     seriesId: 'IUDBEDR', referencePeriod: referenceDateIso, value: cur.value, preciseValue: cur.value,
     previousValue: prior.value, outcome, magnitudePctPoints: outcome === 'hold' ? 0 : Math.abs(diff),
@@ -483,6 +507,9 @@ export function validateBoeBankRateParsed(parsed, referenceDateIso) {
   if (p.publishedAt != null) errors.push('exact-publication-time-not-established');
   if (!Number.isFinite(p.value) || p.value < 0 || p.value > 100) errors.push('rate-value-invalid');
   if (!Number.isFinite(p.previousValue) || p.previousValue < 0 || p.previousValue > 100) errors.push('previous-rate-invalid');
+  if (!Number.isFinite(p.preciseValue) || Math.abs(p.preciseValue - p.value) > 0.000001) errors.push('precise-rate-invalid');
+  if (!Number.isFinite(p.magnitudePctPoints) || p.magnitudePctPoints < 0 || p.magnitudePctPoints > 100) errors.push('magnitude-invalid');
+  if (p.previousObservationDate !== previousBusinessDayIso(referenceDateIso)) errors.push('previous-observation-date-invalid');
   if (!['hike', 'cut', 'hold'].includes(p.outcome)) errors.push('outcome-invalid');
   const expected = Math.round((p.value - p.previousValue) * 10000) / 10000;
   const outcome = expected > 0.000001 ? 'hike' : expected < -0.000001 ? 'cut' : 'hold';

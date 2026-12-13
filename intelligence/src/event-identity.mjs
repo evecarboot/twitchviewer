@@ -6,6 +6,7 @@
 import { sha256, normalizeText, significantTokens } from './util.mjs';
 import { analyzeRateHeadline } from './rate-evidence.mjs';
 import { analyzeEnergyEvidence } from './energy-evidence.mjs';
+import { parseSecurityIncidentHeadline } from './security-evidence.mjs';
 import { parseWeatherHeadline } from './weather-evidence.mjs';
 import { parseMarketMoveHeadline, parseIssuerPolicyHeadline } from './market-evidence.mjs';
 import { analyzeUsCpiReleaseHeadline, analyzeUkCpiReleaseHeadline } from './release-surprise.mjs';
@@ -101,6 +102,23 @@ export function buildEventIdentity(ev) {
       key: `central-context|${rd.institution || 'unknown'}|${rd.kind}|${sha256(significantTokens(headline).join(' ')).slice(0, 16)}`,
       strength: 15,
     };
+  }
+
+  if ((tags.includes('geopolitical-sanctions') || tags.includes('shipping'))) {
+    const sec = parseSecurityIncidentHeadline(headline);
+    if (sec.isSecurityIncident) {
+      const semantic = {
+        type: 'security-incident', actor: 'security-incident', occurrenceDate: explicitHeadlineDate(h),
+        action: sec.actionClass, targetKey: sec.targetKey, locationKey: sec.locationKey,
+        casualtyUpdate: sec.casualtyUpdate,
+      };
+      return {
+        ...base,
+        ...semantic,
+        key: 'security|' + (sec.facilityKey || sec.targetKey || 'unbound') + '|' + sec.actionClass + '|' + (semantic.occurrenceDate || 'undated'),
+        strength: sec.isEnergyTransportThreat ? 56 : 28,
+      };
+    }
   }
 
   if (tags.includes('energy-supply')) {
@@ -225,6 +243,15 @@ export function identitiesCompatible(a, b) {
     // disambiguator. It is deliberately not part of the durable identity key;
     // this lets an overnight recycled ticker remain the same occurrence.
     return closeInTime(a, b, 48);
+  }
+  if (a.type === 'security-incident') {
+    if (a.targetKey !== b.targetKey || a.locationKey !== b.locationKey) return false;
+    const attackish = (x) => x === 'observed-attack' || x === 'attack-casualty-update';
+    if (!(a.action === b.action || (attackish(a.action) && attackish(b.action)))) return false;
+    if (a.occurrenceDate && b.occurrenceDate && a.occurrenceDate !== b.occurrenceDate) return false;
+    // Casualty totals are not material market figures for this lane; updated
+    // tolls are the same underlying occurrence rather than fresh market events.
+    return closeInTime(a, b, 72);
   }
   if (a.type === 'energy-supply-event' || a.type === 'energy-demand-measure') {
     if (a.commodity !== b.commodity || a.action !== b.action || a.subjectKey !== b.subjectKey) return false;

@@ -19,6 +19,7 @@ import {analyzeRateHeadline} from './rate-evidence.mjs';
 import {weatherClaimSupport} from './weather-evidence.mjs';
 import {parseMarketMoveHeadline,marketMoveClaimSupport,issuerPolicyClaimSupport} from './market-evidence.mjs';
 import {eventSessionTiming} from './market-sessions.mjs';
+import {securityThreatClaimSupport} from './security-evidence.mjs';
 
 const ALLOWED_HOSTS = new Set(SOURCES.flatMap((s) => [s.host,...(s.articleHosts||[])]));
 const BODY_CAP = 256 * 1024;
@@ -275,6 +276,11 @@ export async function researchEventVerification(headline, cache, fetcher = fetch
     claimSupport.issuerPolicy = issuerPolicy;
     if (!issuerPolicy.supportedActual) claimSupport.actorAction = false;
   }
+  const securityThreat = securityThreatClaimSupport(headline, text, item.publishedAt, item.eventObservedAt);
+  if (securityThreat) {
+    claimSupport.securityThreat = securityThreat;
+    if (!securityThreat.supportedActual || securityThreat.contradictory || securityThreat.dateConsistency === false) claimSupport.actorAction = false;
+  }
   const weather = weatherClaimSupport(headline, text, item.publishedAt, item.eventObservedAt);
   if (weather) {
     claimSupport.weather = weather;
@@ -287,7 +293,7 @@ export async function researchEventVerification(headline, cache, fetcher = fetch
   claimSupport.occurrenceDate = eventDay && evidenceDay && eventDay === evidenceDay ? evidenceDay : null;
   const supported = Object.values(claimSupport).every((v) => v !== false);
   if (!claimSupport.actorAction || !supported) {
-    const typedReason = claimSupport.marketMove?.contradictory ? 'contradictory' : claimSupport.marketMove?.sessionMismatch ? 'missing-or-mismatched-session-evidence' : claimSupport.marketMove?.dateConsistency === false ? 'missing-current-date' : claimSupport.weather?.dateConsistency === false ? 'missing-current-date' : claimSupport.marketMove && !claimSupport.marketMove.supportedActual ? 'missing-asset' : claimSupport.issuerPolicy?.forecastOnly ? 'future-or-proposed' : claimSupport.issuerPolicy && !claimSupport.issuerPolicy.supportedActual ? 'missing-actor-action' : null;
+    const typedReason = claimSupport.marketMove?.contradictory ? 'contradictory' : claimSupport.marketMove?.sessionMismatch ? 'missing-or-mismatched-session-evidence' : claimSupport.marketMove?.dateConsistency === false ? 'missing-current-date' : claimSupport.weather?.dateConsistency === false ? 'missing-current-date' : claimSupport.securityThreat?.dateConsistency === false ? 'missing-current-date' : claimSupport.securityThreat && !claimSupport.securityThreat.supportedActual ? 'missing-security-target' : claimSupport.marketMove && !claimSupport.marketMove.supportedActual ? 'missing-asset' : claimSupport.issuerPolicy?.forecastOnly ? 'future-or-proposed' : claimSupport.issuerPolicy && !claimSupport.issuerPolicy.supportedActual ? 'missing-actor-action' : null;
     return {status: 'claim-mismatch', failureReason: typedReason || claimSupport.weather?.supportReason || claimSupport.marketMove?.supportReason || claimSupport.issuerPolicy?.supportReason || 'typed-claim-not-corroborated', source: source.id, url: item.url, publishedAt: item.publishedAt, checkedAt: new Date().toISOString(), checkedHeadline: headline, evidenceVersion: event?.evidenceVersion || null, claimSupport, marketSessionTiming};
   }
   return {

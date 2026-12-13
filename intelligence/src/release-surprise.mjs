@@ -359,6 +359,8 @@ export function actualEvidenceFromUkCpi(release, resultStatus) {
   if (!Number.isFinite(firstObserved) || firstObserved < releaseAt || firstObserved > fetched || firstObserved > releaseAt + 24 * HOUR) errors.push('first-observation-time-invalid');
   if (!Number.isFinite(expires) || expires <= fetched) errors.push('cache-expiry-invalid');
   if (resultStatus?.cacheFresh !== true) errors.push('official-cache-not-current');
+  const updateDate = ms(p?.observationUpdateDate);
+  if (!Number.isFinite(updateDate) || updateDate > firstObserved || updateDate > fetched || updateDate > releaseAt + 24 * HOUR || updateDate < releaseAt - 24 * HOUR) errors.push('observation-update-time-invalid');
   if (errors.length) return { ok: false, errors: [...new Set(errors)] };
   return {
     ok: true,

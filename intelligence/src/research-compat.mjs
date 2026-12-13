@@ -4,8 +4,10 @@
 import { parseMarketMoveHeadline, parseIssuerPolicyHeadline } from './market-evidence.mjs';
 import { parseWeatherHeadline } from './weather-evidence.mjs';
 import { analyzeRateHeadline } from './rate-evidence.mjs';
+import { parseSecurityIncidentHeadline } from './security-evidence.mjs';
 
 export function researchLaneOfHeadline(headline) {
+  if (parseSecurityIncidentHeadline(headline).isEnergyTransportThreat) return 'security-energy-threat';
   if (parseWeatherHeadline(headline).isWeather) return 'weather';
   const rate = analyzeRateHeadline(headline);
   if (/\bgold\b/i.test(String(headline || '')) && rate.marketReaction) return 'gold-market-reaction';
@@ -21,6 +23,10 @@ function successful(research) {
 }
 
 function typedSuccessCompatible(lane, claimSupport, research = null, ev = null) {
+  if (lane === 'security-energy-threat') {
+    const st = claimSupport?.securityThreat;
+    return st?.supportedActual === true && st.contradictory !== true && st.dateConsistency === true;
+  }
   if (lane === 'market-move') {
     const mm = claimSupport?.marketMove;
     return mm?.supportedActual === true && mm.contradictory !== true && mm.forecastOnly !== true
@@ -47,6 +53,7 @@ function typedSuccessCompatible(lane, claimSupport, research = null, ev = null) 
 }
 
 function typedContradictionCompatible(lane, claimSupport, research = null, ev = null) {
+  if (lane === 'security-energy-threat') return claimSupport?.securityThreat?.contradictory === true && claimSupport?.securityThreat?.dateConsistency === true;
   if (lane === 'market-move') return claimSupport?.marketMove?.contradictory === true && claimSupport?.marketMove?.dateConsistency === true;
   if (lane === 'weather') return claimSupport?.weather?.contradictory === true && claimSupport?.weather?.dateConsistency === true;
   if (lane === 'issuer-policy') return claimSupport?.issuerPolicy?.contradictory === true;

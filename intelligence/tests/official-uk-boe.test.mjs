@@ -63,9 +63,9 @@ test('BoE schedule identity release instant parser and validator are exact', () 
   assert.equal(p.magnitudePctPoints, 0.25);
   assert.equal(p.publishedAt, undefined);
   assert.deepEqual(validateBoeBankRateParsed(p, '2026-12-17'), []);
-  const hold = parseBoeBankRateDecisionCsv(csv(false), '2026-12-17');
-  assert.equal(hold.outcome, 'hold');
-  assert.equal(hold.magnitudePctPoints, 0);
+  // CSV carry-forward cannot prove a hold: exact current MPC publication
+  // evidence would be required, so this lane fails closed.
+  assert.equal(parseBoeBankRateDecisionCsv(csv(false), '2026-12-17'), null);
 });
 
 test('BoE parser rejects wrong series missing decision malformed contradictory duplicate and nonnumeric rows', () => {
@@ -78,6 +78,17 @@ test('BoE parser rejects wrong series missing decision malformed contradictory d
   ];
   for (const text of variants) assert.equal(parseBoeBankRateDecisionCsv(text, '2026-12-17'), null);
   assert.equal(parseBoeBankRateDecisionCsv(csv(true), '2026-12-18'), null);
+  // Exact owner blocker: the parser must not reach back to 1 January and
+  // manufacture a 17 December cut. The comparison row must be the exact prior
+  // business day, strictly parsed without Date.UTC rollover.
+  const sparse = 'SERIES,DESCRIPTION\nIUDBEDR,Official Bank Rate\nDATE,IUDBEDR\n01 Jan 2026,4.25\n17 Dec 2026,4.00';
+  assert.equal(parseBoeBankRateDecisionCsv(sparse, '2026-12-17'), null);
+  assert.equal(parseBoeBankRateDecisionCsv(csv(true).replace('16 Dec 2026,4', '32 Dec 2026,4'), '2026-12-17'), null);
+  assert.equal(parseBoeBankRateDecisionCsv(csv(true).replace('16 Dec 2026,4', '13 Dec 2026,4'), '2026-12-17'), null, 'weekend/carry-forward gap is not a verified prior business day');
+  const malformedPrecise = { ...parseBoeBankRateDecisionCsv(csv(true), '2026-12-17'), preciseValue: NaN };
+  assert.ok(validateBoeBankRateParsed(malformedPrecise, '2026-12-17').includes('precise-rate-invalid'));
+  const wrongPriorDate = { ...parseBoeBankRateDecisionCsv(csv(true), '2026-12-17'), previousObservationDate: '2026-01-01' };
+  assert.ok(validateBoeBankRateParsed(wrongPriorDate, '2026-12-17').includes('previous-observation-date-invalid'));
 });
 
 test('BoE actual evidence enforces fresh exact provenance upper-bound timing and identity', () => {

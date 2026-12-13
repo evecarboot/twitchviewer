@@ -399,7 +399,7 @@ export class Service {
           // durable identity/outbox ledger remains the single-delivery guard.
           const laneType = researchLaneOf(ev.canonicalHeadline);
           const fresh = this.pipeline.store.getEvent(ev.id);
-          if (researchSuccessful(research) && !laneIds.has(ev.id) && ['market-move','weather','issuer-policy'].includes(laneType)
+          if (researchSuccessful(research) && !laneIds.has(ev.id) && ['market-move','weather','issuer-policy','security-energy-threat'].includes(laneType)
             && (fresh.tier === 'high' || fresh.tier === 'critical') && fresh.scoreMeta?.cleanHeadline === true
             && !fresh.scoreMeta?.notifiedFirst && !this.pipeline.store.hasOutboxFor(ev.id, 'alert') && compactMarketMap(fresh).established) {
             const content = this.outbox.composeAlert(fresh);
