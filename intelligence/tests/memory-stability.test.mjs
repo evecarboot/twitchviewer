@@ -205,6 +205,25 @@ test('controlled restart remains disabled without explicit supervised opt-in', a
   assert.equal(status.memory.current.arrayBuffers, 1);
   assert.equal(status.memoryRecovery.enabled, true);
   await svc.stop();
+  await svc.stop(); // idempotent when signal-driven and controlled shutdown race
+});
+
+test('controlled restart and signal-style shutdown race share one durable close boundary', async () => {
+  const svc = new Service({ logToConsole: false, exitProcess: () => {} });
+  svc.cfg.discord.dryRunSpoolDir = path.join(process.env.INTEL_DATA_ROOT, 'race-spool');
+  svc.cfg.memoryRecovery.controlledRestart = { enabled: true, requireSupervised: false, maxPerHour: 2, exitCode: 42 };
+  const queued = svc.outbox.enqueue('alert', 'high', null, `**Headline:** shutdown race durability test
+**Meaning:** test
+**Assets:** none established
+**Direction:** ? unknown — conditional, not advice`);
+  assert.ok(queued.id != null);
+  const restart = svc.attemptControlledRestart({ action: 'restart-required' }, { rss: 800 });
+  const shutdown = svc.stop();
+  await assert.doesNotReject(Promise.all([restart, shutdown]));
+  const verify = new Store(paths.db);
+  const row = verify.db.prepare('SELECT status FROM outbox WHERE id = ?').get(queued.id);
+  assert.ok(['pending', 'spooled'].includes(row.status), 'outbox row remains durable either drained or pending for restart');
+  verify.close();
 });
 
 after(() => {

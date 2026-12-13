@@ -191,6 +191,9 @@ export class Service {
     this.controlledRestartInProgress = false;
     this.restartUnavailableLogged = false;
     this.exitProcess = exitProcess;
+    this.stopPromise = null;
+    this._researchPassPromise = null;
+    this._researchPassResolve = null;
   }
 
   status() {
@@ -370,8 +373,9 @@ export class Service {
   // verification are re-read fresh (race-safe), composed with whatever
   // verification state they reached, and sent — deadline guarantees delivery.
   async runResearchPass() {
-    if (this._researchRunning) return;
+    if (this._researchRunning) return this._researchPassPromise;
     this._researchRunning = true;
+    this._researchPassPromise = new Promise((resolve) => { this._researchPassResolve = resolve; });
     try {
       const cache = readSourceCache();
       const lane = this.pipeline.pendingResearch || [];
@@ -502,6 +506,7 @@ export class Service {
       this.log(`research pass failed; events remain unverified (${String(e?.message || e).slice(0, 120)})`);
     } finally {
       this._researchRunning = false;
+      if (this._researchPassResolve) this._researchPassResolve();
     }
   }
 
@@ -801,6 +806,17 @@ export class Service {
     // pending rows therefore survive the supervisor restart rather than being
     // acknowledged in memory only.
     this.running = false;
+    // Stop interval producers before draining. In-flight research is given a
+    // bounded chance to finish so it can enqueue durably before shutdown; if it
+    // does not finish, its durable event/task state still survives and the next
+    // supervised process can resume without duplicate identity delivery.
+    this.clearServiceTimers();
+    if (this._researchPassPromise) {
+      await Promise.race([
+        this._researchPassPromise.catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 5000)),
+      ]);
+    }
     try { await this.processOutbox(); } catch {}
     await this.stop();
     const exit = this.exitProcess || ((code) => process.exit(code));
@@ -821,19 +837,40 @@ export class Service {
     }
   }
 
-  async stop() {
-    this.running = false;
+  clearServiceTimers() {
     clearTimeout(this.cycleTimer);
     clearInterval(this.digestTimer);
     clearTimeout(this.briefingTimer);
     clearInterval(this.publicSourceTimer);
     clearInterval(this.pendingResearchTimer);
     clearInterval(this.releaseResultTimer);
-    await this.ocr.terminate();
-    this.writeStatus();
-    this.releaseLock();
-    this.store.close();
-    this.log('service stopped');
+  }
+
+  // Shutdown is idempotent because SIGTERM/SIGINT and memory-controlled restart
+  // can race. Only the first invocation closes OCR/status/lock/store; later
+  // callers await the same boundary rather than double-closing SQLite.
+  async stop() {
+    if (this.stopPromise) return this.stopPromise;
+    this.stopPromise = (async () => {
+      this.running = false;
+      this.clearServiceTimers();
+      try {
+        await this.ocr.terminate();
+      } catch (err) {
+        this.log(`ocr shutdown error: ${String(err?.message || err).slice(0, 120)}`);
+      }
+      // Status is written before closing SQLite. Cleanup errors are logged but
+      // must not prevent lock release, database close, or a controlled exit.
+      this.writeStatus();
+      this.releaseLock();
+      try {
+        this.store.close();
+      } catch (err) {
+        this.log(`store close error: ${String(err?.message || err).slice(0, 120)}`);
+      }
+      this.log('service stopped');
+    })();
+    return this.stopPromise;
   }
 }
 
